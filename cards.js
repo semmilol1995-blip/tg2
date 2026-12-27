@@ -140,7 +140,7 @@ const BUILD = {
     };
   },
 
-  async news8(lines){
+  async news8(lines, image, visual, hero, extra = {}){
     const rows = lines.slice(1).map(l=>l.trim().toLowerCase().replace(/\s+/g," ")).filter(Boolean);
     const isSchedule = rows.some(l=>/\svs\s/.test(l));
     if(!rows.length) throw new InputError("❌ Додай хоча б один матч");
@@ -166,6 +166,11 @@ const BUILD = {
       const same = bo.every(b=>b === bo[0]), [, cup, stage = ""] = lines[0].match(/^(.+?)(?:\s*,\s*(.+))?$/) || [, ""];
       const heroes = await Promise.all(list.map(m=>Promise.all([m[1], m[2]].map(heroOf))));
       const both = heroes.flat().every(Boolean);   // гравці або в усіх команд, або ні в кого: інакше картка крива
+      if(rows.length === 1){
+        const [[h1, h2]] = heroes, [t1, t2] = [list[0][1], list[0][2]];
+        return { FILE:`match${extra.poster || 1}-template.html`, CUP:up(cup), STAGE:up(stage), TIME:list[0][3], DAY:up(DATE), FORMAT:bo[0], TEAM1:up(t1), TEAM2:up(t2), LOGO1:A.getLogo(t1), LOGO2:A.getLogo(t2),
+          HERO:h1 || h2, HERO1:both ? h1 : "", HERO2:both ? h2 : "", WITH:both ? "faces" : "nofaces", SOLO:h1 || h2 ? "solo" : "nosolo" };
+      }
       const shows = list.map((m, i)=>{
         const [h1, h2] = heroes[i];
         const club = (t)=>`<div class="club"><div class="box"><img src="${A.getLogo(t)}"></div><div class="h fitbox" data-h="${rows.length === 1 ? 84 : 56}" data-min="16">${up(t)}</div></div>`;
@@ -288,8 +293,8 @@ function modern(key, lines){
 // look: номер дизайну, 1 це основний файл
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
-  const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(`${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
+  const vars = await BUILD[key](lines, image, extra.visual, extra.hero, extra);
+  return render(page(vars.FILE || `${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
 /* Картки для редактора на сайті й прикладів у боті.
