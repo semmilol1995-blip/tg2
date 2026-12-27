@@ -1,65 +1,17 @@
 const TelegramBot = require("node-telegram-bot-api");
-const puppeteer = require("puppeteer");
-const fs = require("fs-extra");
-const path = require("path");
 const axios = require("axios");
-const cheerio = require("cheerio");
+const { render, page, esc, strip, twoTone, read } = require("./render");
+const A = require("./assets");
+const autopost = require("./autopost");
 
-/* ============================= */
-/* 🔥 TEAM BASE + CACHE */
-/* ============================= */
-
-let TEAM_CACHE = {};
-let LAST_UPDATE = 0;
-const CACHE_TTL = 5 * 60 * 1000;
-
-async function loadTeams(){
-
-  const now = Date.now();
-
-  if(now - LAST_UPDATE < CACHE_TTL && Object.keys(TEAM_CACHE).length){
-    return TEAM_CACHE;
-  }
-
-  try{
-    const res = await axios.get("https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/base.json");
-
-    TEAM_CACHE = res.data;
-    LAST_UPDATE = now;
-
-    return TEAM_CACHE;
-
-  }catch(e){
-    console.log("BASE LOAD ERROR", e);
-    return TEAM_CACHE;
-  }
-}
-let TEAM_CACHE2 = {};
-let LAST_UPDATE2 = 0;
-
-async function loadTeams2(){
-
-  const now = Date.now();
-
-  if(now - LAST_UPDATE2 < CACHE_TTL && Object.keys(TEAM_CACHE2).length){
-    return TEAM_CACHE2;
-  }
-
-  try{
-    const res = await axios.get("https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/base2.json");
-
-    TEAM_CACHE2 = res.data;
-    LAST_UPDATE2 = now;
-
-    return TEAM_CACHE2;
-
-  }catch(e){
-    console.log("BASE2 LOAD ERROR", e);
-    return TEAM_CACHE2;
-  }
-}
 const token = process.env.TOKEN;
+if(!token){
+  console.error("❌ Немає змінної TOKEN");
+  process.exit(1);
+}
 const bot = new TelegramBot(token, { polling: true });
+// Лише e.message: у повній помилці axios є посилання з токеном
+bot.on("polling_error", e => console.log("POLLING:", e.message));
 
 /* ============================= */
 /* MENU */
@@ -116,13 +68,11 @@ for (let i = 1; i <= 15; i++) {
   NEWS_TEMPLATES[`news${i}`] = `news${i}-template.html`;
 }
 
-/* ============================= */
-function getFontSize(text){
-  if(text.length > 180) return 28;
-  if(text.length > 120) return 34;
-  if(text.length > 80) return 42;
-  return 52;
-}
+const HELP = `Обери тип картки в меню: я надішлю приклад, скопіюй його й заміни текст.
+
+🖼 Фото додавай до повідомлення, а команду пиши в підписі.
+👤 Для новини, цитати й факту фото можна не додавати, якщо вказано гравця з бази.
+🟣 *слова в зірочках* стануть фіолетовими. Без зірочок я розфарбую сам.`;
 
 /* ============================= */
 /* MENU BUTTONS */
@@ -133,6 +83,10 @@ bot.on("message", (msg) => {
 
   const text = msg.text;
   let example = "";
+
+  if(text === "/start"){
+    return bot.sendMessage(msg.chat.id, HELP, MAIN_MENU);
+  }
 
   if(text === "📰 Новини"){
     return bot.sendMessage(msg.chat.id, "Обери тип новини:", NEWS_MENU);
@@ -208,19 +162,19 @@ RESULT`;
 
   else if(text === "💬 Цитата"){
 example = `/news1
-WE ARE READY
-S1MPLE`;
+Ми готові, *і це буде наш рік*
+s1mple`;
   }
 
   else if(text === "🎤 Side Quote"){
 example = `/news2
-WE DESTROYED THEM
-CAIRNE`;
+Ми просто знищили їх на другій мапі
+ropz`;
   }
 
   else if(text === "📊 Факт"){
 example = `/news3
-FAZE QUALIFIED`;
+ropz вийшов у плейоф, *не програвши жодної мапи*`;
   }
 
   else if(text === "🔥 MVP (гор)"){
@@ -292,7 +246,7 @@ return bot.sendMessage(msg.chat.id, example, MAIN_MENU);
 }
 
   else if(text === "ℹ️ Інфо"){
-    return bot.sendMessage(msg.chat.id, "/info", MAIN_MENU);
+    return bot.sendMessage(msg.chat.id, HELP, MAIN_MENU);
   }
   else return;
 
@@ -302,679 +256,221 @@ return bot.sendMessage(msg.chat.id, example, MAIN_MENU);
 /* ============================= */
 /* MAIN GENERATOR */
 /* ============================= */
-bot.on("message", async (msg)=>{
 
-try{
+// Помилка у введених даних: текст бачить користувач
+class InputError extends Error {}
 
-const input = msg.caption || msg.text;
-if(!input) return;
+// Картки, яким не потрібне фото
+const NO_PHOTO = ["news4","news5","news6","news8","news11","news12"];
+// Картки, де фото обов'язкове. Решта можуть узяти гравця з бази
+const NEED_PHOTO = ["news7","news10"];
 
-const command = input.split("\n")[0].trim().toLowerCase();
-if(!command.startsWith("/news")) return;
+const up = (s)=>esc(String(s || "").trim().toUpperCase());
 
-const commandKey = command.replace("/", "");
-const templateFile = NEWS_TEMPLATES[commandKey] || "news-template.html";
-
-const lines = input.split("\n").slice(1);
-
-let html = await fs.readFile(path.join(__dirname, templateFile),"utf8");
-
-/* DEFAULT */
-let label = "NEWS";
-let textValue = "";
-let author = "";
-let stat1 = "", stat2 = "", stat3 = "";
-
-/* ============================= */
-/* 🔥 NEWS11 FIX */
-/* ============================= */
-/* ============================= */
-if(commandKey === "news11"){
-
-const tournament = (lines[0] || "").toUpperCase();
-const team = (lines[1] || "").toLowerCase().trim();
-
-/* LOAD BASE */
-const TEAM_PLAYERS = await loadTeams();
-
-let imgs = TEAM_PLAYERS[team];
-
-if(!imgs){
-  bot.sendMessage(msg.chat.id, "❌ Команда не знайдена", MAIN_MENU);
-  return;
+function splitVs(line){
+  const t = String(line || "").toLowerCase().split(/\s+vs\s+/).map(s=>s.trim());
+  if(t.length !== 2 || !t[0] || !t[1]) throw new InputError("❌ Напиши команди так: navi vs falcons");
+  return t;
 }
 
-/* 🔥 ПОВЕРТАЄМО СТАБІЛЬНИЙ ПРОКСІ (як було) */
-imgs = imgs.map(url => 
-  `https://images.weserv.nl/?url=${encodeURIComponent(url)}`
-);
-
-/* GUARANTEE 5 */
-while(imgs.length < 5){
-  imgs.push("");
+// "navi", "team1" або "1" -> 1; друга команда -> 2; інакше зрозуміла помилка
+function side(name, team1, team2, line){
+  const n = A.short(name);
+  if(n === "team1" || n === "1" || n === A.short(team1)) return 1;
+  if(n === "team2" || n === "2" || n === A.short(team2)) return 2;
+  throw new InputError(`❌ Не знаю команду «${name}» у рядку «${line}».\nУ матчі грають: ${team1} та ${team2}`);
 }
 
-/* 🔥 ЛОГО (як у news7 — через fs) */
-const getLogo = (team) => {
-  try{
-    const p = path.join(__dirname, `/logos/${team}.png`);
-    if(!fs.existsSync(p)) return "";
-    return `data:image/png;base64,${fs.readFileSync(p).toString("base64")}`;
-  }catch{
-    return "";
-  }
-};
-
-const teamLogo = getLogo(team);
-
-/* HTML */
-html = html
-.replace(/{{P1}}/g, imgs[0])
-.replace(/{{P2}}/g, imgs[1])
-.replace(/{{P3}}/g, imgs[2])
-.replace(/{{P4}}/g, imgs[3])
-.replace(/{{P5}}/g, imgs[4])
-.replace(/{{TOURNAMENT}}/g, tournament)
-.replace(/{{TEAM_LOGO}}/g, teamLogo);
-
+function needMap(name){
+  if(!A.hasMap(name)) throw new InputError(`❌ Немає мапи «${name}».\nЄ: ${A.mapNames().join(", ")}`);
+  return A.getMap(name);
 }
-/* ============================= */
 
-/* ДАЛІ ВСЕ 1:1 ЯК У ТЕБЕ */
-else if(commandKey === "news12"){
+// Картинка для новини, цитати й факту
+async function needVisual(opts){
+  const v = await A.visual(opts);
+  if(!v) throw new InputError("Додай фото 📸 або вкажи гравця з бази");
+  return v;
+}
 
-const title = (lines[0] || "").toUpperCase();
-const subtitle = (lines[1] || "").toUpperCase();
+const BUILD = {
 
-const playersLines = lines.filter(l => l.trim() !== "");
+  async news(lines, image){
+    let label = (lines[0] || "").trim(), text = (lines[1] || "").trim();
+    if(!text){ text = label; label = "НОВИНА"; }
+    if(!text) throw new InputError("❌ Додай текст новини");
+    return { LABEL:up(strip(label)), TEXT:twoTone(text), VISUAL:await needVisual({ image, text }) };
+  },
 
-const TEAM_PLAYERS = await loadTeams2();
+  async news10(lines, image){
+    const label = strip(lines[0]) || "НОВИНА";
+    return { LABEL:up(label), GHOST:up(label.split(" ")[0]), IMAGE:image };
+  },
 
-function getPlayer(line){
+  async news1(lines, image){
+    const text = (lines[0] || "").trim(), nick = (lines[1] || "").trim();
+    if(!text) throw new InputError("❌ Додай текст цитати");
+    return { TEXT:twoTone(text), TEXT_PLAIN:esc(strip(text)), AUTHOR:esc(nick),
+      MODE:image ? "has-photo" : "", VISUAL:await needVisual({ image, nick }) };
+  },
 
-  const parts = line.split(" ");
-  const nick = (parts[0] || "").toLowerCase();
-  const rating = parts[1] || "";
+  async news3(lines, image){
+    const text = lines.join(" ").trim();
+    if(!text) throw new InputError("❌ Додай текст факту");
+    const m = await A.mentioned(text), v = await needVisual({ image, text });
+    return { TEXT:twoTone(text), VISUAL:v,
+      TEAM_LOGO_IMG:m.team && !v.startsWith('<img class="logo"') ? `<img class="abs team" src="${A.getLogo(m.team)}">` : "" };
+  },
 
-  let img = "";
-  let teamName = "";
-
-  // 🔥 шукаємо по ВСІХ командах
-  for(const team in TEAM_PLAYERS){
-
-    const found = TEAM_PLAYERS[team].find(p =>
-      p.name.toLowerCase() === nick
-    );
-
-    if(found){
-      img = found.img;
-      teamName = team; // ← ОЦЕ КЛЮЧ
-      break;
-    }
-  }
-
-  // ❗ якщо не знайшли
-  if(!img){
+  async news4(lines){
+    const nick = (lines[0] || "").trim();
+    const p = await A.findPlayer(nick);
+    if(!p) throw new InputError(`❌ Гравця «${nick}» немає в base2.json`);
     return {
-      name: nick.toUpperCase(),
-      rating,
-      img: "",
-      logo: ""
+      TEXT:up(p.name), STAT1:up(lines[1]), STAT2:up(lines[2]), STAT3:up(lines[3]),
+      LABEL:up(lines[4]), PLAYER_IMAGE:await A.playerPhoto(p), TEAM_LOGO:A.getLogo(p.team)
     };
-  }
+  },
 
-  // фото (можеш прибрати weserv якщо хочеш)
-  img = `https://images.weserv.nl/?url=${encodeURIComponent(img)}`;
+  async news6(lines){
+    const [team1, team2] = splitVs(lines[0]);
+    let from = 3, tournament = lines[1] || "", format = lines[2] || "bo3";
+    if(/^bo\d/i.test(tournament.trim())){ format = tournament; tournament = ""; from = 2; }
 
-  // 🔥 ЛОГО ПО КОМАНДІ
-  let logo = "";
+    const rows = lines.slice(from).map(l=>l.toLowerCase().trim()).filter(Boolean);
+    if(!rows.length) throw new InputError("❌ Додай мапи, наприклад: inferno ban navi");
+    if(rows.length > 7) throw new InputError("❌ На картку вміщується до 7 мап");
 
-  const logoPath = path.join(__dirname, `/logos/${teamName}.png`);
-
-  if(fs.existsSync(logoPath)){
-    logo = `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
-  }
-
-  return {
-    name: nick.toUpperCase(),
-    rating,
-    img,
-    logo
-  };
-}
-
-const p1 = getPlayer(playersLines[2] || "");
-const p2 = getPlayer(playersLines[3] || "");
-const p3 = getPlayer(playersLines[4] || "");
-
-html = html
-
-.replace(/{{TITLE}}/g, title)
-.replace(/{{SUBTITLE}}/g, subtitle)
-
-.replace(/{{P1_NAME}}/g, p1.name)
-.replace(/{{P1_IMG}}/g, p1.img)
-.replace(/{{P1_LOGO}}/g, p1.logo)
-.replace(/{{P1_RATING}}/g, p1.rating)
-
-.replace(/{{P2_NAME}}/g, p2.name)
-.replace(/{{P2_IMG}}/g, p2.img)
-.replace(/{{P2_LOGO}}/g, p2.logo)
-.replace(/{{P2_RATING}}/g, p2.rating)
-
-.replace(/{{P3_NAME}}/g, p3.name)
-.replace(/{{P3_IMG}}/g, p3.img)
-.replace(/{{P3_LOGO}}/g, p3.logo)
-.replace(/{{P3_RATING}}/g, p3.rating);
-
-}
-
-/* ============================= */
-/* DEFAULT NEWS */
-/* ============================= */
-if(commandKey === "news" || commandKey === "news9"){
-  label = (lines[0] || "NEWS").trim();
-  textValue = (lines[1] || "").trim();
-
-  if(!textValue){
-    textValue = label;
-    label = "NEWS";
-  }
-}
-
-else if(commandKey === "news10"){
-  label = (lines[0] || "NEWS").trim();
-  textValue = "";
-}
-
-else if(commandKey === "news1" || commandKey === "news2"){
-  textValue = lines[0] || "";
-  author = lines[1] || "";
-  label = "";
-}
-else if(commandKey === "news3"){
-  textValue = lines.join(" ");
-  label = "";
-}
-else if(commandKey === "news4" || commandKey === "news5"){
-
-/* ============================= */
-/* 🧠 INPUT */
-/* ============================= */
-
-const player = (lines[0] || "").toLowerCase().trim();
-stat1 = lines[1] || "";
-stat2 = lines[2] || "";
-stat3 = lines[3] || "";
-const label = lines[4] || "ON MATCH"; // 🔥 ДОДАЛИ
-
-/* ============================= */
-/* 🔥 LOAD BASE2 */
-/* ============================= */
-
-const TEAM_PLAYERS = await loadTeams2();
-
-/* ============================= */
-/* 🔍 FIND PLAYER */
-/* ============================= */
-
-let playerImg = "";
-let teamName = "";
-
-for(const team in TEAM_PLAYERS){
-
-  const players = TEAM_PLAYERS[team];
-
-  if(!Array.isArray(players)) continue;
-
-  for(const p of players){
-
-    if(!p || !p.name) continue;
-
-    if(
-      p.name.toLowerCase().replace(/[^a-z0-9]/g, "") ===
-      player.toLowerCase().replace(/[^a-z0-9]/g, "")
-    ){
-      playerImg = p.img;
-      teamName = team;
-      break;
+    let maps = "";
+    for(const line of rows){
+      const [name, type, ...rest] = line.split(/\s+/);
+      const img = await needMap(name);
+      let cls = "decider", logo = "";
+      if(type !== "decider"){
+        if(type !== "ban" && type !== "pick") throw new InputError(`❌ У рядку «${line}» має бути ban, pick або decider`);
+        const s = side(rest.join(" "), team1, team2, line);
+        cls = type === "ban" ? "ban" : "pick" + s;
+        logo = `<img class="tl" src="${A.getLogo(s === 1 ? team1 : team2)}">`;
+      }
+      maps += `<div class="map ${cls}"><img class="pic" src="${img}"><div class="in"></div>${logo}<div class="h nm">${up(name)}</div><div class="ty">${up(type)}</div></div>`;
     }
-  }
+    return { TEAM1:up(team1), TEAM2:up(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
+  },
 
-  if(playerImg) break;
-}
+  async news7(lines, image){
+    const [team1, team2] = splitVs(lines[0]);
+    const format = (lines[2] || "bo3").trim().toLowerCase();
+    const sc = (lines[4] || "").match(/^\s*(\d+)\s*[-:]\s*(\d+)\s*$/);
+    if(!sc) throw new InputError("❌ П'ятий рядок це рахунок, наприклад: 2-0");
+    const [s1, s2] = [+sc[1], +sc[2]];
+    const count = format === "bo1" ? 1 : format === "bo5" ? 5 : 3;
 
-/* ============================= */
-/* 🖼 IMAGE */
-/* ============================= */
-
-if(playerImg){
-  playerImg = `https://images.weserv.nl/?url=${encodeURIComponent(playerImg)}`;
-}
-
-/* ============================= */
-/* 🏳️ TEAM LOGO */
-/* ============================= */
-
-function getTeamLogo(team){
-
-  if(!team) return "";
-
-  const raw = team.toLowerCase().trim();
-
-  const variants = [
-    raw,
-    raw.replace("the ", ""),
-    raw.replace("team ", ""),
-    raw.replace(/\s+/g, ""),
-    raw.replace(/\s+/g, "-"),
-    raw.replace(/\s+/g, "_")
-  ];
-
-  for(const v of variants){
-    const filePath = path.join(__dirname, `logos/${v}.png`);
-
-    if(fs.existsSync(filePath)){
-      return `data:image/png;base64,${fs.readFileSync(filePath).toString("base64")}`;
+    let maps = "";
+    for(const line of lines.slice(5).map(l=>l.toLowerCase().trim()).filter(Boolean).slice(0, count)){
+      const [name, score = "-", ...rest] = line.split(/\s+/);
+      const img = await needMap(name), played = score !== "-";
+      const win = played && rest.length ? side(rest.join(" "), team1, team2, line) : 0;
+      maps += `<div class="map ${played ? (win ? "win" : "") : "off"}"><img class="pic" src="${img}"><div class="in"></div>` +
+        (win ? `<img class="wl" src="${A.getLogo(win === 1 ? team1 : team2)}">` : "") +
+        `<div class="anton nm">${up(name)}</div>${played ? `<div class="anton sc">${esc(score)}</div>` : ""}</div>`;
     }
-  }
-
-  const def = path.join(__dirname, `logos/default.png`);
-  if(fs.existsSync(def)){
-    return `data:image/png;base64,${fs.readFileSync(def).toString("base64")}`;
-  }
-
-  return "";
-}
-
-const teamLogo = getTeamLogo(teamName);
-
-/* ============================= */
-/* 🧠 HTML INSERT */
-/* ============================= */
-
-html = html
-.replace(/{{TEXT}}/g, player.toUpperCase())
-.replace(/{{STAT1}}/g, stat1)
-.replace(/{{STAT2}}/g, stat2)
-.replace(/{{STAT3}}/g, stat3)
-.replace(/{{LABEL}}/g, label.toUpperCase()) // 🔥 ДОДАЛИ
-.replace(/{{PLAYER_IMAGE}}/g, playerImg || "")
-.replace(/{{TEAM_LOGO}}/g, teamLogo || "");
-
-/* ============================= */
-/* 🚫 НЕ ЧІПАТИ */
-/* ============================= */
-
-}
-
-/* ============================= */
-/* NEWS6 */
-/* ============================= */
-else if(commandKey === "news6"){
-
-let vsLine = lines[0] || "";
-let lineIndex = 1;
-
-let tournament = "";
-let format = "";
-
-if(lines[1]?.toLowerCase().startsWith("bo")){
-  format = lines[1].toLowerCase();
-  lineIndex = 2;
-} else {
-  tournament = lines[1] || "";
-  format = (lines[2] || "bo3").toLowerCase();
-  lineIndex = 3;
-}
-
-const [team1, team2] = vsLine.toLowerCase().split("vs").map(s=>s.trim());
-
-const mapLines = lines.slice(lineIndex);
-
-function parse(line){
-  line = line.toLowerCase().trim();
-  const p = line.split(" ");
-
-  if(p.includes("decider")){
-    return { name:p[0], type:"decider" };
-  }
-
-  return { name:p[0], type:p[1], team:p[2] };
-}
-
-let maps = mapLines.map(parse);
-
-maps = maps.map(m=>{
-  if(!m.team) return m;
-
-  if(m.team === team1 || m.team === "team1") m.team = "team1";
-  else if(m.team === team2 || m.team === "team2") m.team = "team2";
-
-  return m;
-});
-
-let maxMaps = 7;
-while(maps.length < maxMaps) maps.push({});
-
-const img = (file)=>{
-  const p = path.join(__dirname,file);
-  if(!fs.existsSync(p)) return "";
-  return `data:image/png;base64,${fs.readFileSync(p).toString("base64")}`;
-};
-
-const logo = (m)=>{
-  if(!m.team) return "";
-  if(m.type === "decider") return "";
-  const t = m.team === "team1" ? team1 : team2;
-  return `<div class="logo"><img src="${img(`/logos/${t}.png`)}"></div>`;
-};
-
-html = html
-.replace(/{{TEAM1}}/g, team1.toUpperCase())
-.replace(/{{TEAM2}}/g, team2.toUpperCase())
-.replace(/{{TOURNAMENT}}/g, tournament.toUpperCase());
-
-for(let i=0;i<7;i++){
-const m = maps[i] || {};
-let typeClass = "";
-
-if(m.type === "ban") typeClass = "ban";
-else if(m.type === "pick" && m.team === "team1") typeClass = "pick1";
-else if(m.type === "pick" && m.team === "team2") typeClass = "pick2";
-else if(m.type === "decider") typeClass = "decider";
-
-html = html
-.replace(`{{MAP${i+1}_IMAGE}}`, m.name ? img(`/maps/${m.name}.png`) : "")
-.replace(`{{MAP${i+1}_NAME}}`, (m.name||"").toUpperCase())
-.replace(`{{MAP${i+1}_TYPE}}`, (m.type||"").toUpperCase())
-.replace(`{{MAP${i+1}_TYPE_CLASS}}`, typeClass)
-.replace(`{{MAP${i+1}_LOGO}}`, logo(m))
-.replace(`{{MAP${i+1}_CLASS}}`, "");
-}
-
-}
-
-/* ============================= */
-/* NEWS7 */
-/* ============================= */
-/* ============================= */
-/* NEWS7 */
-/* ============================= */
-else if(commandKey === "news7"){
-
-let vsLine = lines[0] || "";
-let tournament = lines[1] || "";
-let format = (lines[2] || "bo3").toUpperCase();
-let round = (lines[3] || "").toUpperCase();
-let scoreLine = lines[4] || "0-0";
-
-const [team1, team2] = vsLine.toLowerCase().split("vs").map(s=>s.trim());
-const [score1, score2] = scoreLine.split("-").map(s=>s.trim());
-
-const mapLines = lines.slice(5);
-
-/* 🔥 NEW — універсальне лого */
-const getLogo = (team)=>{
-
-  const raw = team.toLowerCase().trim();
-
-  const variants = [
-    raw,
-    raw.replace("the ", ""),
-    raw.replace("team ", ""),
-    raw.replace(/\s+/g, ""),     // bcgame
-    raw.replace(/\s+/g, "-"),    // bc-game
-    raw.replace(/\s+/g, "_"),    // bc_game
-  ];
-
-  for(const v of variants){
-    const p = path.join(__dirname, `/logos/${v}.png`);
-    if(fs.existsSync(p)){
-      return `data:image/png;base64,${fs.readFileSync(p).toString("base64")}`;
-    }
-  }
-
-  const d = path.join(__dirname,"/logos/default.png");
-  if(fs.existsSync(d)){
-    return `data:image/png;base64,${fs.readFileSync(d).toString("base64")}`;
-  }
-
-  return "";
-};
-
-/* стару img залишаємо для карт */
-const img = (file)=>{
-  const p = path.join(__dirname,file);
-  if(!fs.existsSync(p)) return "";
-  return `data:image/png;base64,${fs.readFileSync(p).toString("base64")}`;
-};
-
-html = html
-.replace(/{{TEAM1}}/g, team1.toUpperCase())
-.replace(/{{TEAM2}}/g, team2.toUpperCase())
-
-/* 🔥 тут головний фікс */
-.replace(/{{TEAM1_LOGO}}/g, getLogo(team1))
-.replace(/{{TEAM2_LOGO}}/g, getLogo(team2))
-
-.replace(/{{TOURNAMENT}}/g, tournament.toUpperCase())
-.replace(/{{FORMAT}}/g, format)
-.replace(/{{FORMAT_CLASS}}/g, format.toLowerCase())
-.replace(/{{ROUND}}/g, round)
-.replace(/{{SCORE1}}/g, score1)
-.replace(/{{SCORE2}}/g, score2);
-
-let mapCount = format === "BO1" ? 1 : format === "BO5" ? 5 : 3;
-
-for(let i=0;i<5;i++){
-
-  const line = mapLines[i] || "";
-  const p = line.toLowerCase().split(" ");
-
-  let name = p[0] || "";
-  let score = p[1] || "";
-  let winner = p[2] || null;
-
-  let cls = "";
-
-  if(i >= mapCount) cls += " hidden";
-  if(score === "-" || !name) cls += " disabled";
-
-  if(winner === "team1") cls += " win1";
-  if(winner === "team2") cls += " win2";
-
-  html = html
-  .replace(`{{MAP${i+1}_NAME}}`, name.toUpperCase())
-  .replace(`{{MAP${i+1}_SCORE}}`, score)
-  .replace(`{{MAP${i+1}_IMAGE}}`, name ? img(`/maps/${name}.png`) : "")
-  .replace(`{{MAP${i+1}_CLASS}}`, cls)
-
-/* 🔥 І ТУТ ТЕЖ */
-  .replace(`{{MAP${i+1}_WINNER}}`,
-    winner ? getLogo(winner === "team1" ? team1 : team2) : getLogo("default")
-  );
-}
-}
-
-
-
-/* ============================= */
-/* NEWS8 */
-/* ============================= */
-else if(commandKey === "news8"){
-
-const tournament = (lines[0] || "").toUpperCase();
-const matchLinesRaw = lines.slice(1).filter(l => l.trim());
-
-const isSchedule = matchLinesRaw.some(l => l.toLowerCase().includes("vs"));
-
-function getLogo(team){
-
-  const raw = team.toLowerCase().trim();
-
-  const variants = [
-    raw,
-    raw.replace("the ", ""),
-    raw.replace("team ", ""),
-    raw.replace(/\s+/g, ""),
-    raw.replace(/\s+/g, "-"),
-    raw.replace(/\s+/g, "_"),
-  ];
-
-  for(const v of variants){
-    const p = path.join(__dirname, `/logos/${v}.png`);
-    if(fs.existsSync(p)){
-      return `data:image/png;base64,${fs.readFileSync(p).toString("base64")}`;
-    }
-  }
-
-  const d = path.join(__dirname,"/logos/default.png");
-  if(fs.existsSync(d)){
-    return `data:image/png;base64,${fs.readFileSync(d).toString("base64")}`;
-  }
-
-  return "";
-}
-
-let matchesHTML = "";
-
-matchLinesRaw.forEach(line=>{
-  line = line.trim().toLowerCase().replace(/\s+/g," ");
-
-  let team1="", team2="", center="", format="";
-
-  /* ===== SCHEDULE ===== */
-  if(isSchedule){
-
-    const parts = line.split(" ");
-    const vsIndex = parts.indexOf("vs");
-
-    team1 = parts.slice(0, vsIndex).join(" ");
-    format = (parts[parts.length - 1] || "").toUpperCase();
-    center = parts[parts.length - 2] || "";
-    team2 = parts.slice(vsIndex + 1, parts.length - 2).join(" ");
-
-  }
-
-  /* ===== RESULTS (🔥 FIXED) ===== */
-  else{
-
-    const parts = line.split(" ");
-
-    // знаходимо де рахунок (2:0)
-    const scoreIndex = parts.findIndex(p => p.includes(":"));
-
-    team1 = parts.slice(0, scoreIndex).join(" ");
-    center = parts[scoreIndex] || "";
-    team2 = parts.slice(scoreIndex + 1).join(" ");
-
-  }
-
-  matchesHTML += `
-  <div class="card">
-
-    <div class="team">
-      <div class="logoBox">
-        <img src="${getLogo(team1)}">
-      </div>
-      ${team1.toUpperCase()}
-    </div>
-
-    <div class="center">
-      <div class="main">${center}</div>
-      ${isSchedule ? `<div class="format">${format}</div>` : ``}
-    </div>
-
-    <div class="team">
-      ${team2.toUpperCase()}
-      <div class="logoBox">
-        <img src="${getLogo(team2)}">
-      </div>
-    </div>
-
-  </div>
-  `;
-});
-
-let grid = "grid-1";
-
-let title = isSchedule ? "РОЗКЛАД МАТЧІВ" : "РЕЗУЛЬТАТИ МАТЧІВ";
-
-html = html
-.replace(/{{TITLE}}/g, title)
-.replace(/{{TOURNAMENT}}/g, tournament)
-.replace(/{{MATCHES}}/g, matchesHTML)
-.replace(/{{GRID}}/g, grid);
-
-}
-
-let imageBase64 = "";
-
-if(
-  commandKey !== "news4" &&
-  commandKey !== "news5" &&
-  commandKey !== "news6" &&
-  commandKey !== "news8" &&
-  commandKey !== "news11" &&
-  commandKey !== "news12"
-){
-  if(!msg.photo){
-    return bot.sendMessage(msg.chat.id, "Додай фото 📸", MAIN_MENU);
-  }
-
-  const fileId = msg.photo[msg.photo.length - 1].file_id;
-  const file = await bot.getFile(fileId);
-  const fileUrl = `https://api.telegram.org/file/bot${token}/${file.file_path}`;
-  const imgBuffer = (await axios.get(fileUrl, { responseType: "arraybuffer" })).data;
-  imageBase64 = `data:image/jpeg;base64,${Buffer.from(imgBuffer).toString("base64")}`;
-}
-
-html = html
-.replace(/{{IMAGE}}/g, imageBase64)
-.replace(/{{PLAYER_IMAGE}}/g, imageBase64)
-.replace(/{{LABEL}}/g, label.toUpperCase())
-.replace(/{{TEXT}}/g, textValue.toUpperCase())
-.replace(/{{AUTHOR}}/g, author.toUpperCase())
-.replace(/{{FONTSIZE}}/g, getFontSize(textValue) + "px")
-.replace(/{{STAT1}}/g, stat1)
-.replace(/{{STAT2}}/g, stat2)
-.replace(/{{STAT3}}/g, stat3);
-
-const browser = await puppeteer.launch({
-  args:["--no-sandbox","--disable-setuid-sandbox"]
-});
-
-const page = await browser.newPage();
-
-await page.setViewport({ width:900, height:900 });
-await page.setContent(html,{waitUntil:"networkidle0"});
-await page.evaluateHandle('document.fonts.ready');
-
-/* чек img */
-await page.evaluate(async () => {
-  const imgs = Array.from(document.images);
-  await Promise.all(imgs.map(img => {
-    if (img.complete) return;
-    return new Promise(resolve => {
-      img.onload = img.onerror = resolve;
+    return {
+      IMAGE:image, TEAM1:up(team1), TEAM2:up(team2),
+      TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
+      SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
+      SCORE1:s1, SCORE2:s2, CLASS1:s1 < s2 ? "lose" : "", CLASS2:s2 < s1 ? "lose" : "", MAPS:maps
+    };
+  },
+
+  async news8(lines){
+    const rows = lines.slice(1).map(l=>l.trim().toLowerCase().replace(/\s+/g," ")).filter(Boolean);
+    const isSchedule = rows.some(l=>/\svs\s/.test(l));
+    if(!rows.length) throw new InputError("❌ Додай хоча б один матч");
+    if(rows.length > 8) throw new InputError("❌ На картку вміщується до 8 матчів");
+
+    const cards = rows.map(line=>{
+      const m = isSchedule
+        ? line.match(/^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/)
+        : line.match(/^(.+?) (\d+)[:\-](\d+) (.+)$/);
+      if(!m) throw new InputError(`❌ Не розумію рядок «${line}».\nПриклад: ${isSchedule ? "navi vs faze 13:00 bo3" : "nrg 2:0 b8"}`);
+      const [t1, t2, center, bo] = isSchedule
+        ? [m[1], m[2], m[3], (m[4] || "bo3").toUpperCase()]
+        : [m[1], m[4], `${m[2]}:${m[3]}`, ""];
+      const x = isSchedule ? 0 : m[2] - m[3];
+      const team = (t, pos, res)=>`<div class="team ${pos} ${res > 0 ? "win" : res < 0 ? "lose" : ""}"><img src="${A.getLogo(t)}"><div class="h fit">${up(t)}</div></div>`;
+      return `<div class="row panel">${team(t1, "a", x)}<div class="mid"><span class="h">${center}</span>${bo ? `<b>${bo}</b>` : ""}</div>${team(t2, "b", -x)}</div>`;
     });
-  }));
-});
 
-/* пауза */
-await new Promise(r => setTimeout(r, 3000));
-  
-const filePath = path.join(__dirname,"news.png");
+    return {
+      DATE:new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" }),
+      TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
+      TOURNAMENT:up(lines[0]), MATCHES:cards.join("\n"), SIZE:rows.length <= 5 ? "big" : ""
+    };
+  },
 
-await page.screenshot({ path:filePath });
+  async news11(lines){
+    const team = (lines[1] || "").trim();
+    const players = await A.teamPlayers(team);
+    if(!players) throw new InputError(`❌ Команди «${team}» немає в base.json`);
+    const photos = await Promise.all(players.map(A.playerPhoto));
+    return {
+      TEAM:up(team), TOURNAMENT:up(lines[0]), TEAM_LOGO:A.getLogo(team),
+      PLAYERS:photos.map((src, i)=>A.pic(`cut p${i+1}`, src)).join("\n"),
+      WORD:read("champions-word.svg")
+    };
+  },
 
-await browser.close();
+  async news12(lines){
+    const rows = lines.map(l=>l.trim()).filter(Boolean);
+    if(rows.length < 5) throw new InputError("❌ Потрібно 2 рядки заголовка і 3 гравці: нік рейтинг");
+    let cards = "";
+    for(let i=0;i<3;i++){
+      const [nick, rating = ""] = rows[2+i].split(/\s+/);
+      const p = await A.findPlayer(nick);
+      if(!p) throw new InputError(`❌ Гравця «${nick}» немає в base2.json`);
+      cards += `<div class="col c${i+1}"><div class="pic"><div class="h num">${i+1}</div>${A.pic("cut", await A.playerPhoto(p))}<div class="fade"></div><img class="tl" src="${A.getLogo(p.team)}"><div class="h nick fit">${up(p.name)}</div></div><div class="rate"><span class="h">${esc(rating)}</span><b>RATING 3.0</b></div></div>`;
+    }
+    return { TITLE:twoTone(rows[0]), SUBTITLE:up(rows[1]), CARDS:cards };
+  }
+};
+BUILD.news9 = BUILD.news;
+BUILD.news2 = BUILD.news1;
+BUILD.news5 = BUILD.news4;
+BUILD.news13 = BUILD.news14 = BUILD.news15 = BUILD.news;
 
-await bot.sendPhoto(msg.chat.id,filePath,MAIN_MENU);
-
-}catch(e){
-console.log(e);
-bot.sendMessage(msg.chat.id,"Помилка 💀",MAIN_MENU);
+async function photoBase64(msg){
+  const file = await bot.getFile(msg.photo[msg.photo.length - 1].file_id);
+  const url = `https://api.telegram.org/file/bot${token}/${file.file_path}`;
+  const { data } = await axios.get(url, { responseType:"arraybuffer", timeout:20000 });
+  return `data:image/jpeg;base64,${Buffer.from(data).toString("base64")}`;
 }
+
+async function buildCard(key, lines, image = ""){
+  return render(page(NEWS_TEMPLATES[key], await BUILD[key](lines, image)));
+}
+
+bot.on("message", async (msg)=>{
+  const input = msg.caption || msg.text;
+  if(!input) return;
+
+  const all = input.split("\n");
+  const key = all[0].trim().toLowerCase().replace("/", "").split("@")[0];
+  if(!all[0].trim().startsWith("/news")) return;
+
+  try{
+    if(!BUILD[key]) throw new InputError(`❌ Немає команди /${key}`);
+    if(key === "news10" && !msg.photo && all.length === 1) return; // це запит прикладу з меню
+    if(NEED_PHOTO.includes(key) && !msg.photo) throw new InputError("Додай фото 📸");
+
+    const image = msg.photo && !NO_PHOTO.includes(key) ? await photoBase64(msg) : "";
+    const png = await buildCard(key, all.slice(1), image);
+    const options = autopost.canPublish(msg) ? autopost.publishButton() : MAIN_MENU;
+    await bot.sendPhoto(msg.chat.id, png, options, { filename:"news.png", contentType:"image/png" });
+  }catch(e){
+    if(!(e instanceof InputError)) console.log("NEWS ERROR:", e.message);
+    bot.sendMessage(msg.chat.id, e instanceof InputError ? e.message : "Помилка 💀", MAIN_MENU).catch(()=>{});
+  }
 });
+
+autopost.start(bot, { photoBase64 });
+require("./dashboard").start(bot);

@@ -1,124 +1,30 @@
-<html>
+<!DOCTYPE html>
+<html lang="uk">
 <head>
 <meta charset="UTF-8">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@800;900&display=swap" rel="stylesheet">
-
+{{HEAD}}
 <style>
-body{
-margin:0;
-width:900px;
-height:900px;
-font-family:'Inter', sans-serif;
-overflow:hidden;
-background:black;
-}
-
-/* фон */
-.bg{
-position:absolute;
-width:100%;
-height:100%;
-object-fit:cover;
-}
-
-/* затемнення зверху */
-.fadeTop{
-position:absolute;
-top:0;
-width:100%;
-height:45%;
-background:linear-gradient(to bottom, rgba(0,0,0,0.6), transparent);
-}
-
-/* нижня картка */
-.bottomCard{
-position:absolute;
-bottom:0;
-width:100%;
-height:45%;
-background:#a855f7; /* 🔥 фіолетовий фон */
-display:flex;
-flex-direction:column;
-align-items:center;
-justify-content:flex-start;
-padding-top:40px;
-box-sizing:border-box;
-}
-
-/* label */
-.label{
-background:#e5e7eb; /* сірий */
-color:#a855f7; /* фіолетовий текст */
-font-weight:900;
-font-size:20px;
-padding:10px 28px;
-margin-bottom:30px;
-}
-
-/* текст */
-.text{
-width:75%;
-text-align:center;
-
-font-size:{{FONTSIZE}};
-font-weight:900;
-line-height:1.2;
-text-transform:uppercase;
-letter-spacing:1px;
-
-color:white; /* 🔥 білий */
-}
-
-/* grain */
-.grain{
-position:absolute;
-width:100%;
-height:100%;
-opacity:0.1;
-background-image:url('https://grainy-gradients.vercel.app/noise.svg');
-}
-
-/* tg */
-.bottomBar{
-position:absolute;
-bottom:20px;
-width:100%;
-display:flex;
-justify-content:center;
-font-size:18px;
-font-weight:800;
-color:white;
-}
-
-.bottomBar img{
-width:20px;
-margin-right:8px;
-filter:brightness(0) invert(1);
-}
+.fact{left:60px;top:84px;font-size:148px;transform:skewX(-9deg);transform-origin:0 100%}
+.text{left:60px;top:320px;width:460px;font-size:62px;line-height:1.13}
+.pic{left:560px;top:0;width:520px;height:1080px;overflow:hidden;background:repeating-linear-gradient(122deg,#ffffff17 0 110px,transparent 110px 260px),linear-gradient(160deg,#a855f7,#4c1d95)}
+.cut{left:260px;top:190px;height:1250px}
+.logo{left:60px;top:300px;width:400px;height:400px}
+.photo{inset:0;width:100%;height:100%;object-position:50% 20%}
+.shade{inset:0;background:linear-gradient(transparent 62%,#12071f)}
+.team{left:185px;top:850px;width:150px;height:150px;object-fit:contain}
 </style>
 </head>
-
 <body>
-
-<img src="{{IMAGE}}" class="bg">
-
-<div class="fadeTop"></div>
-<div class="grain"></div>
-
-<div class="bottomCard">
-
-  <div class="label">ФАКТ</div>
-
-  <div class="text">
-    {{TEXT}}
-  </div>
-
+<div class="bg"></div>
+<div class="zebra"></div>
+<div class="abs h fact"><span class="p">Факт</span></div>
+<div class="abs h text fitbox" data-h="620" data-min="28">{{TEXT}}</div>
+<div class="abs pic">
+  {{VISUAL}}
+  <div class="abs shade"></div>
+  {{TEAM_LOGO_IMG}}
 </div>
-
-<div class="bottomBar">
-  <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/telegram.svg">
-  t.me/zbr4_cast
-</div>
-
+{{FOOT_LEFT}}
+{{GRAIN}}
 </body>
 </html>

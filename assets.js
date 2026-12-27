@@ -1,0 +1,141 @@
+// Логотипи, мапи й база гравців
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const axios = require("axios");
+const { enhance, shrink } = require("./photo");
+
+const RAW = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/";
+const TTL = 5 * 60 * 1000;
+
+const norm = (s)=>String(s || "").toLowerCase().replace(/[^a-z0-9]/g,"");
+const short = (s)=>norm(String(s || "").toLowerCase().replace(/^(the|team)\s+/,""));
+
+const MIME = { ".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".webp":"image/webp" };
+
+function index(dir){
+  const out = {};
+  const root = path.join(__dirname, dir);
+  if(!fs.existsSync(root)) return out;
+  for(const f of fs.readdirSync(root)){
+    const ext = path.extname(f).toLowerCase();
+    if(!MIME[ext]) continue;
+    // Upscayl дописує до назви своє: ropz_upscayl_4x… -> ropz
+    const key = norm(path.basename(f, path.extname(f)).split(/_upscayl/i)[0]);
+    if(!out[key] || ext === ".png") out[key] = path.join(root, f);
+  }
+  return out;
+}
+
+const LOGOS = index("logos");
+const MAPS = index("maps");
+const PLAYERS = index("players");   // необов'язкова папка з готовими великими фото
+const CACHE = path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "photos");
+
+const dataUri = (file)=>file
+  ? `data:${MIME[path.extname(file).toLowerCase()]};base64,${fs.readFileSync(file).toString("base64")}`
+  : "";
+
+const hasLogo = (team)=>!!(LOGOS[norm(team)] || LOGOS[short(team)]);
+const getLogo = (team)=>dataUri(LOGOS[norm(team)] || LOGOS[short(team)] || LOGOS.default);
+const mapCache = {};
+async function getMap(name){
+  const key = norm(name);
+  if(!MAPS[key]) return "";
+  if(!mapCache[key]){
+    const small = await Promise.resolve(shrink(MAPS[key], 1400)).catch(()=>null);
+    mapCache[key] = small ? `data:image/webp;base64,${small.toString("base64")}` : dataUri(MAPS[key]);
+  }
+  return mapCache[key];
+}
+const hasMap = (name)=>!!MAPS[norm(name)];
+const mapNames = ()=>Object.keys(MAPS);
+
+const cache = {};
+async function loadBase(file){
+  const c = cache[file];
+  if(c && Date.now() - c.at < TTL) return c.data;
+  try{
+    const res = await axios.get(RAW + file, { timeout:10000 });
+    const data = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+    cache[file] = { at:Date.now(), data };
+  }catch(e){
+    console.log("BASE LOAD ERROR", file, e.message);
+    if(!c) cache[file] = { at:Date.now(), data:JSON.parse(fs.readFileSync(path.join(__dirname, file), "utf8")) };
+  }
+  return cache[file].data;
+}
+
+async function findPlayer(nick){
+  const base = await loadBase("base2.json");
+  if(!norm(nick)) return null;
+  for(const team in base){
+    if(!Array.isArray(base[team])) continue;
+    const p = base[team].find(p => p && p.name && norm(p.name) === norm(nick));
+    if(p) return { name:p.name, img:p.img, team };
+  }
+  return null;
+}
+
+// Фото гравця: папка players -> кеш -> завантажити й покращити. "" якщо не вийшло
+async function playerPhoto(p){
+  if(!p) return "";
+  if(PLAYERS[norm(p.name)]) return dataUri(PLAYERS[norm(p.name)]);
+  if(!p.img) return "";
+  const file = path.join(CACHE, crypto.createHash("md5").update(p.img).digest("hex") + ".webp");
+  try{
+    if(!fs.existsSync(file)){
+      const url = `https://images.weserv.nl/?url=${encodeURIComponent(p.img)}&output=png`;
+      const { data } = await axios.get(url, { responseType:"arraybuffer", timeout:20000 });
+      const big = await enhance(Buffer.from(data));
+      if(big.length < 1000) throw new Error("порожнє фото");
+      fs.mkdirSync(CACHE, { recursive:true });
+      fs.writeFileSync(file + ".tmp", big);
+      fs.renameSync(file + ".tmp", file);
+    }
+    return dataUri(file);
+  }catch(e){
+    console.log("PLAYER PHOTO:", p.name, e.message);
+    return "";
+  }
+}
+
+// П'ятеро гравців команди в порядку base.json: центр, зліва, справа, краї
+async function teamPlayers(team){
+  const base = await loadBase("base.json"), base2 = await loadBase("base2.json");
+  const key = Object.keys(base).find(k => norm(k) === norm(team) || short(k) === short(team));
+  if(!key) return null;
+  const all = Object.values(base2).flat().filter(p => p && p.img);
+  const id = (u)=>String(u).split("?")[0];
+  return base[key].slice(0, 5).map(url => all.find(p => id(p.img) === id(url)) || { name:"", img:url });
+}
+
+/* ---------- ЗОБРАЖЕННЯ ДЛЯ КАРТКИ ---------- */
+const word = (text, w)=>new RegExp(`(^|[^A-Za-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}(?![A-Za-z0-9])`).test(text);
+
+// Хто або що згадано в тексті
+async function mentioned(text){
+  const base = await loadBase("base2.json");
+  // в українському тексті латиниця це майже завжди нік; в англійському зважаємо на регістр
+  const ua = /[а-яіїєґ]/i.test(text), t = ua ? text.toLowerCase() : text, lower = text.toLowerCase();
+  const out = { player:null, map:"", team:"" };
+  for(const team in base) for(const p of Array.isArray(base[team]) ? base[team] : [])
+    if(!out.player && p?.name?.length > 2 && word(t, ua ? p.name.toLowerCase() : p.name)) out.player = { ...p, team };
+  out.map = mapNames().find(m => word(lower, m)) || "";
+  out.team = Object.keys(base).find(k => hasLogo(k) && word(lower, k.replace(/-/g, " "))) || out.player?.team || "";
+  return out;
+}
+
+const pic = (cls, src)=>src ? `<img class="${cls}" src="${src}">` : "";
+
+// Своє фото -> гравець -> мапа -> логотип команди. "" якщо нічого не підійшло
+async function visual({ image = "", nick = "", text = "" }){
+  if(image) return pic("photo", image);
+  const m = await mentioned(text);
+  const cut = pic("cut", await playerPhoto(await findPlayer(nick) || m.player));
+  if(cut) return cut;
+  if(m.map) return pic("photo", await getMap(m.map));
+  return m.team ? pic("logo", getLogo(m.team)) : "";
+}
+
+module.exports = { norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, visual, pic };

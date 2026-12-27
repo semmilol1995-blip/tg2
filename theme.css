@@ -1,0 +1,24 @@
+/* Спільний стиль усіх карток. Колір, шрифти й зебра міняються тут. */
+:root{--a:#9b45f5;--b:#c58bff;--ink:#0b0514;--line:#8b3df0}
+*{margin:0;box-sizing:border-box}
+body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'Inter',sans-serif;color:#fff;background:var(--ink)}
+.abs{position:absolute}
+.bg{position:absolute;inset:0;background:radial-gradient(ellipse 75% 70% at 50% -5%,#6a2ee0,#35136f 48%,transparent 78%),linear-gradient(#1a0833,#0a0412)}
+.zebra{position:absolute;inset:0;background:linear-gradient(122deg,transparent 14%,#ffffff12 14.1%,#ffffff05 30%,transparent 30.1% 47%,#0000003d 47.1%,#00000014 58%,transparent 58.1% 66%,#ffffff17 66.1%,#ffffff05 82%,transparent 82.1%)}
+.grain{position:absolute;inset:0;z-index:50;opacity:.16;mix-blend-mode:overlay;pointer-events:none}
+.h{font-weight:900;text-transform:uppercase;line-height:1.1;letter-spacing:-1px}
+.anton{font-family:'Anton',sans-serif;font-weight:400;letter-spacing:0;text-transform:uppercase;line-height:1.1}
+.oswald{font-family:'Oswald',sans-serif;font-weight:700;letter-spacing:0;text-transform:uppercase;line-height:1.1}
+.w{background:linear-gradient(100deg,#fff 30%,#e6d2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.p{background:linear-gradient(100deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{background:linear-gradient(100deg,var(--a),#b76bff);color:#12061f;font-weight:900;font-size:32px;line-height:1;padding:17px 34px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+.panel{background:linear-gradient(180deg,#2a1550d9,#160a2bd9);border:1px solid #7c3aed59}
+.fit{white-space:nowrap}
+.foot{position:absolute;left:0;right:0;bottom:52px;display:flex;align-items:center;justify-content:center;gap:12px;font-weight:800;font-size:24px;z-index:40}
+.foot.left{left:60px;justify-content:flex-start}
+.foot svg{width:28px;height:28px}
+/* гравець без фону */
+.cut{position:absolute;transform:translateX(-50%);object-fit:contain;filter:drop-shadow(0 0 2px #b98aff) drop-shadow(0 0 26px #8b3df0b0) contrast(1.05)}
+.logo{position:absolute;object-fit:contain;filter:drop-shadow(0 0 50px #c58bff80)}
+.photo{position:absolute;object-fit:cover}
+.stripes{background:repeating-linear-gradient(122deg,#ffffff14 0 120px,transparent 120px 290px),linear-gradient(160deg,#7c3aed,#2a1252 75%)}
