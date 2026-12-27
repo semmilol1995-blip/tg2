@@ -47,9 +47,8 @@ const NEWS_MENU = {
 
 // Кнопка -> картка 2.0. Приклад береться з FORMS, щоб бот і сайт показували той самий
 const NEW_CARDS = {
-  "⚡️ Новина 2.0":["news16", "ОФІЦІЙНО\nSpirit *прощаються із zont1x*"], "🗣 Цитата 2.0":["news17", "Ми так і не показали *своє справжнє обличчя*\napEX"],
-  "🔢 Факт 2.0":["news24"], "🔁 Перехід":["news18"], "📈 Статистика":["news20"], "🏅 Топ-3/5":["news19"],
-  "🗳 Голосування":["news21"], "📜 Список":["news22"], "🗞 Дайджест":["news23"]
+  "⚡️ Новина 2.0":"news16", "🗣 Цитата 2.0":"news17", "🔢 Факт 2.0":"news24", "🔁 Перехід":"news18", "📈 Статистика":"news20",
+  "🏅 Топ-3/5":"news19", "🗳 Голосування":"news21", "📜 Список":"news22", "🗞 Дайджест":"news23"
 };
 const NEW_MENU = {
   reply_markup: {
@@ -92,8 +91,8 @@ bot.on("message", (msg) => {
     return bot.sendMessage(msg.chat.id, "Обери картку: я надішлю приклад, скопіюй його й заміни дані.", NEW_MENU);
   }
   if(NEW_CARDS[text]){
-    const [key, own] = NEW_CARDS[text];
-    return bot.sendMessage(msg.chat.id, `/${key}\n${own || FORMS[key].example}`, NEW_MENU);
+    const key = NEW_CARDS[text];
+    return bot.sendMessage(msg.chat.id, `/${key}\n${FORMS[key].example}`, NEW_MENU);
   }
 
   if(text === "📰 Новини"){
