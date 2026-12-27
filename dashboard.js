@@ -248,7 +248,7 @@ let fails = [];
 
 /* ---------- HTTP ---------- */
 const FILES = { "/":["dash.html", "text/html; charset=utf-8"], "/dash.css":["dash.css", "text/css; charset=utf-8"], "/dash-app.js":["dash-app.js", "text/javascript; charset=utf-8"],
-  "/dash-manifest.json":["dash-manifest.json", "application/manifest+json"], "/dash-icon.png":["dash-icon.png", "image/png"], ...Object.fromEntries(["cyrillic", "latin"].map(s=>[`/dash-inter-${s}.woff2`, [`dash-inter-${s}.woff2`, "font/woff2"]])) };
+  "/dash-events.js":["dash-events.js", "text/javascript; charset=utf-8"], "/dash-manifest.json":["dash-manifest.json", "application/manifest+json"], "/dash-icon.png":["dash-icon.png", "image/png"], ...Object.fromEntries(["cyrillic", "latin"].map(s=>[`/dash-inter-${s}.woff2`, [`dash-inter-${s}.woff2`, "font/woff2"]])) };
 class Bad extends Error { constructor(m, code = 400){ super(m); this.code = code; } }
 
 async function json(req){
@@ -318,8 +318,8 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    events:events.list(), me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
-    can:{ events:events.ready(), telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
+    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
 }
@@ -383,6 +383,7 @@ const POST = {
     const f = await photo.link(text(b.url, 1500), MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
+  "events":async ()=>({ ready:events.ready(), events:events.list() }),
   "event-add":(b)=>events.add(text(b.url, 300), b.serie),
   "event-refresh":(b)=>events.refresh(String(b.id)),
   "event-remove":(b)=>events.remove(String(b.id)),
