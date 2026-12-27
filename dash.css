@@ -136,6 +136,8 @@ dialog::backdrop{background:#05020acc}
 .editor,.fields,.show{display:grid;gap:16px;align-content:start}
 .show img{width:100%;aspect-ratio:1;border-radius:11px;background:var(--up);transition:opacity .2s}
 #n-caption{white-space:pre-line;overflow-wrap:anywhere}
+#n-caption blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--main);border-radius:6px;background:var(--up)}
+.marks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .fields [hidden],.show [hidden]{display:none}
 .fields fieldset{display:grid;gap:10px}
 .fields details img{width:100%;border-radius:11px;margin-bottom:10px}
