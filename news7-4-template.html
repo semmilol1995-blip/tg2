@@ -10,21 +10,21 @@
 .map .wl{object-fit:contain}
 .maps.bo1 .sc{display:none}
 /* мапи на весь кадр скошеними смугами, рахунок на плашці внизу */
-.maps{left:-110px;top:0;width:1300px;height:740px;display:flex;gap:10px}
-.map{flex:1;clip-path:polygon(110px 0,100% 0,calc(100% - 110px) 100%,0 100%);margin-right:-110px}
-.map:last-child{margin-right:0}
-.map .in{background:linear-gradient(#5320b080,#160a2b40 40%,#0b0514e6)}
-.map.off{filter:grayscale(1) brightness(.45)}
-.map .wl{position:absolute;left:50%;top:150px;width:110px;height:110px;transform:translateX(-20%);filter:drop-shadow(0 4px 16px #0b0514)}
-.map .sc{position:absolute;left:0;right:0;top:300px;text-align:center;font:700 128px Oswald;line-height:1;text-shadow:0 6px 30px #0b0514}
-.map .nm{position:absolute;left:0;right:40px;top:455px;text-align:center;font:900 34px Inter;color:#e3c8ff}
-.map.off .nm{top:350px}
-.maps:not(.bo1) .map:first-child .sc,.maps:not(.bo1) .map:first-child .nm{left:56px}.maps:not(.bo1) .map:first-child .wl{margin-left:26px}
-.maps:not(.bo1) .map:last-child .sc,.maps:not(.bo1) .map:last-child .nm{right:76px}.maps:not(.bo1) .map:last-child .wl{margin-left:-30px}
-.bo5 .sc{font-size:74px;top:300px}.bo5 .nm{font-size:22px;top:400px}.bo5 .wl{width:74px;height:74px;top:190px}
-.maps.bo1 .nm{right:0;top:360px;font-size:110px;color:#fff;text-shadow:0 6px 30px #0b0514}.maps.bo1 .wl{transform:translateX(-50%);top:180px;width:150px;height:150px}
-.sub{top:56px;font-weight:800;font-size:28px}
+/* bo3 і bo5: рівні стовпці від краю до краю, логотип, рахунок і назва на одній осі */
+.maps{left:0;top:112px;width:1080px;height:600px;display:flex;gap:8px}
+.map{flex:1 1 0;min-width:0}
+.map .in{background:linear-gradient(#160a2b8c,#160a2b59 40%,#0b0514cc 85%)}
+.map>div:not(.in){position:absolute;left:0;right:0;text-align:center}
+.map .wl{position:absolute;left:50%;top:56px;width:124px;height:124px;transform:translateX(-50%);filter:drop-shadow(0 4px 16px #0b0514)}
+.map .sc{top:206px;font:700 128px/1 Oswald;text-shadow:0 6px 30px #0b0514}
+.map .nm{top:356px;font:900 36px/1 Inter;color:#fff;text-shadow:0 3px 14px #0b0514}
+.map.off .pic{filter:grayscale(1) brightness(.4)}.map.off .nm{color:#ffffff8c}
+.map.off::after{content:"не грали";position:absolute;left:0;right:0;top:252px;text-align:center;font:800 30px/1 Inter;color:#ffffff8c}
+.bo5 .wl{width:96px;height:96px;top:76px}.bo5 .sc{font-size:80px;top:208px}.bo5 .nm{font-size:27px;top:316px}.bo5.maps .map.off::after{font-size:24px;top:238px}
+.maps.bo1{top:0;height:740px}.maps.bo1 .nm{top:360px;font-size:110px;text-shadow:0 6px 30px #0b0514}.maps.bo1 .wl{top:180px;width:150px;height:150px}
+.sub{top:28px;font-weight:800;font-size:28px}
 .sub span{display:inline-block;padding:14px 34px;background:#0b0514e6;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+.sub.bo1{top:56px}
 .back{left:0;right:0;top:580px;bottom:0;background:#8b3df0;clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
 .slab{left:0;right:0;top:608px;bottom:0;background:linear-gradient(160deg,#fff,#dcc6ff);clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
 .score{left:350px;top:704px;width:380px;text-align:center;font-size:250px;color:#160a2b}
@@ -37,7 +37,7 @@
 </head>
 <body>
 <div class="abs maps {{FORMAT_CLASS}}">{{MAPS}}</div>
-<div class="head2 sub"><span>{{SUB}}</span></div>
+<div class="head2 sub {{FORMAT_CLASS}}"><span>{{SUB}}</span></div>
 <div class="abs back"></div>
 <div class="abs slab"></div>
 <div class="abs tm t1 {{CLASS1}}"><div class="lg"><img src="{{TEAM1_LOGO}}"></div><div class="h fit" data-w="260">{{TEAM1}}</div></div>
