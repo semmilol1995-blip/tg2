@@ -113,6 +113,7 @@ function edit(d, seed = {}){
   const isMatch = ()=>M.has(cur.tpl);
   const setData = ()=>{ const f = form(); if(isMatch()){ data = null; cur.m ||= M.read(cur.tpl, cur.lines); return; } cur.m = null; data = f.kind === "lines" ? cur.lines ? F.parse(f, cur.lines) : F.blankCard(f, cur.hero) : null; if(data && f.rows) while(data.rows.length < f.rows.min) data.rows.push(F.emptyRow(f)); if(data) cur.lines = F.join(data); };
   setData();
+  if(cur.m && ["bo1", "bo3", "bo5"].includes(seed.bo)) cur.m.bo = seed.bo;
 
   const part = (k, html)=>`<section class="sec" data-part="${k}" aria-label="${PARTS[k]}">${html}</section>`;
   const row = (kinds, html)=>`<div data-kinds="${kinds}">${html}</div>`;
