@@ -142,7 +142,7 @@ function formatter({ url = "", names = {}, own = false } = {}){
         while(i < rows.length && /^>/.test(rows[i])) q.push(rows[i++].replace(/^> ?/, ""));
         i--;
         out.push(quote(q));
-      }else if(/^>/.test(rows[i + 1] || "") && /^[^\s:][^:]{0,40}:\s*$/.test(rows[i])) out.push(`${accent("📰")}<b>${esc(rows[i].replace(/\*/g, "").trim())}</b>`);   // чия цитата
+      }else if(/^>/.test(rows[i + 1] || "") && /^[^\s:][^:]{0,40}:\s*$/.test(rows[i].replace(/\*/g, ""))) out.push(`${accent("📰")}<b>${esc(rows[i].replace(/\*/g, "").trim())}</b>`);   // чия цитата
       else out.push(line(rows[i].replace(/^[-•] /, "— ")));
     }
     return out.join("\n");
@@ -154,4 +154,19 @@ const startsKnown = (html)=>/^(<[abi][^>]*>)*<tg-emoji/.test(html);
 const plain = (html)=>html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const hasLink = (s)=>/\[[^\s[\]][^[\]\n]{0,59}\](?!\()/.test(s);
 
-module.exports = { ACCENTS, KNOWN:[...BASE.keys()], accent, tg, formatter, startsKnown, plain, hasLink };
+// Оформлення, яке власник зробив у самому Telegram -> наша розмітка: *жирне*, [слово](адреса), «> » на початку рядків цитати
+function fromMessage(text, entities = []){
+  const put = new Map(), add = (i, s, before)=>put.set(i, before ? s + (put.get(i) || "") : (put.get(i) || "") + s);
+  for(const e of entities){
+    const raw = text.slice(e.offset, e.offset + e.length), from = e.offset + raw.length - raw.trimStart().length, to = e.offset + raw.trimEnd().length;
+    if(to <= from) continue;
+    if(/blockquote/.test(e.type)){ add(from, "> ", true); for(let i = from; i < to; i++) if(text[i] === "\n") add(i + 1, "> ", true); }
+    else if(e.type === "text_link"){ add(from, "["); add(to, `](${e.url})`, true); }
+    else if(e.type === "bold"){ let i = from; for(const line of text.slice(from, to).split("\n")){ if(line.trim()){ add(i, "*"); add(i + line.trimEnd().length, "*", true); } i += line.length + 1; } }
+  }
+  let out = "";
+  for(let i = 0; i <= text.length; i++) out += (put.get(i) || "") + (text[i] || "");
+  return out;
+}
+
+module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, ACCENTS, KNOWN:[...BASE.keys()], accent, tg, formatter, startsKnown, plain, hasLink };

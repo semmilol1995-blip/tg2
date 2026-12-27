@@ -6,7 +6,7 @@ const A = require("./assets");
 class InputError extends Error {}
 
 // Картки, яким не потрібне фото
-const NO_PHOTO = ["news4","news6","news8","news11","news18","news19","news20","news21","news25"];
+const NO_PHOTO = ["news4","news6","news8","news11","news18","news19","news20","news21","news25","news26"];
 // Картки, де фото обов'язкове. Решта можуть узяти гравця з бази
 const NEED_PHOTO = ["news10"];
 
@@ -39,6 +39,11 @@ async function needVisual(opts){
 }
 
 const today = ()=>new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" });
+// Перший рядок розкладу: «турнір, стадія | 28.12». Без дати на картці сьогоднішній день
+function dated(line){
+  const m = String(line || "").match(/^(.*?)\s*\|\s*(\d{1,2})\.(\d{1,2})\s*$/);
+  return m ? { cup:m[1], date:new Date(Date.UTC(2024, m[3] - 1, m[2])).toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"UTC" }) } : { cup:String(line || ""), date:today() };
+}
 const ONE_MATCH = /^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/;   // матч у розкладі
 
 /* ---------- КАРТКИ 2.0 ---------- */
@@ -141,7 +146,8 @@ const BUILD = {
     };
   },
 
-  async news8(lines){
+  async news8([first, ...others]){
+    const { cup:head, date:DATE } = dated(first), lines = [head, ...others];
     const rows = lines.slice(1).map(l=>l.trim().toLowerCase().replace(/\s+/g," ")).filter(Boolean);
     const isSchedule = rows.some(l=>/\svs\s/.test(l));
     if(!rows.length) throw new InputError("❌ Додай хоча б один матч");
@@ -160,7 +166,6 @@ const BUILD = {
       return `<div class="row panel">${team(t1, "a", x)}<div class="mid">${center}</div>${bo ? `<div class="bo">${bo}</div>` : ""}${team(t2, "b", -x)}</div>`;
     });
 
-    const DATE = today();
     // один або два матчі: афіша з гравцями. Перший рядок «турнір, стадія»: стадія стає заголовком
     if(isSchedule && rows.length <= 2){
       const list = rows.map(l=>l.match(ONE_MATCH)), bo = list.map(m=>(m[4] || "bo3").toUpperCase());
@@ -181,13 +186,14 @@ const BUILD = {
   },
 
   // Афіша на один матч. Рядки ті самі, що в розкладі: «турнір, стадія» і «navi vs faze 13:00 bo3»
-  async news25(lines){
+  async news25([first, ...others]){
+    const { cup:head, date } = dated(first), lines = [head, ...others];
     const [, cup, stage = ""] = String(lines[0] || "").match(/^(.+?)(?:\s*,\s*(.+))?$/) || [];
     const m = String(lines[1] || "").trim().toLowerCase().replace(/\s+/g, " ").match(ONE_MATCH);
     if(!cup || !m) throw new InputError("❌ Потрібно два рядки: турнір, стадія; далі матч.\nПриклад: navi vs faze 13:00 bo3");
     const [hero1, hero2] = await Promise.all([m[1], m[2]].map(heroOf)), both = hero1 && hero2;
     return {
-      CUP:up(cup), STAGE:up(stage), TIME:m[3], DAY:up(today()), FORMAT:up(m[4] || "bo3"), TEAM1:up(m[1]), TEAM2:up(m[2]), LOGO1:A.getLogo(m[1]), LOGO2:A.getLogo(m[2]),
+      CUP:up(cup), STAGE:up(stage), TIME:m[3], DAY:up(date), FORMAT:up(m[4] || "bo3"), TEAM1:up(m[1]), TEAM2:up(m[2]), LOGO1:A.getLogo(m[1]), LOGO2:A.getLogo(m[2]),
       HERO:hero1 || hero2, SOLO:hero1 || hero2 ? "solo" : "nosolo",
       HERO1:both ? hero1 : "", HERO2:both ? hero2 : "", WITH:both ? "faces" : "nofaces"   // віч-на-віч: або обидва портрети, або обидва логотипи
     };
@@ -288,6 +294,8 @@ const BUILD = {
   }
 };
 
+BUILD.news26 = BUILD.news8;       // результати дня: той самий шаблон, що й розклад
+
 // Старі картки, які замінили нові. Їхні команди й збережені чернетки працюють далі
 const REPLACED = { news:"news16", news9:"news16", news13:"news16", news14:"news16", news15:"news16", news1:"news17", news2:"news17", news3:"news24", news5:"news4", news12:"news19" };
 function modern(key, lines){
@@ -306,7 +314,7 @@ function modern(key, lines){
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
   const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(`${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
+  return render(page(`${key === "news26" ? "news8" : key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
 // Картки, де дизайн не чергується: бот радить його за змістом, а власник може змінити в редакторі
@@ -324,7 +332,7 @@ const ADVISE = {
    kind: які поля показати. news: рубрика й заголовок, fact: заголовок, quote: цитата й автор, frame: рубрика й фото, lines: свої поля
    looks: назви дизайнів, файли newsN-template.html, newsN-2-template.html і далі; бот чергує їх сам, крім тих, що в ADVISE
    group: розділ плиток, fields і rows: поля картки lines по порядку рядків, auto: заголовок поста, якщо власник не написав свій */
-const GROUPS = { news:"Новини", stats:"Гравці й топи", match:"Матчі" };
+const GROUPS = { news:"Новини", schedule:"Розклад", result:"Результати", veto:"Вето", stats:"Гравці й топи" };
 const F = (label, type = "text", more = {})=>({ label, type, ...more });
 const FORMAT = F("Формат", "text", { def:"bo3" }), PLAYER = F("Гравець", "player");
 const FORMS = {
@@ -349,17 +357,19 @@ const FORMS = {
   news22:{ name:"Список", group:"stats", kind:"lines", auto:"{0}", hint:"Замість гравця можна поставити «?». Його рядок у списку виділиться сам.",
     example:"17 місце HLTV *за останні роки*\nlatto\n2022 frozen\n2023 Magisk\n2024 Jimpphat\n2025 torzsi\n2026 latto",
     fields:[F("Заголовок на картці"), F("Гравець", "player", { def:"?" })], rows:{ label:"Рядки", cols:["Рік або місце", "Назва"], min:3, max:10 } },
-  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
+  news7:{ name:"Результат матчу", group:"result", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
-  news25:{ name:"Афіша матчу", group:"match", kind:"lines", looks:["Матч дня", "Два портрети"], advise:true, auto:"{1}", hint:"Матч пиши так: «navi vs faze 13:00 bo3», час за Києвом. Стадію допиши до турніру через кому.",
+  news25:{ name:"Афіша матчу", group:"schedule", kind:"lines", looks:["Матч дня", "Два портрети"], advise:true, auto:"{1}", hint:"Матч пиши так: «navi vs faze 13:00 bo3», час за Києвом. Стадію допиши до турніру через кому.",
     example:"BLAST Open Lisbon, півфінал\nspirit vs vitality 15:00 bo3", fields:[F("Турнір, стадія"), F("Матч")] },
-  news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",
+  news8:{ name:"Розклад матчів", group:"schedule", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",
     example:"BLAST Open Lisbon\nnavi vs faze 13:00 bo3\nfaze vs tyloo 15:30 bo3", fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
-  news6:{ name:"Вето мап", group:"match", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
+  news26:{ name:"Результати дня", group:"result", kind:"lines", auto:"{0}: результати", example:"BLAST Open Rotterdam\nnrg 2:0 b8\nfaze 1:2 tyloo\nfalcons 1:2 navi",
+    fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
+  news6:{ name:"Вето мап", group:"veto", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
     fields:[F("Команди"), F("Турнір"), FORMAT], rows:{ label:"Мапи", cols:["Мапа, дія, команда"], min:1, max:7 } },
-  news11:{ name:"Чемпіони", group:"match", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] }
+  news11:{ name:"Чемпіони", group:"result", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] }
 };
 
 // Приклад картки для плитки на сайті. Картки, де потрібне фото, беруть мапу

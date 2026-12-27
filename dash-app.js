@@ -17,11 +17,12 @@ const NETS = { telegram:"Telegram", youtube:"YouTube", tiktok:"TikTok", twitch:"
 const TABS = { home:"Огляд", channels:"Канали", niche:"Ніша", advice:"Поради", posts:"Пости" };
 const I = (d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = { home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), niche:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
-  advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
+  undo:I('<path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/>'), pen:I('<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'), clock:I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>'), bin:I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
+  link:I('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'), quote:I('<path d="M9 7H5v5h4zM9 12c0 3-1 4-3 5M19 7h-4v5h4zM19 12c0 3-1 4-3 5"/>'), list:I('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'), advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
   setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), close:I('<path d="M6 6l12 12M18 6 6 18"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>') };
 
 let fresh = false;                // чекаємо, поки бот підготує свіжі новини
-let S = null, net = "telegram", days = 30, feed = "", queue = "wait", group = "news", drawn = "";
+let S = null, net = "telegram", days = 30, feed = "", queue = "wait", cat = "news", drawn = "";
 
 /* ---------- ЗВ'ЯЗОК ---------- */
 const server = {
@@ -252,18 +253,25 @@ const VIEW = {
   posts(){
     const w = waiting(), live = S.videos.filter(v=>v.file), plan = [...w.filter(d=>d.publishAt), ...live.filter(v=>v.publishAt)];
     const ST = { wait:badge("", "Чекає"), working:badge("run", "Завантажується"), done:badge("ok", "Опубліковано"), draft:badge("mid", "У чернетках TikTok"), failed:badge("no", "Не вийшло"), unsure:badge("no", "Невідомо") };
-    const news = (d)=>`<article class="post"><img loading="lazy" src="${esc(api.image(d))}" alt="Картка: ${esc(d.title)}"><div><div class="meta"><span class="name" style="font-weight:500">${dot("telegram")}Telegram</span>${d.source ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a>` : ""}${d.publishAt ? `${badge("run", "Вийде " + full(d.publishAt))}` : ""}${d.translated ? "" : badge("mid", "Без перекладу")}</div>${d.onCard ? "" : `<h3>${esc(d.title)}</h3>`}<div class="tg">${d.caption}</div>${d.error ? `<p class="err">${esc(d.error)}</p>` : ""}
-      <div class="btns"><button class="btn main" data-do="pub" data-v="${d.id}">Опублікувати</button><button class="btn" data-do="when" data-v="${d.id}">${d.publishAt ? "Змінити час" : "Запланувати"}</button><button class="btn" data-do="edit" data-v="${d.id}">Редагувати</button><button class="btn" data-do="skip" data-v="${d.id}">Пропустити</button></div></div></article>`;
+    const news = (d)=>`<article class="post"><button class="open" type="button" data-do="edit" data-v="${d.id}" aria-label="Редагувати: ${esc(d.title)}"><img loading="lazy" src="${esc(api.image(d))}" alt=""></button><div><div class="meta"><span class="name" style="font-weight:500">${dot("telegram")}Telegram</span>${d.source ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a>` : ""}${d.publishAt ? `${badge("run", "Вийде " + full(d.publishAt))}` : ""}${d.translated ? "" : badge("mid", "Без перекладу")}</div>${d.onCard ? "" : `<h3>${esc(d.title)}</h3>`}<div class="tg">${d.caption}</div>${d.error ? `<p class="err">${esc(d.error)}</p>` : ""}
+      <div class="btns row"><button class="btn main" data-do="pub" data-v="${d.id}">Опублікувати</button><button class="icon" data-do="edit" data-v="${d.id}" aria-label="Редагувати">${ICON.pen}</button><button class="icon" data-do="when" data-v="${d.id}" aria-label="${d.publishAt ? "Змінити час" : "Запланувати"}">${ICON.clock}</button><button class="icon" data-do="skip" data-v="${d.id}" aria-label="Пропустити">${ICON.bin}</button></div></div></article>`;
     const video = (v)=>`<article class="post"><div><div class="meta"><span>Відео, ${(v.size / 1048576).toFixed(1).replace(".", ",")} МБ</span>${v.publishAt ? `${badge("run", "Вийде " + full(v.publishAt))}` : `<span>${full(v.created)}</span>`}</div><h3>${esc(v.title)}</h3>${v.text ? `<p>${esc(v.text.slice(0, 200))}</p>` : ""}
       <ul class="state">${Object.entries(v.targets).map(([k, t])=>`<li><span class="name">${dot(k)}${NETS[k]}</span><span>${link(t.url) ? `<a href="${link(t.url)}" target="_blank" rel="noopener">${ST[t.status]}</a>` : ST[t.status]}</span>${t.error ? `<small class="err" style="grid-column:1/-1">${esc(t.error)}</small>` : ""}${t.status === "draft" ? `<small style="grid-column:1/-1">Відкрийте сповіщення в TikTok і натисніть «Опублікувати» там.</small>` : ""}${v.file && ["failed", "unsure"].includes(t.status) ? `<button class="btn" style="grid-column:1/-1" data-do="retry" data-v="${v.id}" data-t="${k}">Спробувати ще раз</button>` : ""}</li>`).join("")}</ul>
       <div class="btns">${v.publishAt ? `<button class="btn main" data-do="video-now" data-v="${v.id}">Опублікувати зараз</button>` : ""}<button class="btn" data-do="video-delete" data-v="${v.id}">${v.publishAt ? "Скасувати" : "Прибрати зі списку"}</button></div></div></article>`;
     const noise = S.drafts.filter(d=>d.status === "filtered");
     const isNews = (x)=>"raw" in x;
-    const lists = { wait:w.filter(d=>!d.publishAt), plan:plan.sort((a, b)=>a.publishAt - b.publishAt), video:S.videos.filter(v=>!v.publishAt), done:S.drafts.filter(d=>["published", "unsure"].includes(d.status)), noise };
-    const l = lists[queue], names = { wait:`Чекають (${lists.wait.length})`, plan:`Заплановані (${lists.plan.length})`, video:`Відео (${lists.video.length})`, done:"Опубліковані", noise:`Відсіяні (${noise.length})` };
-    return { body:`<section class="panel"><div class="head"><h2>Створити пост</h2>${pick("group", S.groups, group)}</div>${tiles(group, "", "new-news")}</section>
-      <div class="btns"><button class="btn main" data-do="new-video">Нове відео</button><button class="btn" data-do="latest" ${S.can.claude && !S.busy.includes("latest") ? "" : "disabled"}>${S.busy.includes("latest") ? "Готую новини…" : "Свіжі новини"}</button><button class="btn" data-do="check">Перевірити джерела</button></div>
-      <section>${pick("queue", names, queue)}<div style="height:14px"></div>${!l.length ? `<div class="panel">` + empty({ wait:"Черга порожня", plan:"Нічого не заплановано", video:"Відео ще немає", done:"Публікацій ще немає", noise:"Нічого не відсіяно" }[queue], { wait:"Бот сам приносить новини з джерел у налаштуваннях. Можна створити й свою.", plan:"Натисніть «Запланувати» на новині або оберіть час для відео.", video:"Одне відео можна надіслати одразу в YouTube, TikTok і Telegram.", done:"Тут буде все, що вийшло в канал.", noise:"Тут будуть реклама й повтори з Telegram-каналів та сайтів." }[queue]) + `</div>`
+    // категорії ті самі, що й типи карток, плюс відео
+    const cats = { ...S.groups, video:"Відео" }, isVideo = cat === "video", inCat = (x)=>isNews(x) ? S.forms[x.tpl]?.group === cat : isVideo;
+    const active = [...w, ...live.filter(v=>v.publishAt)], tally = (k)=>active.filter(x=>isNews(x) ? S.forms[x.tpl]?.group === k : k === "video").length;
+    const lists = isVideo ? { wait:S.videos.filter(v=>!v.publishAt), plan:plan.filter(inCat) }
+      : { wait:w.filter(d=>!d.publishAt && inCat(d)), plan:plan.filter(inCat), done:S.drafts.filter(d=>["published", "unsure"].includes(d.status) && inCat(d)), ...(cat === "news" && { noise }) };
+    lists.plan.sort((a, b)=>a.publishAt - b.publishAt);
+    if(!lists[queue]) queue = "wait";
+    const l = lists[queue], names = Object.fromEntries(Object.entries({ wait:isVideo ? "Усі" : "Чекають", plan:"Заплановані", done:"Опубліковані", noise:"Відсіяні" }).filter(([k])=>lists[k]).map(([k, n])=>[k, k === "done" || !lists[k].length ? n : `${n} (${lists[k].length})`]));
+    const make = isVideo ? `<button class="btn main" data-do="new-video">Нове відео</button>`
+      : `${cat === "schedule" ? `<div id="events"></div>` : ""}${cat === "news" ? `<div class="btns start3"><button class="btn main" data-do="new-news">Новий пост</button><button class="btn" data-do="latest" ${S.can.claude && !S.busy.includes("latest") ? "" : "disabled"}>${S.busy.includes("latest") ? "Готую новини…" : "Свіжі новини"}</button><button class="btn" data-do="check">Перевірити джерела</button></div>` : `<section class="panel"><h2 style="margin-bottom:12px">Створити</h2>${tiles(cat, "", "new-news")}</section>`}`;
+    return { body:`<div class="cats">${pick("cat", Object.fromEntries(Object.entries(cats).map(([k, n])=>[k, `${n}${tally(k) ? ` <i>${tally(k)}</i>` : ""}`])), cat)}</div>${make}
+      <section>${pick("queue", names, queue)}<div style="height:14px"></div>${!l.length ? `<div class="panel">` + empty({ wait:"Тут поки порожньо", plan:"Нічого не заплановано", done:"Публікацій ще немає", noise:"Нічого не відсіяно" }[queue], { wait:cat === "news" ? "Бот сам приносить новини з джерел у налаштуваннях. Можна створити й свою." : isVideo ? "Одне відео можна надіслати одразу в YouTube, TikTok і Telegram." : "Виберіть картку вгорі: команди, час і мапи вибираються кнопками.", plan:"Відкрийте пост і натисніть «Запланувати».", done:"Тут буде все, що вийшло в канал.", noise:"Тут будуть реклама й повтори з Telegram-каналів та сайтів." }[queue]) + `</div>`
         : queue === "done" ? `<div class="panel">${table(["Назва", "Канал", "Дата", "", "Статус"], l.map(d=>`<tr><td>${esc(d.title)}${d.error ? `<br><small class="err">${esc(d.error)}</small>` : ""}</td><td>${label("telegram")}</td><td>${d.publishedAt ? full(d.publishedAt) : ""}</td><td></td><td>${d.status === "published" ? badge("ok", "Опубліковано") : badge("no", "Невідомо")}</td></tr>`))}</div>`
         : queue === "noise" ? `<div class="panel"><ul class="list">${l.map(d=>`<li><h3>${esc(d.title)}</h3><button class="btn" data-do="restore" data-v="${d.id}">Взяти</button><div class="meta wide"><a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a><span>${esc(d.reason)}</span></div></li>`).join("")}</ul></div>`
         : `<div class="posts">${l.map(x=>isNews(x) ? news(x) : video(x)).join("")}</div>`}</section>` };
@@ -311,7 +319,9 @@ function render(force){
   $("#app").innerHTML = html;
   document.querySelectorAll(".chart").forEach(c=>ro.observe(c));
   scrollTo(0, y);
+  document.dispatchEvent(new Event("drawn"));   // блоки з інших файлів заповнюють своє місце
 }
+document.addEventListener("changed", ()=>refresh(true));
 addEventListener("hashchange", ()=>{ render(true); scrollTo(0, 0); });
 
 /* ---------- ТИПИ КАРТОК ---------- */
@@ -338,20 +348,12 @@ function blankCard(f, hero){
 
 /* ---------- ВІКНА ---------- */
 const sheet = $("#sheet");
-// dirty: є що втратити, тоді хрестик і Esc спершу питають
-function open(title, html, submit, label, wide, dirty = ()=>false){
-  sheet.classList.toggle("wide", !!wide);
-  sheet.innerHTML = `<form><div class="top"><h2 id="sheet-title">${title}</h2><button class="icon" type="button" id="sheet-no" aria-label="Закрити">${ICON.close}</button></div>${html}<div class="foot"><p class="err" role="alert"></p><div class="btns" id="sheet-do"><button class="btn main" id="sheet-ok">${label}</button>${wide ? "" : `<button class="btn" type="button" id="sheet-cancel">Скасувати</button>`}</div>
-    <div id="sheet-ask" hidden><p>Закрити без збереження? Зміни зникнуть.</p><div class="btns"><button class="btn main" type="button" id="sheet-back">Повернутися</button><button class="btn" type="button" id="sheet-drop">Не зберігати</button></div></div></div></form>`;
-  const asking = (on)=>{ $("#sheet-ask").hidden = !on; $("#sheet-do").hidden = on; $(on ? "#sheet-back" : "#sheet-no").focus(); };
-  const leave = ()=>dirty() ? asking(true) : sheet.close();
-  $("#sheet-no").onclick = leave;
-  if(!wide) $("#sheet-cancel").onclick = leave;
-  $("#sheet-back").onclick = ()=>asking(false);
-  $("#sheet-drop").onclick = ()=>sheet.close();
-  sheet.oncancel = (e)=>{ if(e.target !== sheet) return; e.preventDefault(); leave(); };
-  // друге Esc поспіль браузер не дає зупинити в cancel, тому ловимо саму клавішу
-  document.onkeydown = (e)=>{ if(sheet.open && e.key === "Escape"){ e.preventDefault(); $("#sheet-ask").hidden ? leave() : asking(false); } };
+function open(title, html, submit, label){
+  sheet.classList.remove("wide");
+  sheet.innerHTML = `<form><div class="top"><h2 id="sheet-title">${title}</h2><button class="icon" type="button" id="sheet-no" aria-label="Закрити">${ICON.close}</button></div>${html}<div class="foot"><p class="err" role="alert"></p><div class="btns" id="sheet-do"><button class="btn main" id="sheet-ok">${label}</button><button class="btn" type="button" id="sheet-cancel">Скасувати</button></div></div></form>`;
+  const leave = ()=>sheet.close();
+  $("#sheet-no").onclick = $("#sheet-cancel").onclick = leave;
+  sheet.oncancel = null; document.onkeydown = null;
   $("form", sheet).onsubmit = async (e)=>{
     e.preventDefault();
     const b = $("#sheet-ok"), err = $(".err[role]", sheet);
@@ -363,7 +365,6 @@ function open(title, html, submit, label, wide, dirty = ()=>false){
   if(!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
-const wideScreen = matchMedia("(min-width:700px)"), narrow = ()=>!wideScreen.matches;
 const local = (t)=>{ const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const nextHour = ()=>Math.ceil((Date.now() + 6e5) / 36e5) * 36e5;
 const at = (id)=>{ const t = new Date($(id).value).getTime(); if(!(t > Date.now())) throw new Error("Оберіть час у майбутньому"); return t; };
@@ -373,193 +374,9 @@ async function send(input){
   $("#bar").hidden = false;
   try{ return await api.upload(f, v=>{ $("#bar").value = v; }); }finally{ $("#bar").hidden = true; }
 }
-// Редактор новини на вкладках. Готовий вигляд завжди ліворуч, а на телефоні це перша вкладка
-function newsForm(d, type){
-  let picked = !!type, advice = "", data = null, g = "";   // picked: тип вибрав власник, тож Claude його не змінює; data: поля картки lines
-  const kept = {};                                         // тип -> уже введене, щоб повернутися без втрат
-  let media, credit = d?.credit || "", hasPhoto = !!d?.hasPhoto, turn = 0, busy = null;   // media: undefined лишає фото, "" прибирає
-  const forms = S.forms, all = [...S.known.players, ...S.known.teams, ...S.known.maps], v = (id)=>$(id).value.trim();
-  const opt = (k, name, cur)=>`<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(name)}</option>`;
-  const row = (id, kinds, html)=>`<div id="${id}" data-kinds="${kinds}">${html}</div>`;
-  const claude = (name)=>`<button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? name : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>`;
-  const panel = (k, html)=>`<div class="fields" id="p-${k}" role="tabpanel" aria-labelledby="t-${k}" data-panel="${k}">${html}</div>`;
-  let own = 0;                     // дизайн, який вибрав власник, 0: за чергою або порадою бота
-  let tip = {};                    // дизайн, з яким сервер намалював картку
-  const lookNow = ()=>own || (tip.tpl === v("#n-tpl") ? tip.look : 0) || (d?.tpl === v("#n-tpl") ? d.look : S.looks?.[v("#n-tpl")]) || 1;
-  let start = "";                  // яким усе було при відкритті
-  open(d ? "Редагувати новину" : "Нова новина", `<div class="editor"><div class="pick tabs" role="tablist">${Object.entries({ look:"Вигляд", text:"Текст", card:"Картка", photo:"Фото" }).map(([k, n])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" data-tab="${k}">${n}</button>`).join("")}</div>
-    <div class="show" id="p-look" role="tabpanel" aria-labelledby="t-look" data-panel="look"><div class="shot"><img id="n-card" alt="Картка новини" hidden><span class="badge run" id="n-example">Приклад</span></div><p class="err" id="n-err"></p><p id="n-caption"></p></div>
-    ${panel("text", `${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}${d.seen ? `<p class="soft">На картинці: ${esc(d.seen)}</p>` : ""}<p>${esc(d.original)}</p>${link(d.sourceUrl) ? `<p><a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${claude("Переписати через Claude")}</details>`
-      : `<details class="box" ${d ? "" : "open"}><summary>Написати через Claude</summary><textarea id="n-raw" maxlength="4000" aria-label="Текст для Claude" placeholder="Вставте новину будь-якою мовою"></textarea>${claude("Написати")}</details>`}
-      <div><label for="n-lead">Перший рядок допису</label><input id="n-lead" maxlength="300" value="${esc(d?.lead || "")}" placeholder="Новий факт, а не повтор заголовка"></div>
-      <div><label for="n-text">Текст допису</label><div class="marks"><button class="btn" type="button" data-mark="*|*">Жирне</button><button class="btn" type="button" data-mark="[|](https://)">Лінк</button><button class="btn" type="button" data-mark="&gt; |">Цитата</button><button class="btn" type="button" data-mark="- |">Список</button></div><textarea id="n-text" maxlength="900">${esc(d?.text || "")}</textarea><small>Емодзі біля відомих команд, гравців і турнірів бот ставить сам.${d?.sourceUrl ? " [Слово] у дужках веде на джерело." : ""}</small></div>
-      <details class="box"><summary>Додатково</summary><div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
-        ${d?.sourceUrl ? `<label class="check"><input type="checkbox" id="n-source" ${d.showSource ? "checked" : ""}><span>Посилання на джерело<small>${esc(d.source)}</small></span></label>` : ""}</details>`)}
-    ${panel("card", `<div class="types"><div class="head"><h3>Тип картки</h3><div id="n-groups"></div></div><div id="n-types"></div><p class="soft" id="n-advice" hidden></p><input type="hidden" id="n-tpl" value="${esc(d?.tpl || type || "news16")}"></div>
-      <div class="types" id="n-design" hidden><h3>Дизайн</h3><div id="n-looks"></div><small id="n-lookhint"></small></div>
-      ${row("r-lines", "lines", `<div class="fields" id="n-fields"></div>`)}
-      <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
-      ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
-      ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}`)}
-    ${panel("photo", `${row("r-hero", "news fact quote", `<label for="n-hero">Гравець, команда або мапа з бази</label><input id="n-hero" maxlength="40" list="n-names" value="${esc(d?.hero || "")}" autocomplete="off"><datalist id="n-names">${all.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><small>Якщо додати фото нижче, на картці буде воно.</small>`)}
-      <fieldset><legend>Фото з інтернету або пристрою</legend><div class="now"><p class="soft" id="n-state"></p><button class="btn" type="button" id="n-off">Прибрати</button></div>
-        <div class="find"><input id="n-find" aria-label="Що шукати" placeholder="Слова або посилання" enterkeyhint="search"><button class="btn" type="button" id="n-go">Шукати</button></div><small>Порожнє поле: пошук за заголовком новини. Фото гравців у вільних базах трапляються рідко, тож можна вставити посилання або взяти фото з галереї.</small>
-        ${S.can.webPhotos ? `<label class="check"><input type="checkbox" id="n-free"><span>Лише фото, які можна використовувати<small>Решта фото з інтернету зазвичай має власника, і він може попросити прибрати допис.</small></span></label>` : ""}<div class="found" id="n-found"></div>
-        <label class="btn file"><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp">Взяти з галереї або файлів</label><progress id="bar" value="0" hidden></progress></fieldset>`)}</div>`,
-  async ()=>{
-    await busy;                      // фото ще може завантажуватися
-    if(!body().title) tab("card");
-    await api.act("draft", body());
-    queue = d?.publishAt ? "plan" : "wait"; toast("Збережено. Новина чекає в черзі.");
-  }, "Зберегти чернетку", true, ()=>!!busy || now() !== start);
-
-  // На широкому екрані «Вигляд» видно завжди, тож там відкрито одну з решти вкладок
-  const tab = (k)=>{
-    sheet.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab === k));
-    sheet.querySelectorAll("[data-panel]").forEach(x=>x.classList.toggle("on", x.dataset.panel === k));
-    if(k === "card") drawTypes();
-  };
-  wideScreen.onchange = ()=>{ if(!narrow() && $("#p-look")?.classList.contains("on")) tab("text"); };   // iPad повернули
-  sheet.querySelector(".tabs").onclick = (e)=>{ const b = e.target.closest("[data-tab]"); if(b) tab(b.dataset.tab); };
-  const now = ()=>JSON.stringify([body(), $("#n-raw") ? v("#n-raw") : ""]);
-  const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title") || autoTitle(), lead:v("#n-lead"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:data ? join(data) : d?.lines || "", showSource:$("#n-source")?.checked, media, look:own });
-  const err = $("#n-err"), img = $("#n-card");
-  const layout = ()=>{
-    const f = forms[v("#n-tpl")];
-    sheet.querySelectorAll("[data-kinds]").forEach(x=>{ x.hidden = !x.dataset.kinds.split(" ").some(k=>k === f.kind || k === "photo" && f.photo); });
-    $("#l-title").textContent = { news:"Заголовок на картці", fact:"Факт", quote:"Цитата" }[f.kind] || "Заголовок поста";
-    $("#n-title").placeholder = data ? autoTitle() || "Складеться з даних картки" : "";
-    $("#n-advice").hidden = !advice || advice === v("#n-tpl");
-    if(advice) $("#n-advice").innerHTML = `Claude радить тип <button class="btn" type="button" data-tpl="${esc(advice)}">${esc(forms[advice].name)}</button>`;
-    $("#n-state").textContent = hasPhoto ? credit || "Фото додано" : "Фото не додано";
-    $("#t-photo").hidden = !f.photo && !["news", "fact", "quote"].includes(f.kind);
-    if($("#t-photo").hidden && $("#p-photo").classList.contains("on")) tab("card");
-    $("#n-off").hidden = !hasPhoto;
-  };
-  // Показуємо тільки відповідь на останню зміну
-  const show = async ()=>{
-    layout();
-    $(".foot .err", sheet).textContent = "";
-    const me = ++turn;
-    // Поки даних замало, показуємо приклад цього типу
-    if(data ? !ready(forms[v("#n-tpl")], data) : !v("#n-title")){
-      if(api.card) img.src = api.card(lookKey(v("#n-tpl"), lookNow()));
-      img.hidden = !api.card; img.style.opacity = .6; $("#n-example").hidden = false; err.textContent = "";
-      $("#n-caption").innerHTML = `<span class="soft">Заповніть поля, і тут з'явиться ваша картка з дописом.</span>`;
-      return;
-    }
-    img.style.opacity = .5;
-    try{
-      const r = await api.act("draft-preview", body());
-      if(me !== turn || !img.isConnected) return;
-      img.src = r.image; img.hidden = false; $("#n-example").hidden = true; err.textContent = ""; $("#n-caption").innerHTML = r.caption;
-      tip = { tpl:v("#n-tpl"), look:r.look };
-      if($(`#n-looks [data-look="${lookNow()}"]`)?.ariaPressed === "false") drawLooks();
-      sheet.querySelectorAll("#n-caption a").forEach(a=>{ a.target = "_blank"; a.rel = "noopener"; });
-    }catch(x){ if(me === turn && img.isConnected) err.textContent = x.message; }
-    if(me === turn) img.style.opacity = 1;
-  };
-  const setPhoto = (id, by = "")=>{ media = id; credit = by; hasPhoto = !!id; };
-  const work = async (b, wait, fn)=>{
-    const was = b.textContent;
-    b.disabled = true; b.textContent = wait; err.textContent = "";
-    try{ await (busy = fn()); }catch(x){ if(b.isConnected) err.textContent = x.message; }finally{ busy = null; b.disabled = false; b.textContent = was; }
-  };
-  // Гравець спільний для всіх типів, щоб не вводити його знову
-  const heroOf = ()=>data ? data.fields[forms[v("#n-tpl")].fields.findIndex(isPlayer)] || "" : v("#n-hero") || v("#n-author");
-  const autoTitle = ()=>{ const f = forms[v("#n-tpl")]; return data && f.auto && ready(f, data) ? f.auto.replace(/{(\d)}/g, (_, i)=>data.fields[i]).replace(/\*/g, "").trim().slice(0, 140) : ""; };
-  const lists = { player:S.known.players, team:S.known.teams, hero:[...S.known.players, ...S.known.teams] };
-  const datalist = (id, l)=>`<datalist id="${id}">${l.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
-  const input = (id, listId, value, hint, name)=>`<input id="${id}" ${listId ? `list="${listId}"` : ""} maxlength="140" value="${esc(value)}" placeholder="${esc(hint)}" aria-label="${esc(name)}" autocomplete="off" autocapitalize="off">`;
-  const drawFields = ()=>{
-    const f = forms[v("#n-tpl")];
-    if(!data){ $("#n-fields").innerHTML = ""; return; }
-    const ex = parse(f, f.example), own = (x, i)=>x.list ? `l-f${i}` : lists[x.type] ? `l-${x.type}` : "";
-    $("#n-fields").innerHTML = Object.entries(lists).map(([k, l])=>datalist("l-" + k, l)).join("") + f.fields.map((x, i)=>x.list ? datalist(`l-f${i}`, x.list) : "").join("")
-      + `<div class="pair">${f.fields.map((x, i)=>`<div><label for="f-${i}">${esc(x.label)}${x.opt ? ` <small>за бажанням</small>` : ""}</label>${input(`f-${i}`, own(x, i), data.fields[i], ex.fields[i], x.label)}</div>`).join("")}</div>`
-      + (f.rows ? `<fieldset><legend>${esc(f.rows.label)}</legend>${data.rows.map((r, i)=>`<div class="line c${r.length}">${r.map((c, j)=>input(`r-${i}-${j}`, !j && f.rows.type ? "l-" + f.rows.type : "", c, ex.rows[i % ex.rows.length][j] || "", `${f.rows.cols[j]}, рядок ${i + 1}`)).join("")}<button class="icon" type="button" data-cut="${i}" aria-label="Прибрати рядок ${i + 1}" ${data.rows.length <= f.rows.min ? "disabled" : ""}>×</button></div>`).join("")}${data.rows.length < f.rows.max ? `<button class="btn" type="button" id="n-more">Додати рядок</button>` : ""}</fieldset>` : "")
-      + (f.hint ? `<small>${esc(f.hint)}</small>` : "");
-  };
-  const drawTypes = ()=>{
-    $("#n-groups").innerHTML = pick("", S.groups, g).replace(/data-do="" data-v=/g, `type="button" data-group=`);
-    $("#n-types").innerHTML = tiles(g, v("#n-tpl"));
-    const t = $("#n-types [aria-pressed=true]");
-    if(t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 40;
-    drawLooks();
-  };
-  const drawLooks = ()=>{
-    const { looks, advise } = forms[v("#n-tpl")];
-    $("#n-design").hidden = !looks;
-    if(!looks) return;
-    $("#n-looks").innerHTML = lookTiles(v("#n-tpl"), lookNow());
-    $("#n-lookhint").textContent = advise ? "Бот радить дизайн під матч. Якщо вибрати тут, він лишить ваш." : "Бот сам чергує дизайни. Якщо вибрати тут, він лишить ваш.";
-  };
-  // Заголовок, текст і фото лишаються, змінюються лише картка та її поля
-  const setType = (k, lines)=>{
-    const hero = heroOf(), f = forms[k];
-    if(data) kept[v("#n-tpl")] = data;
-    if(k !== v("#n-tpl")) own = 0;
-    $("#n-tpl").value = k; g = f.group;
-    data = f.kind !== "lines" ? null : lines ? parse(f, lines) : kept[k] || (d?.lines && d.tpl === k ? parse(f, d.lines) : blankCard(f, hero));
-    if(data && f.rows) while(data.rows.length < f.rows.min) data.rows.push(emptyRow(f));
-    if(!data && !v("#n-hero") && all.includes(hero)) $("#n-hero").value = hero;
-    if(f.kind === "quote" && !v("#n-author")) $("#n-author").value = hero;
-    drawTypes(); drawFields(); show();
-  };
-  sheet.querySelector(".types").onclick = (e)=>{
-    const t = e.target.closest("[data-tpl]"), b = e.target.closest("[data-group]");
-    if(b){ g = b.dataset.group; drawTypes(); }
-    if(t && t.dataset.tpl !== v("#n-tpl")){ picked = true; setType(t.dataset.tpl); }
-  };
-  $("#n-looks").onclick = (e)=>{ const b = e.target.closest("[data-look]"); if(b){ own = +b.dataset.look; drawTypes(); show(); } };
-  $("#n-fields").oninput = (e)=>{
-    const [kind, a, b] = e.target.id.split("-"), x = e.target.value.replace(/\|/g, " ").trim();
-    if(kind === "f") data.fields[a] = x; else data.rows[a][b] = x;
-  };
-  $("#n-fields").onchange = ()=>show();
-  $("#n-fields").onclick = (e)=>{
-    const cut = e.target.closest("[data-cut]"), more = e.target.id === "n-more";
-    if(cut) data.rows.splice(+cut.dataset.cut, 1);
-    else if(more) data.rows.push(emptyRow(forms[v("#n-tpl")]));
-    else return;
-    drawFields(); show();
-    if(more) $(`#r-${data.rows.length - 1}-0`).focus();
-  };
-  sheet.querySelectorAll("input:not([type=file],[type=hidden],#n-find,#n-free),select,textarea:not(#n-raw)").forEach(x=>{ x.onchange = show; });
-  sheet.querySelector(".marks").onclick = (e)=>{
-    const b = e.target.closest("[data-mark]"), x = $("#n-text");
-    if(!b) return;
-    const [before, after] = b.dataset.mark.split("|"), row = !after, from = row ? x.value.lastIndexOf("\n", x.selectionStart - 1) + 1 : x.selectionStart, picked = x.value.slice(from, x.selectionEnd);
-    x.setRangeText(row ? picked.split("\n").map(l=>before + l).join("\n") : before + (picked || "текст") + after, from, x.selectionEnd, "end");
-    x.focus(); show();
-  };
-  $("#n-off").onclick = ()=>{ setPhoto(""); show(); };
-  $("#n-photo").onchange = (e)=>work($("#n-off"), "Завантажую…", async ()=>{ const id = await send("#n-photo"); if(id){ setPhoto(id); show(); } });
-  const takePhoto = (r)=>{ setPhoto(r.media, r.credit); show(); };
-  const find = ()=>work($("#n-go"), "Шукаю…", async ()=>{
-    if(/^https?:\/\//i.test(v("#n-find"))) return takePhoto(await api.act("photo-link", { url:v("#n-find") }));
-    const { photos } = await api.act("photo-search", { query:v("#n-find"), news:v("#n-title") || v("#n-lead"), free:!!$("#n-free")?.checked });
-    $("#n-found").innerHTML = photos.map(p=>`<div><button type="button" data-photo="${esc(p.id)}"><img src="${link(p.thumb)}" alt="${esc(p.title)}" referrerpolicy="no-referrer"></button><small>${p.width}×${p.height}</small><small><a href="${link(p.page)}" target="_blank" rel="noopener">${esc(p.source)}</a></small>${p.free ? `<small class="free">Вільне фото</small>` : ""}</div>`).join("") || `<p class="soft">HD-фото не знайдено. Спробуйте коротший запит: назву арени, турніру, команди або нік.</p>`;
-    // Прев'ю чужого сайту не відкрилося: таке фото, найімовірніше, теж не завантажиться
-    $("#n-found").querySelectorAll("img").forEach(x=>{ x.onerror = ()=>x.closest("div").remove(); });
-  });
-  $("#n-go").onclick = find;
-  if($("#n-free")) $("#n-free").onchange = ()=>{ if(v("#n-find")) find(); };
-  $("#n-find").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); find(); } };
-  $("#n-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#n-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:b.dataset.photo }); takePhoto(r); }); };
-  $("#n-ai").onclick = ()=>work($("#n-ai"), "Claude пише, це до хвилини…", async ()=>{
-    const r = await api.act("draft-rewrite", { id:d?.original ? d.id : "", text:$("#n-raw") ? v("#n-raw") : "" });
-    for(const k of ["tag", "title", "lead", "text", "author", "hero", "emoji"]) $("#n-" + k).value = r[k];
-    setPhoto(r.media || "", r.credit);
-    advice = r.tpl;
-    if(!picked || r.tpl === v("#n-tpl")) setType(r.tpl, r.lines);
-    else{ if(r.lines) kept[r.tpl] = parse(forms[r.tpl], r.lines); show(); }
-    tab(narrow() ? "look" : "text");
-  });
-  setType(v("#n-tpl"));
-  tab(!narrow() ? "text" : d ? "look" : type ? "card" : "text");
-  start = now();
-}
+const editor = window.newsEditor({ $, esc, link, api, sheet, toast, send, local, nextHour, full, ICON, refresh:(f)=>refresh(f), state:()=>S, queue:(q)=>{ queue = q; },
+  closed:()=>{ if(inTelegram){ inTelegram = false; telegram("web_app_close"); } },
+  forms:{ parse, join, ready, blankCard, emptyRow, isPlayer, tiles, lookTiles, lookKey, groups:(g)=>pick("", S.groups, g).replace(/data-do="" data-v=/g, `type="button" data-group=`) } });
 function videoForm(){
   const c = S.can, t = (k, name, hint)=>`<label class="check"><input type="checkbox" name="to" value="${k}" ${c[k] ? "" : "disabled"}><span>${name}<small>${c[k] ? hint : "Спершу підключіть у налаштуваннях"}</small></span></label>`;
   open("Нове відео", `<div><label for="v-file">Відео</label><input id="v-file" type="file" accept="video/mp4,video/quicktime,video/webm" required><progress id="bar" value="0" hidden></progress><small>MP4, MOV або WebM до ${S.maxMb} МБ. Не закривайте сторінку, поки файл завантажується.</small></div>
@@ -576,7 +393,7 @@ function videoForm(){
     if(later) at("#v-at");
     const media = await send("#v-file");
     await api.act("video", { media, title:$("#v-title").value, text:$("#v-text").value, privacy:$("#v-privacy").value, targets, at:later ? at("#v-at") : 0 });
-    queue = later ? "plan" : "video"; toast(later ? "Відео заплановано" : "Відео публікується");
+    cat = "video"; queue = later ? "plan" : "wait"; toast(later ? "Відео заплановано" : "Відео публікується");
   }, "Опублікувати відео");
   const label = ()=>{ const later = $("#v-mode").value === "later"; $("#v-when").hidden = !later; $("#sheet-ok").textContent = later ? "Запланувати відео" : "Опублікувати відео"; };
   $("#v-mode").onchange = label;
@@ -593,7 +410,7 @@ const DO = {
   watch:(v)=>go("settings", { ...S.settings, youtube:[...S.settings.youtube, v] }, "Канал додано"),
   disconnect:(v)=>ask("Від'єднати акаунт?", "Статистика перестане оновлюватися. Зібрані дані залишаться.", "Від'єднати", ()=>api.act("disconnect", { app:v })),
   logout:async ()=>{ await api.act("logout"); refresh(true); },
-  group:(v)=>{ group = v; render(true); }, "new-news":(v)=>newsForm(null, v), "new-video":videoForm, edit:(v)=>newsForm(S.drafts.find(d=>d.id === v)),
+  cat:(v)=>{ cat = v; queue = "wait"; render(true); }, "new-news":(v)=>v ? editor.edit(null, { tpl:v }) : editor.create(), "new-video":videoForm, edit:(v)=>editor.edit(S.drafts.find(d=>d.id === v)),
   pub:(v)=>{ const d = S.drafts.find(x=>x.id === v); ask("Опублікувати в канал?", `«${esc(d.title)}» одразу побачать усі підписники Telegram.`, "Опублікувати", async ()=>{ await api.act("draft-publish", { id:v }); toast("Опубліковано"); }); },
   when:(v)=>{ const d = S.drafts.find(x=>x.id === v);
     open("Коли опублікувати?", `<div><label for="p-at">Дата й час</label><input id="p-at" type="datetime-local" required value="${local(d.publishAt || nextHour())}"></div>${d.publishAt ? `<button class="btn" type="button" id="p-off">Зняти з розкладу</button>` : ""}`,
@@ -632,5 +449,19 @@ document.addEventListener("submit", async (e)=>{
 
 const back = new URLSearchParams(location.search);
 if(back.has("ok") || back.has("err")){ toast(back.get("err") || "Акаунт підключено"); history.replaceState(null, "", location.pathname + location.hash); }
-refresh(true);
+// Відкрито кнопкою в боті: Telegram передає в адресі підписані дані, хто відкрив, а ?edit веде одразу до новини
+const launch = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData"), wanted = new URLSearchParams(location.search).get("edit");
+function telegram(type, data){ window.TelegramWebviewProxy?.postEvent(type, JSON.stringify(data || {})); }
+let inTelegram = !!launch;
+(async ()=>{
+  if(launch){
+    telegram("web_app_ready"); telegram("web_app_expand"); telegram("web_app_setup_swipe_behavior", { allow_vertical_swipe:false });
+    await api.act("telegram-login", { data:launch }).catch(e=>console.log(e.message));
+  }
+  if(launch || wanted) history.replaceState(null, "", "/#posts");
+  await refresh(true);
+  const d = wanted && S?.drafts.find(x=>x.id === wanted && x.status === "new");
+  if(d) editor.edit(d);
+  else if(wanted && S) toast("Цю новину вже оброблено");
+})();
 }

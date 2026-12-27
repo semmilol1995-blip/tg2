@@ -101,10 +101,13 @@ async function take(p, dir){
   if(!m) throw new Error("Сайт не віддає це фото. Оберіть інше");
   if(!hd(m.width, m.height)) throw new Error(`Насправді це фото лише ${m.width}×${m.height}, менше за HD. Оберіть інше`);
   const buf = await sharp(raw).rotate().resize({ width:2000, height:2000, fit:"inside", withoutEnlargement:true }).flatten({ background:"#000" }).jpeg({ quality:90 }).toBuffer();
+  return keep(buf, dir, p.credit);
+}
+function keep(buf, dir, credit = ""){
   fs.mkdirSync(dir, { recursive:true });
   const file = path.join(dir, crypto.randomBytes(12).toString("hex") + ".jpeg");
   fs.writeFileSync(file, buf);
-  return { file, mime:"image/jpeg", size:buf.length, credit:p.credit };
+  return { file, mime:"image/jpeg", size:buf.length, credit };
 }
 
 // Посилання від власника: саме фото або сторінка, з якої беремо її головну картинку
@@ -124,4 +127,4 @@ async function link(address, dir){
   return take({ full, credit:by(site) }, dir);
 }
 
-module.exports = { search, mix, take, link, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };
+module.exports = { search, mix, take, link, keep, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };

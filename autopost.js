@@ -26,10 +26,9 @@ const MEDIA = path.join(DIR, "media");
 let bot, photoBase64;
 // Налаштування новин із сайту; без сайту працюють типові
 const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Обговорити в чаті", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
-let settings = ()=>({});
+let settings = ()=>({}), siteUrl = ()=>"";
 const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ...settings() });
 
-const waiting = {};               // адмін -> яку чернетку він зараз редагує
 const warned = {};                // джерело -> уже попередили про збій
 
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
@@ -158,22 +157,48 @@ function shown(key, look){
   save();
   redraw(same.slice(-12).map(([id])=>id));
 }
+/* Чернетка в чаті оновлюється на місці, а не новим повідомленням. messages: [чат, повідомлення, відбиток картки в ньому] */
 let redrawing = Promise.resolve();
-function redraw(ids){
-  for(const id of ids) redrawing = redrawing.then(async ()=>{
-    const d = state.drafts[id], look = d && lookOf(d);
-    if(d?.status !== "new" || !d.messages?.length) return;
-    await image(id);
-    const file = cardFile(imageKey(d));
-    if(!fs.existsSync(file)) return;
-    for(const m of d.messages){
-      if(d.status !== "new" || lookOf(d) !== look) return;
-      await bot.editMessageMedia({ type:"photo", media:`attach://${file}`, caption:caption(d), parse_mode:"HTML" }, { chat_id:m[0], message_id:m[1], reply_markup:buttons(id, d) });
-      m[2] = look;
+const timers = new Map();
+async function inPlace(id){
+  const d = state.drafts[id];
+  clearTimeout(timers.get(id)); timers.delete(id);
+  if(d?.status !== "new") return;
+  if(!d.messages?.length){ await sendDraft(id); return save(); }
+  const key = imageKey(d), png = await image(id), lost = [];
+  if(imageKey(d) !== key) return void update(id);                 // поки малювали, допис змінили ще раз
+  // портрет не завантажився: показуємо картку як є, у готові вона не потрапляє
+  let file = cardFile(key);
+  if(!fs.existsSync(file)){
+    fs.mkdirSync(CARDS, { recursive:true });
+    fs.writeFileSync(file = cardFile(key, "part.png"), png);
+  }
+  for(const m of d.messages){
+    if(d.status !== "new") return;
+    const to = { chat_id:m[0], message_id:m[1] };
+    const edit = (html, markup)=>m[2] === key ? bot.editMessageCaption(html, { ...to, parse_mode:"HTML", reply_markup:markup })
+      : bot.editMessageMedia({ type:"photo", media:`attach://${file}`, caption:html, parse_mode:"HTML" }, { ...to, reply_markup:markup });
+    try{
+      await edit(caption(d), chat.keyboard(id, d)).catch(e=>{
+        if(!/emoji|DOCUMENT_INVALID|ENTIT|BUTTON|style/i.test(e.message)) throw e;
+        return edit(caption(d).replace(/<\/?tg-emoji[^>]*>/g, ""), simple(chat.keyboard(id, d)));
+      });
+      m[2] = key;
+    }catch(e){
+      if(/not modified/.test(e.message)) m[2] = key;
+      else if(/not found|can't be edited|MESSAGE_ID_INVALID/i.test(e.message)) lost.push(m);
+      else console.log("REDRAW:", e.message);
     }
-    save();
-  }).catch(e=>console.log("REDRAW:", e.message));
+  }
+  if(lost.length){ d.messages = d.messages.filter(m=>!lost.includes(m)); await sendDraft(id, lost.map(m=>m[0])); }
+  if(file.endsWith(".part.png")) fs.rmSync(file, { force:true });
+  save();
 }
+const update = (id)=>redrawing = redrawing.then(()=>inPlace(id)).catch(e=>console.log("REDRAW:", e.message));
+const redraw = (ids)=>ids.forEach(id=>state.drafts[id]?.messages?.length && update(id));
+// Сайт зберігає кожну зміну, а чат оновлюємо, коли власник зупинився
+function soon(id, ms = 6000){ clearTimeout(timers.get(id)); timers.set(id, setTimeout(()=>update(id), ms)); }
+
 async function card(d){
   const { key, lines } = cardOf(d), { kind } = C.FORMS[key], image = await photoOf(d);
   if(C.NEED_PHOTO.includes(key) && !image) throw new C.InputError("Для цієї картки потрібне фото");
@@ -190,15 +215,23 @@ function footer(){
   const links = cfg().links;
   return links.length ? `${F.tg({ char:"🧑‍🍳", id:"5195248615118881963" })}${links.map((l, i)=>`<a href="${esc(l.url)}">${i ? esc(l.text) : `<b>${esc(l.text)}</b>`}</a>`).join(" | ")}${F.tg({ char:"📣", id:"5260268501515377807" })}` : "";
 }
+// Власник править один суцільний текст. Перший рядок зберігаємо окремо: за ним бот упізнає повтори
+const whole = (d)=>[d.lead, d.text].filter(Boolean).join("\n\n");
+function divide(body){
+  const [first, ...rest] = body.trim().split(/\n{2,}/), own = first.length > 300 || /\n|^(>|[-•] )/.test(first);
+  return own ? { lead:"", text:body.trim() } : { lead:first, text:rest.join("\n\n") };
+}
 const LIMIT = 1024;              // стільки видимих символів Telegram дозволяє під фото
 // Перший рядок, деталі, цитата, кінцівка. Заголовок уже є на картці, тож у допис він іде, лише якщо картка його не показує або більше нема чого сказати
-const onCard = (d)=>["news", "fact", "quote"].includes(C.FORMS[cardOf(d).key].kind);
+// Заголовок чи дані вже є на картці, тож допис їх не повторює: без тексту лишаються тільки посилання
+const onCard = (d)=>C.FORMS[cardOf(d).key].kind !== "frame";
 function caption(d){
-  const url = d.showSource !== false && d.item.url || "", quote = C.FORMS[cardOf(d).key].kind === "quote" && !d.lead, own = d.item.id === "site" || d.translated === false;
+  const url = d.showSource !== false && d.item.url || "", own = d.item.id === "site" || d.translated === false;
   const build = (body)=>{
     const f = F.formatter({ url, names:state.emoji, own }), title = strip(d.title);
-    const lead = d.lead ? f.line(d.lead) : onCard(d) && body.trim() ? "" : quote ? `<b>${esc(`«${title}»`)}</b>${d.author ? " — " + f.line(d.author) : ""}` : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
-    return [(d.emoji && lead && !F.startsKnown(lead) ? F.accent(d.emoji) + " " : "") + lead, f.text(body),
+    const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
+    const rest = f.text(body), accent = (html)=>d.emoji && html && !F.startsKnown(html) && !/^(<blockquote|— )/.test(html) ? F.accent(d.emoji) + " " + html : html;
+    return [accent(lead), lead ? rest : accent(rest),
       url && (own || !F.hasLink(`${d.lead || ""}\n${body}`)) ? `<a href="${esc(url)}">Джерело: ${esc(d.item.source)}</a>` : "", footer()].filter(Boolean).join("\n\n");
   };
   let body = d.text || "", html = build(body);
@@ -223,21 +256,14 @@ async function post(chat, photo, d, options, file){
 }
 
 const original = (d)=>d.item.id === "site" ? "" : [d.item.title, d.item.body].filter((t, i, a)=>t && a.indexOf(t) === i).join("\n\n");
-const buttons = (id, d)=>({ inline_keyboard:[
-  [{ text:"✅ Опублікувати", callback_data:`pub:${id}`, style:"success" }, { text:"🗑 Пропустити", callback_data:`skip:${id}`, style:"danger" }],
-  [{ text:"✏️ Текст", callback_data:`text:${id}` }, { text:"🖼 Фото", callback_data:`photo:${id}` }],
-  ...(original(d) ? [[{ text:"🔎 Оригінал", callback_data:`orig:${id}` }]] : []),
-  ...(d.item.url ? [[{ text:`🔗 ${d.item.source}`.slice(0, 60), url:d.item.url }]] : [])
-]});
-
 async function sendDraft(id, chats = ADMINS){
   const d = state.drafts[id];
-  const png = await image(id), look = lookOf(d);
+  const png = await image(id), key = imageKey(d);
   let sent = 0;
-  for(const chat of chats){
+  for(const to of chats){
     try{
-      const m = await post(chat, png, d, { reply_markup:buttons(id, d) }, { filename:"draft.png", contentType:"image/png" });
-      (d.messages ||= []).push([String(chat), m.message_id, look]);
+      const m = await post(to, png, d, { reply_markup:chat.keyboard(id, d) }, { filename:"draft.png", contentType:"image/png" });
+      (d.messages ||= []).push([String(to), m.message_id, key]);
       sent++;
     }catch(e){ console.log("DRAFT SEND:", e.message); }
   }
@@ -390,13 +416,12 @@ async function clearButtons(d){
 async function onButton(q){
   const say = (text, show_alert = false)=>bot.answerCallbackQuery(q.id, { text, show_alert }).catch(()=>{});
   if(!isAdmin(q.from.id)) return say("Лише для адміна");
-  const [action, id] = String(q.data).split(":");
-  const chat = q.message.chat.id;
+  const [action, id, arg] = String(q.data).split(":"), to = q.message.chat.id;
 
   if(action === "card"){
     if(!CHANNEL) return say("Не задано CHANNEL_ID", true);
     // кнопку прибираємо до публікації, щоб подвійне натискання не дало два пости
-    await bot.editMessageReplyMarkup({ inline_keyboard:[] }, { chat_id:chat, message_id:q.message.message_id })
+    await bot.editMessageReplyMarkup({ inline_keyboard:[] }, { chat_id:to, message_id:q.message.message_id })
       .catch(()=>{ throw new Error("вже публікується"); });
     try{
       await bot.sendPhoto(CHANNEL, q.message.photo[q.message.photo.length - 1].file_id);
@@ -404,7 +429,7 @@ async function onButton(q){
       if(+look <= looksOf(key)) shown(key, +look);
       return say("✅ Опубліковано");
     }catch(e){
-      await bot.editMessageReplyMarkup(publishButton(id).reply_markup, { chat_id:chat, message_id:q.message.message_id }).catch(()=>{});
+      await bot.editMessageReplyMarkup(publishButton(id).reply_markup, { chat_id:to, message_id:q.message.message_id }).catch(()=>{});
       throw e;
     }
   }
@@ -412,39 +437,12 @@ async function onButton(q){
   const d = state.drafts[id];
   if(!d) return say("Чернетка вже застаріла", true);
   if(action === "orig"){
-    await bot.sendMessage(chat, `<b>Оригінал, ${esc(d.item.source)}</b>\n<blockquote>${esc(original(d).slice(0, 3000))}</blockquote>`, { parse_mode:"HTML", reply_to_message_id:q.message.message_id, disable_web_page_preview:true });
+    await bot.sendMessage(to, `<b>Оригінал, ${d.item.url ? `<a href="${esc(d.item.url)}">${esc(d.item.source)}</a>` : esc(d.item.source)}</b>\n<blockquote expandable>${esc(original(d).slice(0, 3000))}</blockquote>`, { parse_mode:"HTML", reply_to_message_id:q.message.message_id, disable_web_page_preview:true });
     return say("");
   }
   if(d.status !== "new") return say(d.status === "published" ? "Уже опубліковано" : "Уже оброблено");
 
-  if(action === "pub"){
-    if(!CHANNEL) return say("Не задано CHANNEL_ID", true);
-    // після правок лишаються старі версії картки: публікується тільки остання
-    const seen = (d.messages || []).find(([c, m])=>c === String(chat) && m === q.message.message_id);
-    if(!seen) return say("Це стара версія, публікуй останню", true);
-    d.status = "publishing";
-    try{
-      // дизайн уже змінився, а картинка в чаті ще стара: публікуємо новий
-      const now = (seen[2] ?? 1) === (lookOf(d) || 1);
-      await post(CHANNEL, now ? q.message.photo[q.message.photo.length - 1].file_id : await image(id), d, channelButtons(), now ? undefined : { filename:"news.png", contentType:"image/png" });
-    }catch(e){ d.status = "new"; throw e; }
-    d.status = "published"; d.publishedAt = Date.now(); save();
-    shown(cardOf(d).key, lookOf(d));
-    await clearButtons(d);
-    return say("✅ Опубліковано");
-  }
-  if(action === "skip"){
-    d.status = "skipped"; save();
-    await clearButtons(d);
-    return say("🗑 Пропущено");
-  }
-  if(action === "text" || action === "photo"){
-    waiting[q.from.id] = { action, id };
-    await bot.sendMessage(chat, action === "text"
-      ? "✏️ Надішли новий текст: перший рядок — заголовок, далі — текст поста.\n*жирне*, [слово] — посилання на джерело, рядок із > — цитата.\nСкасувати: /cancel"
-      : "🖼 Надішли нове фото без підпису.\nСкасувати: /cancel");
-    return say("Чекаю");
-  }
+  return chat.button(q, action, id, arg, d, say);
 }
 
 async function onMessage(msg){
@@ -470,30 +468,31 @@ async function onMessage(msg){
     save();
     return bot.sendMessage(msg.chat.id, `Запам'ятав: ${F.tg(state.emoji[name])}<b>${esc(name)}</b>`, { parse_mode:"HTML" });
   }
-  const w = waiting[msg.from.id];
-  if(!w) return;
-  if(text.startsWith("/")){
-    delete waiting[msg.from.id];
-    return text === "/cancel" && bot.sendMessage(msg.chat.id, "Скасовано");
-  }
   if(msg.caption) return;           // фото з підписом /news… обробляє звичайний генератор
-  const d = state.drafts[w.id];
-  if(!d || d.status !== "new"){ delete waiting[msg.from.id]; return; }
-
-  if(w.action === "text" && text){
-    const [title, ...rest] = text.split("\n");
-    d.title = title.replace(/\[([^[\]]+)\](\([^)]*\))?/g, "$1").trim().slice(0, 140);
-    if(rest.join("").trim()){ d.lead = ""; d.text = rest.join("\n").trim().slice(0, 900); }
-  }else if(w.action === "photo" && msg.photo){
-    d.photo = msg.photo[msg.photo.length - 1].file_id;
-    delete d.photoFile; delete d.credit;
-  }else return bot.sendMessage(msg.chat.id, w.action === "photo" ? "Чекаю саме фото. Скасувати: /cancel" : "Чекаю саме текст. Скасувати: /cancel");
-
-  delete waiting[msg.from.id];
-  await clearButtons(d);
-  d.messages = [];
-  try{ await sendDraft(w.id); }finally{ save(); }
+  await chat.message(msg);
 }
+
+// Зміна однієї чернетки з чату: ті самі правила, що й на сайті
+async function change(id, { body, ...v }){
+  await put(id, { ...(body !== undefined && divide(body)), ...v });
+  await update(id);
+}
+const chat = require("./news-chat")({
+  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:whole, site:()=>siteUrl(), hasAI:AI.hasKey,
+  revise:(id, wish)=>revise(id, state.drafts[id], wish),
+  photo:async (msg)=>P.keep(Buffer.from((await photoBase64(msg)).split(",")[1], "base64"), MEDIA),
+  photoLink:(url)=>P.link(url, MEDIA),
+  hero:async (name)=>await A.visual({ hero:name }) ? name.slice(0, 40) : "",
+  titled:(d)=>C.FORMS[cardOf(d).key].kind !== "lines",
+  looks:(d)=>({ names:C.FORMS[cardOf(d).key].looks || [], now:lookOf(d) || 1 }),
+  // чи бачить власник у цьому повідомленні те, що вийде в канал
+  async fresh(id, m){
+    const d = state.drafts[id], seen = (d.messages || []).find(([c, n])=>c === String(m.chat.id) && n === m.message_id);
+    if(seen && seen[2] === imageKey(d) && !timers.has(id)) return true;
+    await update(id);
+    return false;
+  }
+});
 
 /* ---------- ДЛЯ САЙТУ ---------- */
 // Готові картки лежать на диску, тому переживають перезапуск. Назва файлу: відбиток вмісту й вигляду
@@ -551,7 +550,7 @@ async function merge(d, { photo, look, ...v }){
   if(look && look <= looksOf(key)) Object.assign(out, { look, ownLook:true });
   else if(C.ADVISE[key]){ if(fresh || !d.ownLook) await chooseLook(out); }
   else if(fresh) Object.assign(out, { look:nextLook(key), ownLook:false });
-  if(out.item.id === "site") out.item = { ...out.item, title:v.title };
+  if(out.item.id === "site") out.item = { ...out.item, title:out.title };
   if(photo !== undefined){
     for(const k of ["photo", "photoFile", "photoMime", "credit"]) delete out[k];
     if(photo) Object.assign(out, { photoFile:photo.file, photoMime:photo.mime, credit:photo.credit || "" });
@@ -559,26 +558,32 @@ async function merge(d, { photo, look, ...v }){
   return out;
 }
 const blank = (title)=>({ item:{ id:"site", source:"", url:"", title }, status:"new", translated:true });
-async function preview(id, v){
-  const d = await merge(id && state.drafts[id] || blank(v.title), v);
-  return { image:await light(await card(d)), caption:caption(d), look:lookOf(d) };
-}
-// Та сама чернетка оновлюється в Telegram, старі кнопки прибираємо
+// Одне збереження для сайту й чату. Картку малюємо лише тоді, коли змінилася вона сама, а не текст під нею
 async function put(id, v){
-  const next = await merge(id ? editable(id) : blank(v.title), v), lost = A.lost(), png = await card(next);   // помилка в даних зупинить збереження
+  const next = await merge(id ? editable(id) : blank(v.title), v), lost = A.lost(), key = imageKey(next);
+  if(!fs.existsSync(cardFile(key))){
+    const png = await card(next);                                 // помилка в даних зупинить збереження
+    if(A.lost() === lost) keep(key, png);
+  }
   if(id) Object.assign(editable(id), next);
   else state.drafts[id = String(state.next++)] = Object.assign(next, { madeAt:Date.now() });
   const d = state.drafts[id];
   for(const k of ["photo", "photoFile", "photoMime", "credit"]) if(!(k in next)) delete d[k];
   d.error = "";
   useLook(cardOf(d).key, lookOf(d));
-  if(A.lost() === lost) keep(imageKey(d), png);
   save();
-  await clearButtons(d);
-  d.messages = [];
-  await sendDraft(id).catch(e=>console.log("DRAFT:", e.message));
+  soon(id);
+  return { id, ...edited(d) };
+}
+// Те, що редактор показує після збереження. photo: знак фото, за яким його можна повернути
+const edited = (d)=>({ tpl:cardOf(d).key, caption:caption(d), look:lookOf(d), v:imageKey(d), photo:d.photoFile ? path.basename(d.photoFile) : d.photo ? "telegram" : "", credit:d.credit || "" });
+// Claude міняє готовий допис за побажанням власника
+async function revise(id, now, wish){
+  if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
+  if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
+  const out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:now.body ?? whole(now) }, wish);
   save();
-  return id;
+  return out;
 }
 // Чернетка з турніру (events.js): створюється й оновлюється без повідомлення в чат. Уже надіслану лише перемальовуємо.
 async function quiet(id, v){
@@ -587,7 +592,7 @@ async function quiet(id, v){
   if(fresh || !d.ownLook || cardOf(d).key !== was) await chooseLook(d);
   if(fresh) state.drafts[id = String(state.next++)] = d;
   save();
-  if(d.messages?.length) redraw([id]);
+  if(d.messages?.length) soon(id);
   return id;
 }
 const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || "") }; };
@@ -601,7 +606,7 @@ async function rewrite(id, text){
   if(!item.title && !item.body) throw new Error("Вставте текст новини");
   const { verdict, reason, photoFile, photoMime, credit, ...out } = await compose(item, true);
   save();
-  return { ...out, photo:photoFile ? { file:photoFile, mime:photoMime, credit } : null };
+  return { ...out, body:whole(out), photo:photoFile ? { file:photoFile, mime:photoMime, credit } : null };
 }
 // Відсіяну новину власник усе ж хоче взяти
 async function restore(id){
@@ -639,10 +644,10 @@ async function publish(id){
 async function skip(id){ const d = editable(id); d.status = "skipped"; save(); await clearButtons(d); }
 function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else delete d.publishAt; d.error = ""; save(); }
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
-const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, lead:d.lead || "", text:d.text, status:d.status, error:d.error || "",
+const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:whole(d), status:d.status, error:d.error || "",
   event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
-  tpl:cardOf(d).key, look:lookOf(d), author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
-  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), onCard:onCard(d), v:imageKey(d) })).reverse();
+  author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
+  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
   // ціна Claude Haiku 5.5 за мільйон токенів; для іншої моделі суму не вигадуємо
@@ -673,8 +678,10 @@ function start(b, helpers){
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
+  // після оновлення бота чернетки в чаті отримують нові кнопки
+  setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
   setTimeout(run, 5000);
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
