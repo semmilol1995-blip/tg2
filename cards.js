@@ -118,9 +118,9 @@ const BUILD = {
       }
       maps += `<div class="map ${cls}"><img class="pic" style="--x:${FOCUS[A.norm(name)] ?? 50}%" src="${img}"><div class="in"></div>${logo}<div class="oswald nm fit">${up(name)}</div><div class="ty">${up(type)}</div></div>`;
     }
-    // разом задовгі для одного великого рядка: назви стають у два
-    const long = team1.length + team2.length > 17 && /\s/.test(team1 + team2), name = long ? twoLines : up;
-    return { TEAM1:name(team1), TEAM2:name(team2), LONG:long ? "long" : "", LOGO1:A.getLogo(team1), LOGO2:A.getLogo(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
+    // відомі довгі назви скорочуємо; якщо команди немає в списку й рядок задовгий, назви стають у два
+    const [tag1, tag2] = [A.tag(team1), A.tag(team2)], long = tag1.length + tag2.length > 17 && /\s/.test(tag1 + tag2), name = long ? twoLines : up;
+    return { TEAM1:name(tag1), TEAM2:name(tag2), LONG:long ? "long" : "", LOGO1:A.getLogo(team1), LOGO2:A.getLogo(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
   },
 
   async news7(lines, image){

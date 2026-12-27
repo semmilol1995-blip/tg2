@@ -36,6 +36,9 @@ function index(dir){
 
 // Як писати назви, яких немає серед емодзі каналу
 const NICE = { pv:"PARIVISION", vp:"Virtus.pro", bb:"BetBoom", thd:"THUNDER dOWNUNDER", hotu:"HOTU", saw:"SAW", voca:"Voca", gg:"Gaimin Gladiators", flyquest:"FlyQuest", eyeballers:"EYEBALLERS", gentlemates:"Gentle Mates", redcanids:"Red Canids", sharks:"Sharks", focus:"FOKUS", fokus:"FOKUS", themongolz:"The MongolZ" };
+// Короткі назви для карток, де повна завелика. Ключ: як у short(). Решта назв пишуться повністю
+const TAGS = { navi:"NAVI", nip:"NIP", gg:"GG", mongolz:"MONGOLZ", thd:"THD", gentlemates:"M8", gamerlegion:"GL", eyeballers:"EYE", pv:"PV", vp:"VP", innercircle:"IC", lynnvision:"LVG", redcanids:"RED", passionua:"PASSION", rareatom:"RA", huns:"HUNS", chinggiswarriors:"CW" };
+const tag = (team)=>{ const k = short(team); return Object.hasOwn(TAGS, k) ? TAGS[k] : team; };
 const LOGOS = index("logos");
 const MAPS = index("maps");
 const PLAYERS = index("players");   // необов'язкова папка з готовими великими фото
@@ -183,4 +186,4 @@ const icon = (kind, name)=>{
   return file && (small[file] ||= sharp(file).resize(kind === "map" ? { width:300, height:200, fit:"cover" } : { width:96, height:96, fit:"inside" }).webp({ quality:80 }).toBuffer());
 };
 
-module.exports = { clubs, icon, norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
+module.exports = { clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
