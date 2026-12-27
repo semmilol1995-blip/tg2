@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* корінець: слово вздовж лівого краю, текст ліворуч, герой праворуч */
+.scene{left:130px;background:linear-gradient(104deg,#1c0a3a 0,#0b0514 51%,#5320b0 51.1%,#9b45f5)}
+.scene::before{background:linear-gradient(104deg,transparent 62%,#ffffff24 62.1% 68%,transparent 68.1% 71%,#ffffff17 71.1% 73%,transparent 73.1%)}
+.scene::after{display:none}
+.cut{left:862px;top:190px;height:1010px}
+.logo{left:690px;top:330px;width:330px;height:330px}
+.photo{left:480px;top:0;width:600px;height:1080px;object-position:50% 20%;clip-path:polygon(51% 0,100% 0,100% 100%,7% 100%)}
+.low{inset:0;background:linear-gradient(transparent 78%,#0b0514e6 95%)}
+.spine{left:0;top:0;width:130px;height:1080px;overflow:hidden}
+.spine::before{content:"";position:absolute;inset:0;background:linear-gradient(118deg,transparent 40%,#8b3df040 40.2% 62%,transparent 62.2% 70%,#8b3df026 70.2% 78%,transparent 78.2%)}
+.spine span{position:absolute;left:65px;top:540px;transform:translate(-50%,-50%) rotate(-90deg);font-size:136px;letter-spacing:6px;color:#160a2b}
+.text{left:175px;top:80px;width:400px;height:860px;display:flex;align-items:center}
+.text>div{width:400px;font-size:84px;line-height:1.16}
+.text .w,.text .p{filter:drop-shadow(0 2px 12px #0b0514)}
+.base{left:175px}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{VISUAL}}
+<div class="abs low"></div>
+<div class="abs white spine"><span class="num2">ФАКТ</span></div>
+<div class="abs text"><div class="oswald fitbox" data-h="840" data-min="32">{{TEXT}}</div></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

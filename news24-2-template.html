@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* велике слово за героєм, текст по центру внизу */
+.word{left:0;top:30px;width:1080px;text-align:center;font-size:470px;line-height:1.2;filter:drop-shadow(0 0 60px #c58bff80)}
+.word .w{background:linear-gradient(#fff,#c58bff);-webkit-background-clip:text;background-clip:text}
+body:has(.photo) .word{z-index:1}
+.cut{left:540px;top:216px;height:1000px}
+.logo{left:380px;top:390px;width:320px;height:320px}
+.photo{left:0;top:0;width:1080px;height:800px;opacity:.45}
+.floor{height:520px}
+.box{left:60px;top:716px;width:960px;height:250px;display:flex;align-items:center;justify-content:center}
+.box>div{width:960px;text-align:center;font-size:72px;line-height:1.1;text-wrap:balance}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<div class="abs num2 word fit" data-w="1000"><span class="w">ФАКТ</span></div>
+{{VISUAL}}
+<div class="abs floor"></div>
+<div class="abs box"><div class="h fitbox" data-h="250" data-min="30">{{TEXT}}</div></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

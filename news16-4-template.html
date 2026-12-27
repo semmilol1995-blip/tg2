@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* герой на весь кадр, заголовок темним на білій скошеній плашці */
+.scene{background:radial-gradient(ellipse 70% 60% at 50% 34%,#b76bff,#6a2ee0 55%,#35136f)}
+.scene::after{display:none}
+.cut{left:540px;top:60px;height:1080px}
+.logo{left:350px;top:130px;width:380px;height:380px}
+.photo{left:0;top:0;width:1080px;height:760px;object-position:50% 25%}
+.back{left:0;right:0;top:596px;bottom:0;background:#8b3df0;clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
+.slab{left:0;right:0;top:624px;bottom:0;background:linear-gradient(160deg,#fff,#dcc6ff);clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
+.chip{left:60px;top:636px;color:#fff;background:#160a2b;font-size:32px;padding:18px 38px 18px 34px}
+.title{left:60px;top:738px;width:960px;height:236px;display:flex;align-items:center}
+.title>div{width:960px;font-size:84px;line-height:1.06;text-wrap:balance}
+.w{background:linear-gradient(#160a2b,#2a1252);-webkit-background-clip:text;background-clip:text}
+.p{background:linear-gradient(100deg,#6a1fd0,#9b45f5);-webkit-background-clip:text;background-clip:text}
+.badge{position:absolute;right:60px;top:60px;width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 4px 14px #0b051499)}
+.base{color:#160a2b}.base path{fill:#160a2b}.base b{color:#5320b0}.bars{background:repeating-linear-gradient(122deg,#8b3df0 0 8px,transparent 8px 17px)}
+.credit{color:#160a2bb3}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{VISUAL}}
+<div class="abs back"></div>
+<div class="abs slab"></div>
+{{BADGE}}
+<div class="abs chip">{{LABEL}}</div>
+<div class="abs title"><div class="h fitbox" data-h="236" data-min="34">{{TEXT}}</div></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

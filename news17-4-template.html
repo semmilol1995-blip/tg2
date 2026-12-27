@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* плакат: цитата великими літерами, герой унизу */
+.scene{background:linear-gradient(160deg,#8b3df0,#5320b0 45%,#1c0a3a)}
+.scene::after{display:none}
+.text{left:60px;top:74px;width:960px;font-size:128px;line-height:1.17}
+.w{background:#fff;-webkit-background-clip:text;background-clip:text}
+.p{background:linear-gradient(100deg,#e3c8ff,#c58bff);-webkit-background-clip:text;background-clip:text}
+.stage{left:0;top:0;right:0;bottom:0}
+.cut{left:785px;top:520px;height:860px}
+.logo{left:690px;top:640px;width:280px;height:280px}
+.photo{left:540px;top:590px;width:540px;height:490px;object-position:50% 20%;clip-path:polygon(110px 0,100% 0,100% 100%,0 100%)}
+.low{inset:0;background:linear-gradient(transparent 78%,#0b0514e6 96%)}
+.who{left:60px;bottom:118px;width:480px;display:flex;flex-direction:column;align-items:flex-start;gap:34px}
+.q{width:250px;fill:#fff}
+.author{text-transform:none;font-size:44px;padding:24px 52px 24px 46px;color:#160a2b;background:#fff}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<div class="abs stage">{{VISUAL}}</div>
+<div class="abs low"></div>
+<div class="abs oswald text fitbox" data-h="490" data-min="40">{{TEXT}}</div>
+<div class="abs who"><svg class="q" viewBox="0 0 230 120"><path d="M34 0H70L46 120H0ZM104 0H140L116 120H70ZM174 0H210L186 120H140Z" transform="translate(10 0)"/></svg>{{AUTHOR_CHIP}}</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

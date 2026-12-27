@@ -274,7 +274,7 @@ function keepUpload(f){
 function fields(b){
   const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
   const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), lead:text(b.lead, 300), text:text(b.text, 900), author:text(b.author, 40), hero:text(b.hero, 40),
-    emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false };
+    emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
   else if(b.media){
@@ -307,7 +307,7 @@ async function example(key, later){
 async function warm(){
   photo.search("Lanxess Arena", { free:true }).catch(()=>{});       // у журналі видно, чи відповідають фотобази
   for(const d of autopost.list().filter(d=>d.status === "new").slice(0, 20)) await autopost.thumb(d.id).catch(()=>{});
-  for(const key of Object.keys(FORMS)) await example(key, true).catch(()=>{});
+  for(const [key, f] of Object.entries(FORMS)) for(const name of [key, ...(f.looks || []).slice(1).map((_, i)=>`${key}_${i + 2}`)]) await example(name, true).catch(()=>{});
 }
 let known = { players:[], teams:[], maps:[] };
 function view(){
@@ -317,7 +317,7 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -476,7 +476,7 @@ async function route(req, res){
   const pic = p.match(/^\/api\/draft\/(\d+)\.(?:webp|png)$/);
   if(req.method === "GET" && pic){ const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
   const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
-  if(req.method === "GET" && ex){ if(!Object.hasOwn(FORMS, ex)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
+  if(req.method === "GET" && ex){ const [key, look = "1"] = ex.split("_"); if(!Object.hasOwn(FORMS, key) || look !== "1" && !(/^[2-9]$/.test(look) && +look <= FORMS[key].looks?.length)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
   const act = p.replace("/api/", "");
   if(req.method === "POST" && Object.hasOwn(POST, act)) return ok(await POST[act](await json(req)));
