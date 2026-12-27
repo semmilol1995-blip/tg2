@@ -77,6 +77,22 @@ async function findPlayer(nick){
   return null;
 }
 
+let lost = 0;         // скільки разів фото не завантажилось: таку картку не можна запам'ятовувати як готову
+const busy = {};      // одне фото вантажиться один раз, навіть якщо його чекають кілька карток
+async function portrait(p, file){
+  const url = `https://images.weserv.nl/?url=${encodeURIComponent(p.img)}&output=png`;
+  for(let n=1;;n++) try{
+    const { data } = await axios.get(url, { responseType:"arraybuffer", timeout:10000 });
+    const big = await enhance(Buffer.from(data));
+    if(big.length < 1000) throw new Error("порожнє фото");
+    fs.mkdirSync(CACHE, { recursive:true });
+    fs.writeFileSync(file + ".tmp", big);
+    return fs.renameSync(file + ".tmp", file);
+  }catch(e){
+    if(n === 3) throw e;
+    await new Promise(r=>setTimeout(r, 700 * n));
+  }
+}
 // Фото гравця: папка players -> кеш -> завантажити й покращити. "" якщо не вийшло
 async function playerPhoto(p){
   if(!p) return "";
@@ -84,17 +100,10 @@ async function playerPhoto(p){
   if(!p.img) return "";
   const file = path.join(CACHE, crypto.createHash("md5").update(p.img).digest("hex") + ".webp");
   try{
-    if(!fs.existsSync(file)){
-      const url = `https://images.weserv.nl/?url=${encodeURIComponent(p.img)}&output=png`;
-      const { data } = await axios.get(url, { responseType:"arraybuffer", timeout:20000 });
-      const big = await enhance(Buffer.from(data));
-      if(big.length < 1000) throw new Error("порожнє фото");
-      fs.mkdirSync(CACHE, { recursive:true });
-      fs.writeFileSync(file + ".tmp", big);
-      fs.renameSync(file + ".tmp", file);
-    }
+    if(!fs.existsSync(file)) await (busy[file] ||= portrait(p, file).finally(()=>{ delete busy[file]; }));
     return dataUri(file);
   }catch(e){
+    if(e.response?.status !== 404) lost++;      // 404: фото немає взагалі, чекати нічого
     console.log("PLAYER PHOTO:", p.name, e.message);
     return "";
   }
@@ -148,4 +157,4 @@ async function visual({ image = "", nick = "", text = "", hero = "" }){
   return m.team ? pic("logo", getLogo(m.team)) : "";
 }
 
-module.exports = { norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic };
+module.exports = { norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };

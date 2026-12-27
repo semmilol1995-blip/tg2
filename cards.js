@@ -262,7 +262,7 @@ function modern(key, lines){
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
   const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(`${key}-template.html`, { ...vars, CREDIT:extra.credit || "" }));
+  return render(page(`${key}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
 /* Картки для редактора на сайті й прикладів у боті.
@@ -305,8 +305,11 @@ const FORMS = {
 };
 
 // Приклад картки для плитки на сайті. Картки, де потрібне фото, беруть мапу
-async function sample(key){
-  return buildCard(key, FORMS[key].example.split("\n"), NEED_PHOTO.includes(key) ? await A.getMap("mirage") : "");
+async function sample(key, later){
+  const lines = FORMS[key].example.split("\n");
+  // Фото гравця не завантажилось: приклад цитати все одно малюється, із силуетом
+  const visual = FORMS[key].kind === "quote" ? await A.visual({ hero:lines[1] }) || A.pic("logo", A.getLogo("default")) : "";
+  return buildCard(key, lines, NEED_PHOTO.includes(key) ? await A.getMap("mirage") : "", { later, visual });
 }
 
 module.exports = { InputError, NO_PHOTO, NEED_PHOTO, BUILD, FORMS, GROUPS, modern, buildCard, sample };

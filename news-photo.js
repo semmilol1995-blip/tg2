@@ -1,43 +1,105 @@
-// Фото для карток з інтернету: Wikimedia Commons. Там вільні ліцензії, тож фото можна брати, якщо вказати автора.
+// Фото для карток. Вільні бази (Wikimedia Commons, Openverse) працюють без ключів і дозволяють повторне використання.
+// Пошук по всьому інтернету (Brave Search) вмикається ключем BRAVE_API_KEY; такі фото здебільшого мають власника.
 const fs = require("fs");
+const net = require("net");
+const dns = require("dns");
 const path = require("path");
+const http = require("http");
+const https = require("https");
 const crypto = require("crypto");
 const axios = require("axios");
 const sharp = require("sharp");
 const { UA } = require("./news-sources");
 
-const HD = [1280, 720];
-const API = "https://commons.wikimedia.org/w/api.php";
+const HD = [1280, 720], MAX = 24;
+const COMMONS = "https://commons.wikimedia.org/w/api.php", OPENVERSE = "https://api.openverse.org/v1/images/", BRAVE = "https://api.search.brave.com/res/v1/images/search";
+const web = ()=>!!process.env.BRAVE_API_KEY;
 const clean = (s)=>String(s || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
+// HD в будь-якій орієнтації: 1280x720 або 720x1280
+const hd = (w, h)=>Math.max(w, h) >= HD[0] && Math.min(w, h) >= HD[1];
+const photo = (p)=>({ ...p, id:crypto.createHash("md5").update(p.full).digest("hex").slice(0, 16) });
+const by = (who, what)=>`Фото: ${[clean(who).slice(0, 50), what].filter(Boolean).join(", ")}`;
 
 function parse(data){
   return Object.values(data?.query?.pages || {}).sort((a, b)=>(a.index || 0) - (b.index || 0)).map(p=>{
     const i = p.imageinfo?.[0], m = i?.extmetadata || {};
-    if(!i || !/^image\/(jpeg|png|webp)$/.test(i.mime) || i.width < HD[0] || i.height < HD[1]) return null;
-    return { id:p.pageid, title:p.title.replace(/^File:/, "").replace(/\.\w+$/, ""), about:clean(m.ImageDescription?.value).slice(0, 200), width:i.width, height:i.height,
-      thumb:i.thumburl, page:i.descriptionurl, credit:`Фото: ${[clean(m.Artist?.value).slice(0, 50) || "Wikimedia Commons", clean(m.LicenseShortName?.value)].filter(Boolean).join(", ")}` };
+    if(!i || !/^image\/(jpeg|png|webp)$/.test(i.mime) || !hd(i.width, i.height)) return null;
+    return photo({ title:p.title.replace(/^File:/, "").replace(/\.\w+$/, ""), about:clean(m.ImageDescription?.value).slice(0, 200), width:i.width, height:i.height, free:true, source:"Wikimedia Commons",
+      // оригінал буває на десятки мегабайтів, тому беремо копію 1920 px
+      thumb:i.thumburl, full:i.width > 1920 ? i.thumburl.replace(/\/\d+px-/, "/1920px-") : i.url, original:i.url, page:i.descriptionurl, credit:by(m.Artist?.value || "Wikimedia Commons", clean(m.LicenseShortName?.value)) });
   }).filter(Boolean);
 }
-const api = async (params)=>(await axios.get(API, { headers:UA, timeout:20000, params:{ action:"query", format:"json", prop:"imageinfo", iiprop:"url|size|mime|extmetadata", iiextmetadatafilter:"Artist|LicenseShortName|ImageDescription", ...params } })).data;
+async function commons(q){
+  const { data } = await axios.get(COMMONS, { headers:UA, timeout:15000, params:{ action:"query", format:"json", generator:"search", gsrnamespace:6, gsrsearch:`${q} filetype:bitmap`, gsrlimit:50,
+    prop:"imageinfo", iiprop:"url|size|mime|extmetadata", iiextmetadatafilter:"Artist|LicenseShortName|ImageDescription", iiurlwidth:330 } });
+  return parse(data);
+}
 
-const search = async (q)=>parse(await api({ generator:"search", gsrnamespace:6, gsrsearch:`${q} filetype:bitmap`, gsrlimit:24, iiurlwidth:330 })).slice(0, 8);
+function parseOpen(data){
+  return (data?.results || []).filter(p=>hd(p.width, p.height) && /^https:/.test(p.url)).map(p=>photo({ title:clean(p.title) || "Без назви", about:(p.tags || []).slice(0, 12).map(t=>t.name).join(", "), width:p.width, height:p.height, free:true,
+    source:{ flickr:"Flickr", wikimedia:"Wikimedia Commons" }[p.source] || p.source, thumb:p.thumbnail, full:p.url, page:p.foreign_landing_url,
+    credit:by(p.creator, /^(cc0|pdm)$/.test(p.license) ? p.license.toUpperCase() : `CC ${p.license.toUpperCase()} ${p.license_version || ""}`.trim()) }));
+}
+// Лише ліцензії, що дозволяють змінювати фото й використовувати його в каналі з рекламою
+const openverse = async (q)=>parseOpen((await axios.get(OPENVERSE, { headers:UA, timeout:15000, params:{ q, page_size:20, size:"large", license_type:"commercial,modification" } })).data);
 
-const load = async (url)=>Buffer.from((await axios.get(url, { headers:UA, responseType:"arraybuffer", timeout:30000, maxContentLength:4e7 })).data);
+function parseBrave(data){
+  return (data?.results || []).filter(p=>hd(p.properties?.width, p.properties?.height) && /^https:/.test(p.properties.url)).map(p=>{
+    const site = String(p.meta_url?.hostname || p.source || "").replace(/^www\./, "");
+    return photo({ title:clean(p.title), about:site, width:p.properties.width, height:p.properties.height, free:false, source:site, thumb:p.thumbnail?.src, full:p.properties.url, page:p.url, credit:by(site) });
+  }).filter(p=>p.thumb);
+}
+const brave = async (q)=>parseBrave((await axios.get(BRAVE, { headers:{ "X-Subscription-Token":process.env.BRAVE_API_KEY }, timeout:15000, params:{ q, count:100, country:"ALL", safesearch:"strict" } })).data);
+
+// Списки по черзі: перше з кожного, друге з кожного… Без повторів
+function mix(lists){
+  const out = new Map();
+  for(let i=0;i<Math.max(0, ...lists.map(l=>l.length));i++) for(const l of lists) if(l[i] && !out.has(l[i].id)) out.set(l[i].id, l[i]);
+  return [...out.values()].slice(0, MAX);
+}
+// free: лише фото з дозволом. paid: false не витрачає платні запити
+async function search(q, { free = false, paid = true } = {}){
+  const from = !free && paid && web() ? { brave } : { commons, openverse };
+  const names = Object.keys(from), done = await Promise.allSettled(names.map(n=>from[n](q)));
+  done.forEach((r, i)=>{ if(r.reason) console.log("PHOTO", names[i], r.reason.response?.status || "", r.reason.message); });
+  const ok = done.filter(r=>r.value).map(r=>r.value);
+  if(ok.length) return mix(ok);
+  if(from.brave) return search(q, { free:true });                 // ключ або ліміт Brave: показуємо хоч вільні
+  throw new Error("Пошук фото зараз не відповідає, спробуйте за хвилину");
+}
+
+// Адреси фото приходять з інтернету, тож у внутрішню мережу сервера за ними не ходимо
+const inner = new net.BlockList();
+for(const [a, n] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]]) inner.addSubnet(a, n, "ipv4");
+for(const [a, n] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["::ffff:0:0", 96]]) inner.addSubnet(a, n, "ipv6");
+const guard = (host, opt, cb)=>dns.lookup(host, { ...opt, all:true }, (e, list)=>{
+  if(!e && list.some(a=>inner.check(a.address, a.family === 6 ? "ipv6" : "ipv4"))) e = new Error("Недозволена адреса");
+  if(e) return cb(e);
+  opt.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
+});
+const outside = { httpAgent:new http.Agent({ lookup:guard }), httpsAgent:new https.Agent({ lookup:guard }),
+  beforeRedirect:(o)=>{ if(net.isIP(o.hostname.replace(/[[\]]/g, ""))) throw new Error("Недозволена адреса"); } };
+
+const load = async (url, more = {})=>Buffer.from((await axios.get(url, { headers:UA, responseType:"arraybuffer", timeout:30000, maxContentLength:4e7, ...more })).data);
 
 // Зменшена копія для Claude: більша лише дорожча
 async function small(buf, size = 1000){
   return { mime:"image/jpeg", data:await sharp(buf).rotate().resize({ width:size, height:size, fit:"inside", withoutEnlargement:true }).flatten({ background:"#000" }).jpeg({ quality:80 }).toBuffer() };
 }
 
-// Завантажує фото за номером сторінки Commons у папку dir
-async function take(id, dir){
-  const data = await api({ pageids:id, iiurlwidth:1920 }), [p] = parse(data);
-  if(!p) throw new Error("Це фото недоступне або менше за HD");
-  const buf = await sharp(await load(p.thumb)).rotate().resize({ width:2000, height:2000, fit:"inside", withoutEnlargement:true }).jpeg({ quality:90 }).toBuffer();
+// Завантажує знайдене фото в папку dir. Розмір перевіряємо ще раз: сайти часто віддають менше, ніж обіцяли
+async function take(p, dir){
+  if(net.isIP(new URL(p.full).hostname.replace(/[[\]]/g, ""))) throw new Error("Недозволена адреса");
+  let raw;
+  for(const url of [p.full, p.original].filter(Boolean)) try{ raw = await load(url, outside); break; }catch(e){ console.log("PHOTO TAKE:", new URL(url).hostname, e.message); }
+  const m = raw && await sharp(raw).metadata().catch(()=>null);
+  if(!m) throw new Error("Сайт не віддає це фото. Оберіть інше");
+  if(!hd(m.width, m.height)) throw new Error(`Насправді це фото лише ${m.width}×${m.height}, менше за HD. Оберіть інше`);
+  const buf = await sharp(raw).rotate().resize({ width:2000, height:2000, fit:"inside", withoutEnlargement:true }).flatten({ background:"#000" }).jpeg({ quality:90 }).toBuffer();
   fs.mkdirSync(dir, { recursive:true });
   const file = path.join(dir, crypto.randomBytes(12).toString("hex") + ".jpeg");
   fs.writeFileSync(file, buf);
   return { file, mime:"image/jpeg", size:buf.length, credit:p.credit };
 }
 
-module.exports = { search, take, load, small, _test:{ parse } };
+module.exports = { search, mix, take, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };

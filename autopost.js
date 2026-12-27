@@ -2,7 +2,8 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { esc, strip } = require("./render");
+const sharp = require("sharp");
+const { esc, strip, LOOK } = require("./render");
 const A = require("./assets");
 const C = require("./cards");
 const N = require("./news-sources");
@@ -66,10 +67,10 @@ const recent = ()=>Object.values(state.drafts).filter(d=>["new", "published", "p
 // Немає кого взяти з бази: шукаємо HD-фото, а Claude вирішує, чи воно доречне
 async function findPhoto(query, news){
   try{
-    const found = (await P.search(query)).slice(0, 6);
+    const found = (await P.search(query, { free:true })).slice(0, 6);
     for(const p of found) p.thumb = await P.load(p.thumb).then(b=>P.small(b, 400)).catch(()=>null);
     const good = found.filter(p=>p.thumb), i = good.length ? await AI.choose(news, good) : -1;
-    return i < 0 ? null : await P.take(good[i].id, MEDIA);
+    return i < 0 ? null : await P.take(good[i], MEDIA);
   }catch(e){ console.log("PHOTO:", e.message); return null; }
 }
 
@@ -433,18 +434,47 @@ async function onMessage(msg){
 }
 
 /* ---------- ДЛЯ САЙТУ ---------- */
-const images = new Map();          // чернетка -> готова картка, щоб не малювати щоразу
-const imageKey = (d)=>JSON.stringify([d.tpl, d.tag, d.title, d.author, d.hero, d.lines, d.credit, d.photo, d.photoFile]);
+// Готові картки лежать на диску, тому переживають перезапуск. Назва файлу: відбиток вмісту й вигляду
+const CARDS = path.join(DIR, "cards");
+const imageKey = (d)=>crypto.createHash("md5").update(JSON.stringify([LOOK, d.tpl, d.tag, d.title, d.author, d.hero, d.lines, d.credit, d.photo, d.photoFile])).digest("hex").slice(0, 16);
+const cardFile = (key, ext = "png")=>path.join(CARDS, `${key}.${ext}`);
+const drawing = new Map();         // картка, яку зараз малюють: усі чекають на один рендер
+function keep(key, png){
+  fs.mkdirSync(CARDS, { recursive:true });
+  fs.writeFileSync(cardFile(key) + ".tmp", png);
+  fs.renameSync(cardFile(key) + ".tmp", cardFile(key));
+}
 async function image(id){
   const d = state.drafts[id];
   if(!d) return null;
   const key = imageKey(d);
-  if(images.get(id)?.key !== key){
-    images.set(id, { key, png:card(d) });
-    if(images.size > 30) images.delete(images.keys().next().value);
-    images.get(id).png.catch(()=>images.delete(id));
-  }
-  return images.get(id).png;
+  if(fs.existsSync(cardFile(key))) return fs.readFileSync(cardFile(key));
+  if(!drawing.has(key)) drawing.set(key, (async ()=>{
+    const lost = A.lost(), png = await card(d);
+    // без фото гравця картка неповна: на диск не кладемо, а за дві хвилини спробуємо знову
+    if(A.lost() === lost){ keep(key, png); drawing.delete(key); }
+    else setTimeout(()=>drawing.delete(key), 120e3).unref();
+    return png;
+  })().catch(e=>{ drawing.delete(key); throw e; }));
+  return drawing.get(key);
+}
+// Легка копія для сайту: PNG важить 1,5-2 МБ, а WebP приблизно вдесятеро менше
+const light = (png)=>sharp(png).resize(1080).webp({ quality:86 }).toBuffer();
+async function thumb(id){
+  const d = state.drafts[id];
+  if(!d) return null;
+  const key = imageKey(d), file = cardFile(key, "webp");
+  if(fs.existsSync(file)) return { data:fs.readFileSync(file), key };
+  const data = await light(await image(id));
+  if(!fs.existsSync(cardFile(key))) return { data };
+  fs.writeFileSync(file, data);
+  return { data, key };
+}
+// Прибирає картки, яких уже немає в списку на сайті
+function sweepCards(){
+  if(!fs.existsSync(CARDS)) return;
+  const used = new Set(Object.values(state.drafts).slice(-120).map(imageKey));
+  for(const f of fs.readdirSync(CARDS)) if(!used.has(f.split(".")[0])) fs.rmSync(path.join(CARDS, f), { force:true });
 }
 const editable = (id)=>{
   const d = state.drafts[id];
@@ -465,17 +495,17 @@ function merge(d, { photo, ...v }){
 const blank = (title)=>({ item:{ id:"site", source:"", url:"", title }, status:"new", translated:true });
 async function preview(id, v){
   const d = merge(id && state.drafts[id] || blank(v.title), v);
-  return { png:await card(d), caption:caption(d) };
+  return { image:await light(await card(d)), caption:caption(d) };
 }
 // Та сама чернетка оновлюється в Telegram, старі кнопки прибираємо
 async function put(id, v){
-  const next = merge(id ? editable(id) : blank(v.title), v), png = await card(next);   // помилка в даних зупинить збереження
+  const next = merge(id ? editable(id) : blank(v.title), v), lost = A.lost(), png = await card(next);   // помилка в даних зупинить збереження
   if(id) Object.assign(editable(id), next);
   else state.drafts[id = String(state.next++)] = Object.assign(next, { madeAt:Date.now() });
   const d = state.drafts[id];
   for(const k of ["photo", "photoFile", "photoMime", "credit"]) if(!(k in next)) delete d[k];
   d.error = "";
-  images.set(id, { key:imageKey(d), png:Promise.resolve(png) });
+  if(A.lost() === lost) keep(imageKey(d), png);
   save();
   await clearButtons(d);
   d.messages = [];
@@ -531,7 +561,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, lead:d.lead || "", text:d.text, status:d.status, error:d.error || "",
   publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   tpl:cardOf(d).key, author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
-  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), v:crypto.createHash("md5").update(imageKey(d)).digest("hex").slice(0, 8) })).reverse();
+  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), v:imageKey(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
   // ціна Claude Haiku 5.5 за мільйон токенів; для іншої моделі суму не вигадуємо
@@ -562,4 +592,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };
