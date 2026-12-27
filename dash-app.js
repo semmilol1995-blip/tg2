@@ -317,6 +317,9 @@ addEventListener("hashchange", ()=>{ render(true); scrollTo(0, 0); });
 /* ---------- ТИПИ КАРТОК ---------- */
 // Плитки з прикладами: на сторінці постів (act) і в редакторі (cur)
 const tiles = (g, cur, act)=>`<div class="tiles">${Object.entries(S.forms).filter(([, f])=>f.group === g).map(([k, f])=>`<button type="button" class="tile" ${act ? `data-do="${act}" data-v="${k}"` : `data-tpl="${k}" aria-pressed="${k === cur}"`}><span>${api.card ? `<img loading="lazy" src="${esc(api.card(k))}" alt="">` : ""}</span>${esc(f.name)}</button>`).join("")}</div>`;
+// Дизайни одного типу картки. Перший лежить під назвою типу, решта під «тип_номер»
+const lookKey = (k, n)=>n > 1 ? `${k}_${n}` : k;
+const lookTiles = (k, cur)=>`<div class="tiles">${S.forms[k].looks.map((name, i)=>`<button type="button" class="tile" data-look="${i + 1}" aria-pressed="${i + 1 === cur}"><span>${api.card ? `<img loading="lazy" src="${esc(api.card(lookKey(k, i + 1)))}" alt="">` : ""}</span>${esc(name)}</button>`).join("")}</div>`;
 const today = ()=>new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" });
 const isPlayer = (x)=>x.type === "player" || x.type === "hero";
 // Рядки картки <-> поля. Порядок такий самий, як у команді бота
@@ -380,6 +383,8 @@ function newsForm(d, type){
   const row = (id, kinds, html)=>`<div id="${id}" data-kinds="${kinds}">${html}</div>`;
   const claude = (name)=>`<button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? name : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>`;
   const panel = (k, html)=>`<div class="fields" id="p-${k}" role="tabpanel" aria-labelledby="t-${k}" data-panel="${k}">${html}</div>`;
+  let own = 0;                     // дизайн, який вибрав власник, 0: за чергою
+  const lookNow = ()=>own || (d?.tpl === v("#n-tpl") ? d.look : S.looks?.[v("#n-tpl")]) || 1;
   let start = "";                  // яким усе було при відкритті
   open(d ? "Редагувати новину" : "Нова новина", `<div class="editor"><div class="pick tabs" role="tablist">${Object.entries({ look:"Вигляд", text:"Текст", card:"Картка", photo:"Фото" }).map(([k, n])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" data-tab="${k}">${n}</button>`).join("")}</div>
     <div class="show" id="p-look" role="tabpanel" aria-labelledby="t-look" data-panel="look"><div class="shot"><img id="n-card" alt="Картка новини" hidden><span class="badge run" id="n-example">Приклад</span></div><p class="err" id="n-err"></p><p id="n-caption"></p></div>
@@ -390,6 +395,7 @@ function newsForm(d, type){
       <details class="box"><summary>Додатково</summary><div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
         ${d?.sourceUrl ? `<label class="check"><input type="checkbox" id="n-source" ${d.showSource ? "checked" : ""}><span>Посилання на джерело<small>${esc(d.source)}</small></span></label>` : ""}</details>`)}
     ${panel("card", `<div class="types"><div class="head"><h3>Тип картки</h3><div id="n-groups"></div></div><div id="n-types"></div><p class="soft" id="n-advice" hidden></p><input type="hidden" id="n-tpl" value="${esc(d?.tpl || type || "news16")}"></div>
+      <div class="types" id="n-design" hidden><h3>Дизайн</h3><div id="n-looks"></div><small>Бот сам чергує дизайни. Якщо вибрати тут, він лишить ваш.</small></div>
       ${row("r-lines", "lines", `<div class="fields" id="n-fields"></div>`)}
       <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
       ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
@@ -415,7 +421,7 @@ function newsForm(d, type){
   wideScreen.onchange = ()=>{ if(!narrow() && $("#p-look")?.classList.contains("on")) tab("text"); };   // iPad повернули
   sheet.querySelector(".tabs").onclick = (e)=>{ const b = e.target.closest("[data-tab]"); if(b) tab(b.dataset.tab); };
   const now = ()=>JSON.stringify([body(), $("#n-raw") ? v("#n-raw") : ""]);
-  const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title") || autoTitle(), lead:v("#n-lead"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:data ? join(data) : d?.lines || "", showSource:$("#n-source")?.checked, media });
+  const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title") || autoTitle(), lead:v("#n-lead"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:data ? join(data) : d?.lines || "", showSource:$("#n-source")?.checked, media, look:own });
   const err = $("#n-err"), img = $("#n-card");
   const layout = ()=>{
     const f = forms[v("#n-tpl")];
@@ -436,7 +442,7 @@ function newsForm(d, type){
     const me = ++turn;
     // Поки даних замало, показуємо приклад цього типу
     if(data ? !ready(forms[v("#n-tpl")], data) : !v("#n-title")){
-      if(api.card) img.src = api.card(v("#n-tpl"));
+      if(api.card) img.src = api.card(lookKey(v("#n-tpl"), lookNow()));
       img.hidden = !api.card; img.style.opacity = .6; $("#n-example").hidden = false; err.textContent = "";
       $("#n-caption").innerHTML = `<span class="soft">Заповніть поля, і тут з'явиться ваша картка з дописом.</span>`;
       return;
@@ -476,11 +482,15 @@ function newsForm(d, type){
     $("#n-types").innerHTML = tiles(g, v("#n-tpl"));
     const t = $("#n-types [aria-pressed=true]");
     if(t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 40;
+    const looks = forms[v("#n-tpl")].looks;
+    $("#n-design").hidden = !looks;
+    if(looks) $("#n-looks").innerHTML = lookTiles(v("#n-tpl"), lookNow());
   };
   // Заголовок, текст і фото лишаються, змінюються лише картка та її поля
   const setType = (k, lines)=>{
     const hero = heroOf(), f = forms[k];
     if(data) kept[v("#n-tpl")] = data;
+    if(k !== v("#n-tpl")) own = 0;
     $("#n-tpl").value = k; g = f.group;
     data = f.kind !== "lines" ? null : lines ? parse(f, lines) : kept[k] || (d?.lines && d.tpl === k ? parse(f, d.lines) : blankCard(f, hero));
     if(data && f.rows) while(data.rows.length < f.rows.min) data.rows.push(emptyRow(f));
@@ -493,6 +503,7 @@ function newsForm(d, type){
     if(b){ g = b.dataset.group; drawTypes(); }
     if(t && t.dataset.tpl !== v("#n-tpl")){ picked = true; setType(t.dataset.tpl); }
   };
+  $("#n-looks").onclick = (e)=>{ const b = e.target.closest("[data-look]"); if(b){ own = +b.dataset.look; drawTypes(); show(); } };
   $("#n-fields").oninput = (e)=>{
     const [kind, a, b] = e.target.id.split("-"), x = e.target.value.replace(/\|/g, " ").trim();
     if(kind === "f") data.fields[a] = x; else data.rows[a][b] = x;

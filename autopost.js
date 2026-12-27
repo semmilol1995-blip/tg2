@@ -35,7 +35,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{} };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{} };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -130,10 +130,48 @@ function cardOf(d){
   const { key, lines } = C.modern(d.tpl, String(d.lines || "").split("\n"));
   return { key:Object.hasOwn(C.FORMS, key) ? key : "news16", lines };
 }
+/* Дизайни новини, цитати й факту чергуються. state.looks[тип]: від найдавнішого до щойно взятого, state.lastLook[тип]: той, що вийшов останнім */
+const looksOf = (key)=>C.FORMS[key]?.looks?.length || 0;
+const lookOf = (d)=>looksOf(cardOf(d).key) && (d.look || 1);
+function nextLook(key){
+  const used = state.looks[key] || [], last = state.lastLook[key] ?? 1;
+  return Array.from({ length:looksOf(key) }, (_, i)=>i + 1).filter(n=>n !== last).sort((a, b)=>used.indexOf(a) - used.indexOf(b))[0] || 0;
+}
+const useLook = (key, n)=>{ if(n) state.looks[key] = [...(state.looks[key] || []).filter(x=>x !== n), n]; return n; };
+function giveLook(d){
+  const { key } = cardOf(d);
+  d.look = useLook(key, nextLook(key));
+  d.ownLook = false;
+}
+// Картка вийшла: чернетки з таким самим дизайном беруть інший, щоб два однакові не стояли поруч. Вибране власником не чіпаємо
+function shown(key, look){
+  if(!look) return;
+  state.lastLook[key] = look; useLook(key, look);
+  const same = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.ownLook && cardOf(d).key === key && lookOf(d) === look);
+  for(const [, d] of same) giveLook(d);
+  save();
+  redraw(same.slice(-12).map(([id])=>id));
+}
+let redrawing = Promise.resolve();
+function redraw(ids){
+  for(const id of ids) redrawing = redrawing.then(async ()=>{
+    const d = state.drafts[id], look = d && lookOf(d);
+    if(d?.status !== "new" || !d.messages?.length) return;
+    await image(id);
+    const file = cardFile(imageKey(d));
+    if(!fs.existsSync(file)) return;
+    for(const m of d.messages){
+      if(d.status !== "new" || lookOf(d) !== look) return;
+      await bot.editMessageMedia({ type:"photo", media:`attach://${file}`, caption:caption(d), parse_mode:"HTML" }, { chat_id:m[0], message_id:m[1], reply_markup:buttons(id, d) });
+      m[2] = look;
+    }
+    save();
+  }).catch(e=>console.log("REDRAW:", e.message));
+}
 async function card(d){
   const { key, lines } = cardOf(d), { kind } = C.FORMS[key], image = await photoOf(d);
   if(C.NEED_PHOTO.includes(key) && !image) throw new C.InputError("Для цієї картки потрібне фото");
-  const extra = { hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
+  const extra = { look:lookOf(d), hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
   if(kind === "lines") return C.buildCard(key, lines, image, extra);
   if(kind === "frame") return C.buildCard(key, [d.tag], image, extra);
   extra.visual = await visual(d, image);
@@ -188,12 +226,12 @@ const buttons = (id, d)=>({ inline_keyboard:[
 
 async function sendDraft(id, chats = ADMINS){
   const d = state.drafts[id];
-  const png = await image(id);
+  const png = await image(id), look = lookOf(d);
   let sent = 0;
   for(const chat of chats){
     try{
       const m = await post(chat, png, d, { reply_markup:buttons(id, d) }, { filename:"draft.png", contentType:"image/png" });
-      (d.messages ||= []).push([String(chat), m.message_id]);
+      (d.messages ||= []).push([String(chat), m.message_id, look]);
       sent++;
     }catch(e){ console.log("DRAFT SEND:", e.message); }
   }
@@ -264,6 +302,7 @@ async function check(){
         state.drafts[id] = { item, status:verdict === "news" ? "new" : "filtered", madeAt:Date.now(), showSource:!telegram, ...fields };
         if(item.title) titles.add(item.title.toLowerCase());
         if(verdict !== "news"){ state.seen.push(item.id); save(); continue; }
+        giveLook(state.drafts[id]);
         try{
           await sendDraft(id);
           state.seen.push(item.id);
@@ -300,6 +339,7 @@ async function latest(n){
         if(verdict !== "news"){ console.log("LATEST SKIP:", verdict, item.title, "|", reason); continue; }
         known.push(brief(v));
         state.drafts[id] = { item, status:"new", madeAt:Date.now(), showSource:true, ...v };
+        giveLook(state.drafts[id]);
         await sendDraft(id);
         state.seen.push(item.id);
         made++;
@@ -325,6 +365,7 @@ async function refresh(){
       if(d.status !== "new") continue;
       await clearButtons(d);
       Object.assign(d, v, { messages:[] });
+      giveLook(d);
       await sendDraft(id);
     }catch(e){ console.log("REFRESH:", e.message); }
     save();
@@ -353,9 +394,11 @@ async function onButton(q){
       .catch(()=>{ throw new Error("вже публікується"); });
     try{
       await bot.sendPhoto(CHANNEL, q.message.photo[q.message.photo.length - 1].file_id);
+      const [key, look] = String(id).split("_");
+      if(+look <= looksOf(key)) shown(key, +look);
       return say("✅ Опубліковано");
     }catch(e){
-      await bot.editMessageReplyMarkup(publishButton().reply_markup, { chat_id:chat, message_id:q.message.message_id }).catch(()=>{});
+      await bot.editMessageReplyMarkup(publishButton(id).reply_markup, { chat_id:chat, message_id:q.message.message_id }).catch(()=>{});
       throw e;
     }
   }
@@ -371,12 +414,16 @@ async function onButton(q){
   if(action === "pub"){
     if(!CHANNEL) return say("Не задано CHANNEL_ID", true);
     // після правок лишаються старі версії картки: публікується тільки остання
-    if(!(d.messages || []).some(([c, m])=>c === String(chat) && m === q.message.message_id)) return say("Це стара версія, публікуй останню", true);
+    const seen = (d.messages || []).find(([c, m])=>c === String(chat) && m === q.message.message_id);
+    if(!seen) return say("Це стара версія, публікуй останню", true);
     d.status = "publishing";
     try{
-      await post(CHANNEL, q.message.photo[q.message.photo.length - 1].file_id, d, channelButtons());
+      // дизайн уже змінився, а картинка в чаті ще стара: публікуємо новий
+      const now = (seen[2] ?? 1) === (lookOf(d) || 1);
+      await post(CHANNEL, now ? q.message.photo[q.message.photo.length - 1].file_id : await image(id), d, channelButtons(), now ? undefined : { filename:"news.png", contentType:"image/png" });
     }catch(e){ d.status = "new"; throw e; }
     d.status = "published"; d.publishedAt = Date.now(); save();
+    shown(cardOf(d).key, lookOf(d));
     await clearButtons(d);
     return say("✅ Опубліковано");
   }
@@ -445,7 +492,7 @@ async function onMessage(msg){
 /* ---------- ДЛЯ САЙТУ ---------- */
 // Готові картки лежать на диску, тому переживають перезапуск. Назва файлу: відбиток вмісту й вигляду
 const CARDS = path.join(DIR, "cards");
-const imageKey = (d)=>crypto.createHash("md5").update(JSON.stringify([LOOK, d.tpl, d.tag, d.title, d.author, d.hero, d.lines, d.credit, d.photo, d.photoFile])).digest("hex").slice(0, 16);
+const imageKey = (d)=>crypto.createHash("md5").update(JSON.stringify([LOOK, lookOf(d), d.tpl, d.tag, d.title, d.author, d.hero, d.lines, d.credit, d.photo, d.photoFile])).digest("hex").slice(0, 16);
 const cardFile = (key, ext = "png")=>path.join(CARDS, `${key}.${ext}`);
 const drawing = new Map();         // картка, яку зараз малюють: усі чекають на один рендер
 function keep(key, png){
@@ -492,8 +539,11 @@ const editable = (id)=>{
   return d;
 };
 // Поля з сайту поверх чернетки. photo: undefined лишає фото, null прибирає, об'єкт замінює
-function merge(d, { photo, ...v }){
-  const out = { ...d, ...v };
+// look: номер дизайну, який вибрав власник; 0 лишає той, що є, а для нового типу бере наступний за чергою
+function merge(d, { photo, look, ...v }){
+  const out = { ...d, ...v }, { key } = cardOf(out);
+  if(look && look <= looksOf(key)) Object.assign(out, { look, ownLook:true });
+  else if(cardOf(d).key !== key || !d.madeAt) Object.assign(out, { look:nextLook(key), ownLook:false });
   if(out.item.id === "site") out.item = { ...out.item, title:v.title };
   if(photo !== undefined){
     for(const k of ["photo", "photoFile", "photoMime", "credit"]) delete out[k];
@@ -514,6 +564,7 @@ async function put(id, v){
   const d = state.drafts[id];
   for(const k of ["photo", "photoFile", "photoMime", "credit"]) if(!(k in next)) delete d[k];
   d.error = "";
+  useLook(cardOf(d).key, lookOf(d));
   if(A.lost() === lost) keep(imageKey(d), png);
   save();
   await clearButtons(d);
@@ -540,6 +591,7 @@ async function restore(id){
   const v = await compose(d.item, true);
   Object.assign(d, v, { status:"new", madeAt:Date.now() });
   delete d.verdict; delete d.reason;
+  giveLook(d);
   await sendDraft(id).catch(e=>console.log("DRAFT:", e.message));
   save();
 }
@@ -562,6 +614,7 @@ async function publish(id){
     throw new Error(d.error);
   }
   save();
+  shown(cardOf(d).key, lookOf(d));
   await clearButtons(d);
 }
 async function skip(id){ const d = editable(id); d.status = "skipped"; save(); await clearButtons(d); }
@@ -569,7 +622,7 @@ function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, lead:d.lead || "", text:d.text, status:d.status, error:d.error || "",
   publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
-  tpl:cardOf(d).key, author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
+  tpl:cardOf(d).key, look:lookOf(d), author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), onCard:onCard(d), v:imageKey(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
@@ -580,7 +633,11 @@ const cost = ()=>{
 const photos = ()=>Object.values(state.drafts).filter(d=>d.photoFile && d.status === "new").map(d=>d.photoFile);
 
 /* ---------- ДЛЯ bot.js ---------- */
-const publishButton = ()=>({ reply_markup:{ inline_keyboard:[[{ text:"📢 Опублікувати в канал", callback_data:"card:0" }]] } });
+const publishButton = (card = "0")=>({ reply_markup:{ inline_keyboard:[[{ text:"📢 Опублікувати в канал", callback_data:`card:${card}` }]] } });
+// Наступний дизайн для картки, зробленої командою в боті
+const takeLook = (key)=>{ const n = useLook(key, nextLook(key)); if(n) save(); return n; };
+// Які дизайни на черзі: редактор показує їх для нової новини
+const nextLooks = ()=>Object.fromEntries(Object.keys(C.FORMS).filter(looksOf).map(k=>[k, nextLook(k)]));
 const canPublish = (msg)=>!!CHANNEL && isAdmin(msg.from?.id) && msg.chat.type === "private";
 
 function start(b, helpers){
@@ -601,4 +658,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
