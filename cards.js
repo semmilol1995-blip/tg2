@@ -26,8 +26,12 @@ function side(name, team1, team2, line){
   throw new InputError(`❌ Не знаю команду «${name}» у рядку «${line}».\nУ матчі грають: ${team1} та ${team2}`);
 }
 
+// Мапи без картинки в папці maps: на картці вони на фірмовому тлі. Додасте файл maps/cache.png, і піде він
+const PLAIN_MAPS = ["cache"];
+const PLAIN = `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9b45f5"/><stop offset="1" stop-color="#3a1580"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g)"/><path d="M620 0h110L430 900H320zM800 0h50L550 900h-50zM980 0h190L870 900H680z" fill="#fff" opacity=".13"/></svg>`).toString("base64")}`;
 function needMap(name){
-  if(!A.hasMap(name)) throw new InputError(`❌ Немає мапи «${name}».\nЄ: ${A.mapNames().join(", ")}`);
+  if(!A.hasMap(name) && PLAIN_MAPS.includes(A.norm(name))) return PLAIN;
+  if(!A.hasMap(name)) throw new InputError(`❌ Немає мапи «${name}».\nЄ: ${[...new Set([...A.mapNames(), ...PLAIN_MAPS])].join(", ")}`);
   return A.getMap(name);
 }
 
