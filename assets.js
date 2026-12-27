@@ -3,7 +3,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const axios = require("axios");
+const sharp = require("sharp");
 const { enhance, shrink } = require("./photo");
+const { TEAMS } = require("./news-format");
 
 const RAW = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/";
 const TTL = 5 * 60 * 1000;
@@ -32,6 +34,8 @@ function index(dir){
   return out;
 }
 
+// Як писати назви, яких немає серед емодзі каналу
+const NICE = { pv:"PARIVISION", vp:"Virtus.pro", bb:"BetBoom", thd:"THUNDER dOWNUNDER", hotu:"HOTU", saw:"SAW", voca:"Voca", gg:"Gaimin Gladiators", flyquest:"FlyQuest", eyeballers:"EYEBALLERS", gentlemates:"Gentle Mates", redcanids:"Red Canids", sharks:"Sharks", focus:"FOKUS", fokus:"FOKUS", themongolz:"The MongolZ" };
 const LOGOS = index("logos");
 const MAPS = index("maps");
 const PLAYERS = index("players");   // необов'язкова папка з готовими великими фото
@@ -165,4 +169,18 @@ async function visual({ image = "", nick = "", text = "", hero = "" }){
   return m.team ? pic("logo", getLogo(m.team)) : "";
 }
 
-module.exports = { norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
+// Усі команди, для яких є логотип: спершу ті, чий склад у базі
+async function clubs(){
+  const seen = new Set(["default"]), out = [];
+  const nice = Object.fromEntries(TEAMS.map(t=>[short(t), t]));
+  for(const t of [...(await names()).teams, ...Object.keys(LOGOS)]) if(!seen.has(short(t))){ seen.add(short(t)); out.push(nice[short(t)] || NICE[short(t)] || t); }
+  return [...new Map(out.map(t=>[short(t), t])).values()];
+}
+const small = {};
+// Зменшені логотип і мапа для кнопок на сайті
+const icon = (kind, name)=>{
+  const file = kind === "map" ? MAPS[norm(name)] : LOGOS[norm(name)] || LOGOS[short(name)] || LOGOS.default;
+  return file && (small[file] ||= sharp(file).resize(kind === "map" ? { width:300, height:200, fit:"cover" } : { width:96, height:96, fit:"inside" }).webp({ quality:80 }).toBuffer());
+};
+
+module.exports = { clubs, icon, norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
