@@ -78,14 +78,21 @@ function body(w){
   const quote = w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
   return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
 }
+// Картка «Перехід»: лише коли гравець є в базі, а нова команда має логотип. Інакше лишається звичайна новина
+async function transfer(w, { hero, tag }){
+  const club = (s)=>s.trim().slice(0, 30), from = club(w.from), to = club(w.to), p = hero && await A.findPlayer(hero);
+  if(!p || !A.hasLogo(to) || from && !A.hasLogo(from)) return {};
+  return { tpl:"news18", lines:[p.name, from || "?", to, tag === "ЧУТКИ" ? "Чутки" : "Перехід"].join("\n") };
+}
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
   const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : known, force });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
-    tpl:w.card === "quote" && w.author ? "news1" : w.card === "fact" ? "news3" : "news9", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), translated:true };
+    tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), translated:true };
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
+  if(w.card === "transfer") Object.assign(out, await transfer(w, out));
   if(!out.hero && w.photo_query.trim() && !valve(item)){
     const f = await findPhoto(w.photo_query.trim().slice(0, 80), { title:out.title, text:out.text });
     if(f) Object.assign(out, { photoFile:f.file, photoMime:f.mime, credit:f.credit });
@@ -115,11 +122,11 @@ async function visual(d, image){
   return await A.visual({ nick:d.author, text:d.item.title + " " + d.title }) || A.pic("logo", A.getLogo("default"));
 }
 
-const formOf = (d)=>C.FORMS[d.tpl] ? d.tpl : "news9";
+const formOf = (d)=>C.FORMS[d.tpl] ? d.tpl : "news16";
 async function card(d){
   const key = formOf(d), { kind, photo } = C.FORMS[key], image = await photoOf(d);
   if(photo && !image) throw new C.InputError("Для цієї картки потрібне фото");
-  const extra = { credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
+  const extra = { hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
   if(kind === "lines") return C.buildCard(key, String(d.lines || "").split("\n"), image, extra);
   if(kind === "frame") return C.buildCard(key, [d.tag], image, extra);
   extra.visual = await visual(d, image);

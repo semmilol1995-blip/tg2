@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+.emblem{left:470px;top:70px;width:640px;height:640px}
+.cut{left:770px;top:110px;height:1160px}
+.logo{left:580px;top:240px;width:400px;height:400px}
+.photo{left:300px;top:0;width:780px;height:1080px;object-position:50% 20%;-webkit-mask-image:linear-gradient(90deg,transparent 4%,#000 48%)}
+.scene{background:radial-gradient(ellipse 52% 60% at 74% 38%,#9b45f5,#5320b0 46%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+.side{inset:0;background:linear-gradient(90deg,#0b0514f2 30%,#0b0514a6 50%,transparent 70%),linear-gradient(transparent 52%,#0b0514 88%)}
+.col{left:60px;top:110px;width:600px;height:830px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:34px}
+.author{text-transform:none}
+.q{width:170px;fill:#b76bff}
+.text{width:600px;font-weight:800;font-size:72px;line-height:1.12;letter-spacing:-1.5px}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{BEHIND}}
+{{VISUAL}}
+<div class="abs side"></div>
+<div class="abs col">
+  <svg class="q" viewBox="0 0 230 120"><path d="M34 0H70L46 120H0ZM104 0H140L116 120H70ZM174 0H210L186 120H140Z" transform="translate(10 0)"/></svg>
+  <div class="text fitbox" data-h="560" data-min="30">{{TEXT}}</div>
+  {{AUTHOR_CHIP}}
+</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

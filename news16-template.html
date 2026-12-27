@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+.ghost{top:40px;font-size:330px}
+.cut{left:540px;top:92px;height:1120px}
+.logo{left:330px;top:150px;width:420px;height:420px}
+.photo{left:0;top:0;width:1080px;height:800px;object-position:50% 22%}
+.floor{height:640px}
+.col{left:60px;right:60px;bottom:104px;display:flex;flex-direction:column;align-items:flex-start;gap:26px}
+.title{width:960px;font-size:92px;line-height:1.04;text-wrap:balance}
+.top{width:960px;display:flex;align-items:flex-end;justify-content:space-between}
+.badge{width:96px;height:96px;object-fit:contain;filter:drop-shadow(0 4px 14px #0b0514)}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{BEHIND}}
+{{VISUAL}}
+<div class="floor"></div>
+<div class="abs col">
+  <div class="top"><div class="chip">{{LABEL}}</div>{{BADGE}}</div>
+  <div class="h title fitbox" data-h="310" data-min="38">{{TEXT}}</div>
+</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

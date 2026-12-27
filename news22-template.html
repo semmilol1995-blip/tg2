@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+.scene{background:radial-gradient(ellipse 50% 55% at 24% 44%,#9b45f5,#5320b0 46%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+.title{top:50px;font-size:78px;line-height:1.12}
+.cut{left:250px;top:270px;height:1010px}
+.mark{left:100px;top:330px;width:300px;text-align:center;font-size:420px;line-height:1}
+.photo{left:0;top:0;width:700px;height:1080px;-webkit-mask-image:linear-gradient(90deg,#000 50%,transparent 95%)}
+.floor{height:360px}
+.list{left:500px;top:262px;width:520px;height:712px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.line{flex:1;max-height:112px;display:flex;font-weight:900;font-size:36px}
+.line div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.line div:first-child{width:180px;background:#160a2be6;border:1px solid #9b45f566}
+.line .white{flex:1;text-transform:uppercase}
+.line.last .white{background:linear-gradient(100deg,#9b45f5,#c58bff)}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{VISUAL}}
+<div class="floor"></div>
+<div class="head2 h title fitbox" data-h="180" data-min="34">{{TITLE}}</div>
+<div class="abs list">{{ROWS}}</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>
