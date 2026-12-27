@@ -26,11 +26,19 @@ async function send(name, body){
 }
 
 /* ---------- СПИСКИ ---------- */
+// Склад змінено вручну, а в рейтингу Valve він інший
+const differs = (t)=>!!(t.hand && t.valve?.length && [...t.valve].sort().join() !== [...t.players].sort().join());
+const day = (d)=>new Date(d.length > 10 ? d : d + "T12:00:00").toLocaleDateString("uk-UA", { day:"numeric", month:"long", year:"numeric" }).replace(/\s*р\.$/, "");
+function source(){
+  const v = base.valve;
+  return `<div class="head" style="margin:0"><div><h2>Склади з рейтингу Valve</h2><p class="soft">${v ? `Станом на ${day(v.day)}. Новий виходить приблизно раз на місяць, бот перевіряє його щодня.` : "Ще не завантажено."}</p></div><button class="btn" type="button" data-check>Перевірити зараз</button></div>
+    ${v?.diff.length ? `<details><summary>Змінилося складів: ${v.diff.length}</summary><ul class="moves">${v.diff.map(d=>`<li><b>${esc(d.team)}</b>${d.in.length ? `<span class="good">+ ${esc(d.in.join(", "))}</span>` : ""}${d.out.length ? `<span class="soft">− ${esc(d.out.join(", "))}</span>` : ""}</li>`).join("")}</ul></details>` : ""}`;
+}
 const FILTERS = {
-  teams:{ "":["Усі", ()=>true], logo:["Без лого", (t)=>!t.hasLogo], five:["Без гравців", (t)=>!t.players.length] },
+  teams:{ "":["Усі", ()=>true], logo:["Без лого", (t)=>!t.hasLogo], five:["Без гравців", (t)=>!t.players.length], other:["Інший у рейтингу", (t)=>differs(t)] },
   players:{ "":["Усі", ()=>true], face:["Без фото", (p)=>!p.face], free:["Без команди", (p)=>!teamOf(p.id)] }
 };
-const teamCard = (t)=>`<button class="unit" type="button" data-team="${t.id}">${logo(t)}<span><b>${esc(t.name)}</b><small>${esc([t.tag && `[${t.tag}]`, !t.hasLogo && "немає лого"].filter(Boolean).join(" "))}</small><small>${t.players.length ? esc(t.players.map(id=>person(id).nick).join(", ")) : "Склад порожній"}</small>${t.coach ? `<small>Тренер: ${esc(person(t.coach).nick)}</small>` : ""}</span></button>`;
+const teamCard = (t)=>`<button class="unit" type="button" data-team="${t.id}">${logo(t)}<span><b>${esc(t.name)}</b><small>${esc([t.tag && `[${t.tag}]`, !t.hasLogo && "немає лого"].filter(Boolean).join(" "))}</small><small>${t.players.length ? esc(t.players.map(id=>person(id).nick).join(", ")) : "Склад порожній"}</small>${t.coach ? `<small>Тренер: ${esc(person(t.coach).nick)}</small>` : ""}${differs(t) ? `<small class="late">У рейтингу інший склад</small>` : ""}</span></button>`;
 const playerCard = (p)=>{ const t = teamOf(p.id); return `<button class="unit" type="button" data-player="${p.id}">${face(p)}<span><b>${esc(p.nick)}</b>${p.name ? `<small>${esc(p.name)}</small>` : ""}<small>${t ? `${esc(t.name)}${t.coach === p.id ? ", тренер" : ""}` : "Без команди"}</small></span></button>`; };
 function rows(k){
   const s = q[k], fits = FILTERS[k][only[k]][1];
@@ -49,7 +57,7 @@ function draw(){
   const box = $("#squads");
   if(!base){ box.innerHTML = `<p class="soft">Завантажую…</p>`; return; }
   if(!$("[data-rows]", box)){
-    box.innerHTML = `<div class="btns"><button class="btn main" type="button" data-new>${k === "teams" ? "Нова команда" : "Новий гравець"}</button></div>
+    box.innerHTML = `<div class="btns"><button class="btn main" type="button" data-new>${k === "teams" ? "Нова команда" : "Новий гравець"}</button></div>${k === "teams" ? `<section class="panel source" data-source></section>` : ""}
       <input type="search" aria-label="Пошук" placeholder="${k === "teams" ? "Назва, тег або гравець" : "Нік, ім'я або команда"}" autocomplete="off" autocapitalize="off" value="${esc(q[k])}">
       <div class="pick" data-only></div><div data-rows style="display:grid;gap:16px"></div>`;
     $("input", box).oninput = (e)=>{ q[k] = e.target.value; more = 60; fill(); };
@@ -57,14 +65,23 @@ function draw(){
       const b = e.target.closest("button"), d = b?.dataset;
       if(!d) return;
       if("new" in d) k === "teams" ? team() : player();
+      else if("check" in d) check(b);
       else if("more" in d){ more += 120; fill(); }
       else if("f" in d){ only[k] = d.f; more = 60; draw(); }
       else if(d.team) team(base.teams.find(t=>t.id === d.team));
       else if(d.player) player(person(d.player));
     };
   }
-  $("[data-only]", box).innerHTML = Object.entries(FILTERS[k]).map(([f, [n, fits]])=>`<button type="button" data-f="${f}" aria-pressed="${f === only[k]}">${n} <span>${base[k].filter(fits).length}</span></button>`).join("");
+  const src = $("[data-source]", box), shown = $("details", src || box)?.open;
+  if(src){ src.innerHTML = source(); if(shown) $("details", src).open = true; }
+  $("[data-only]", box).innerHTML = Object.entries(FILTERS[k]).filter(([f, [, fits]])=>f !== "other" || only[k] === f || base[k].some(fits)).map(([f, [n, fits]])=>`<button type="button" data-f="${f}" aria-pressed="${f === only[k]}">${n} <span>${base[k].filter(fits).length}</span></button>`).join("");
   fill();
+}
+
+async function check(b){
+  b.disabled = true; b.textContent = "Перевіряю…";
+  try{ const r = await send("rosters", {}); toast(r.fresh ? "Склади оновлено" : "Новішого рейтингу ще немає"); document.dispatchEvent(new Event("changed")); }
+  catch(x){ toast("Не вдалося перевірити рейтинг, спробуйте пізніше"); draw(); }
 }
 
 /* ---------- ВІКНА ---------- */
@@ -105,14 +122,14 @@ function player(p){
 
 function team(t){
   const list = [...(t?.players || [])];
-  let coach = t?.coach || "", media;
+  let coach = t?.coach || "", media, auto = false;
   app.open(t ? esc(t.name) : "Нова команда", `<div class="fields"><div data-shot class="photo-field"></div>
     <div class="named"><div><label for="t-name">Повна назва</label><input id="t-name" maxlength="30" value="${esc(t?.name || "")}" placeholder="Natus Vincere" autocomplete="off" autocorrect="off" spellcheck="false" required></div>
-    <div><label for="t-tag">Тег</label><input id="t-tag" maxlength="12" value="${esc(t?.tag || "")}" placeholder="NAVI" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></div></div>
-    <div><label>Ростер <small data-count></small></label><div data-list></div><div data-add></div></div>
+    <div><label for="t-tag">Тег</label><input id="t-tag" maxlength="12" value="${esc(t?.tag || "")}" placeholder="${t ? "" : "NAVI"}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></div></div>
+    <div><label>Ростер <small data-count></small></label><div data-list></div><div data-add></div><div data-valve></div></div>
     <div><label>Тренер</label><div data-coach></div><div data-add-coach></div></div>
     ${t ? `<button class="btn" type="button" data-cut>Видалити команду</button>` : ""}</div>`,
-    async ()=>{ const v = { id:t?.id, name:$("#t-name").value, tag:$("#t-tag").value, players:list, coach }; await send("team-save", { ...v, media:await media() }); }, t ? "Зберегти" : "Створити");
+    async ()=>{ const v = { id:t?.id, name:$("#t-name").value, tag:$("#t-tag").value, players:list, coach, auto }; await send("team-save", { ...v, media:await media() }); }, t ? "Зберегти" : "Створити");
   media = picture($("[data-shot]", sheet), t ? logo(t) : "", t?.ownLogo, t?.hasLogo ? "Замінити лого" : "Додати лого");
   removal($("[data-cut]", sheet), "Точно видалити? Гравці залишаться", ()=>send("team-remove", { id:t.id }));
 
@@ -122,8 +139,13 @@ function team(t){
     $("[data-list]", sheet).innerHTML = list.map(line).join("");
     $("[data-coach]", sheet).innerHTML = coach ? line(coach, 0) : "";
     addMain(); addCoach();
+    const five = (t?.valve || []).filter(id=>id !== coach), was = five.length && !auto && [...five].sort().join() !== [...list].sort().join();
+    $("[data-valve]", sheet).innerHTML = t?.hand && was ? `<p class="soft">Цей склад змінили ви, тому бот його не чіпає. У рейтингу Valve: ${esc(five.map(id=>person(id).nick).join(", "))}.</p><button class="btn" type="button" data-take>Взяти склад із рейтингу</button>`
+      : t?.hand || !t?.listed ? "" : `<p class="soft">Склад із рейтингу Valve, оновлюється сам. Якщо зміните його, далі бот цю команду не чіпатиме.</p>`;
+    const take = $("[data-take]", sheet);
+    if(take) take.onclick = ()=>{ list.splice(0, list.length, ...five); auto = true; paint(); };
   };
-  const addMain = search($("[data-add]", sheet), "Додати гравця", ()=>list.length < 12, (id)=>{ list.push(id); paint(); });
+  const addMain = search($("[data-add]", sheet), "Додати гравця", ()=>list.length < 12, (id)=>{ list.push(id); auto = false; paint(); });
   const addCoach = search($("[data-add-coach]", sheet), "Вибрати тренера", ()=>!coach, (id)=>{ coach = id; paint(); });
   // Пошук людини у списку. Кого немає, того можна додати одразу за ніком
   function search(box, hint, open, take){
@@ -152,6 +174,7 @@ function team(t){
     if(d?.up){ const i = list.indexOf(d.up); list.splice(i - 1, 0, ...list.splice(i, 1)); }
     else if(d?.off){ if(coach === d.off) coach = ""; else list.splice(list.indexOf(d.off), 1); }
     else return;
+    if(d.up || coach !== d.off) auto = false;
     paint();
   };
   $("[data-list]", sheet).onclick = $("[data-coach]", sheet).onclick = tap;

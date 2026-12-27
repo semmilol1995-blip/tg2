@@ -7,6 +7,7 @@ const sharp = require("sharp");
 const { enhance, shrink } = require("./photo");
 const { TEAMS } = require("./news-format");
 const Q = require("./squads");
+const valve = require("./valve");
 const { norm, short } = Q;
 
 const RAW = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/";
@@ -104,6 +105,11 @@ async function loadBase(file){
 
 // Гравці й команди: база з репозиторію разом із правками власника
 let joined = {};
+const build = (repo, clubs, list)=>{
+  const b = Q.merge(repo, clubs, TAGS, list);
+  b.home = new Map([...b.teams.values()].flatMap(t=>[...t.players, t.coach].filter(Boolean).map(p=>[p, t])));
+  return b;
+};
 async function people(){
   const repo = await loadBase("base2.json"), first = await loadBase("base.json");
   if(joined.repo !== repo || joined.first !== first || joined.v !== Q.version()){
@@ -115,17 +121,28 @@ async function people(){
     }
     const nice = Object.fromEntries(TEAMS.map(t=>[short(t), t])), clubs = new Map();
     for(const k of [...Object.keys(repo), ...Object.keys(LOGOS)]) if(k !== "default" && !clubs.has(short(k))) clubs.set(short(k), { id:short(k), name:nice[short(k)] || NICE[short(k)] || k.replace(/-/g, " "), hasLogo:hasLogo(k) });
-    joined = { repo, first, v:Q.version(), ...Q.merge(sorted, [...clubs.values()], TAGS) };
-    joined.home = new Map([...joined.teams.values()].flatMap(t=>[...t.players, t.coach].filter(Boolean).map(p=>[p, t])));
+    joined = { repo, first, v:Q.version(), sorted, clubs:[...clubs.values()], ...build(sorted, [...clubs.values()]) };
   }
   return joined;
 }
 const person = (b, p)=>({ id:p.id, name:p.nick, img:p.img, photo:p.photo, team:b.home.get(p.id)?.name || "" });
 
+// Чи вийшов новий рейтинг Valve. true: склади оновлено
+let looking = null;
+const refreshRosters = ()=>looking ||= (async ()=>{
+  const list = await valve.latest(Q.valve()?.day);
+  if(!list){ await Q.checked(); return false; }
+  const b = await people(), changes = Q.diff(b, build(b.sorted, b.clubs, list));
+  await Q.setValve(list, changes);
+  console.log("VALVE:", list.day, `команд ${list.rows.length}, змін ${changes.length}`);
+  return true;
+})().finally(()=>{ looking = null; });
+
 async function findPlayer(nick){
   const b = await people(), n = norm(nick);
   if(!n) return null;
-  const p = [...b.players.values()].find(p=>norm(p.nick) === n) || b.players.get(n);   // за старим ніком теж
+  // той, хто зараз у команді, головніший за тезку без команди; за старим ніком теж
+  const l = [...b.players.values()].filter(p=>norm(p.nick) === n), p = l.find(p=>b.home.has(p.id)) || l[0] || b.players.get(n);
   return p ? person(b, p) : null;
 }
 
@@ -179,10 +196,10 @@ async function mentioned(text){
   const ua = /[а-яіїєґ]/i.test(text), t = ua ? text.toLowerCase() : text, lower = text.toLowerCase();
   const out = { player:null, map:"", team:"" };
   // спершу гравці команд, потім решта бази
-  const p = [...[...b.home.keys()].map(id=>b.players.get(id)), ...b.players.values()].find(p=>p.nick.length > 2 && word(t, ua ? p.nick.toLowerCase() : p.nick));
+  const p = [...[...b.home.keys()].map(id=>b.players.get(id)), ...b.players.values()].find(p=>p.nick.length > 2 && (p.photo || p.img) && word(t, ua ? p.nick.toLowerCase() : p.nick));
   if(p) out.player = person(b, p);
   out.map = mapNames().find(m => word(lower, m)) || "";
-  out.team = [...b.teams.values()].find(t=>t.hasLogo && (t.players.length || t.own) && [t.name.toLowerCase(), t.id].some(n=>n.length > 1 && word(lower, n)))?.name || out.player?.team || "";
+  out.team = [...b.teams.values()].find(t=>t.hasLogo && (t.core ? 1 : short(text) === t.id) && [t.name.toLowerCase(), t.id].some(n=>n.length > 1 && word(lower, n)))?.name || out.player?.team || "";
   return out;
 }
 
@@ -190,7 +207,7 @@ async function mentioned(text){
 async function names(){
   const b = await people();
   return {
-    players:[...b.players.values()].map(p=>p.nick),
+    players:[...b.players.values()].filter(p=>p.photo || p.img).map(p=>p.nick),
     teams:[...b.teams.values()].filter(t=>t.hasLogo && (t.players.length || t.own)).map(t=>t.name), maps:mapNames()
   };
 }
@@ -216,7 +233,7 @@ async function clubs(){
 // Те саме для вкладок «Команди» й «Гравці»
 async function squads(){
   const b = await people();
-  return { teams:[...b.teams.values()].map(({ logo, ...t })=>({ ...t, ownLogo:!!logo })), players:[...b.players.values()].map(p=>({ id:p.id, nick:p.nick, name:p.name, face:!!(p.photo || p.img), ownPhoto:!!p.photo })), rev:Q.version() };
+  return { teams:[...b.teams.values()].map(({ logo, ...t })=>({ ...t, ownLogo:!!logo })), players:[...b.players.values()].map(p=>({ id:p.id, nick:p.nick, name:p.name, face:!!(p.photo || p.img), ownPhoto:!!p.photo })), valve:Q.valve() ? { day:Q.valve().day, checked:Q.valve().checked, diff:Q.valve().diff } : null, rev:Q.version() };
 }
 // Маленьке фото гравця для списків. Портрети з бази вантажаться по чотири й лежать на диску
 const faces = {};
@@ -245,4 +262,4 @@ const icon = (kind, name)=>{
   return file && (small[file] ||= sharp(file).resize(kind === "map" ? { width:300, height:200, fit:"cover" } : { width:96, height:96, fit:"inside" }).webp({ quality:80 }).toBuffer());
 };
 
-module.exports = { squads, people, face, stamp:Q.stamp, clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
+module.exports = { refreshRosters, squads, people, face, stamp:Q.stamp, clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
