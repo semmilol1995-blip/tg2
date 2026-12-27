@@ -28,6 +28,25 @@
 .sched .a{grid-area:1/2;flex-direction:row-reverse}.sched .b{grid-area:1/4;flex-direction:row}.sched .team{padding:0 6px}
 .sched .row::after{content:"VS";grid-area:1/3;align-self:center;text-align:center;font:700 calc(var(--bo)*.95)/1 'Oswald',sans-serif;color:#a98be0}
 .sched .bo{grid-area:1/5;background:#7a35d8;color:#fff;font-size:calc(var(--bo)*1.2);clip-path:polygon(16px 0,100% 0,100% 100%,0 100%);padding-left:8px}
+/* афіша на один або два матчі: гравці по боках виходять за рамку, між ними логотипи й час */
+.title:has(+.sub:empty){top:166px}
+.poster{gap:44px;top:372px;height:600px;justify-content:flex-start}
+.show{position:relative;flex:1;min-height:0}
+.show .cell{position:absolute;inset:0;border:1px solid #c58bff80;background:linear-gradient(180deg,#8b45ee,#2a1252 92%)}
+.hero{position:absolute;bottom:0;top:-100px;width:50%;overflow:hidden}.hero.l{left:0}.hero.r{right:0}
+.hero .cut{height:135%;top:40px;-webkit-mask-image:linear-gradient(#000 46%,transparent 67%)}
+.hero.l .cut{left:31%}.hero.r .cut{left:69%}
+.clubs{position:absolute;left:0;right:0;top:26px;display:flex;align-items:center;justify-content:center;gap:18px}
+.club{width:170px;text-align:center}.club img{display:block;width:118px;height:118px;object-fit:contain;margin:0 auto 12px;filter:drop-shadow(0 4px 16px #0b051480)}
+.club .h{font-size:27px}
+.clubs i{font-style:normal;font-size:28px;color:#e6d2ff;margin-bottom:36px}
+.when{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);height:82px;padding:0 44px;display:flex;align-items:center;gap:14px;white-space:nowrap;background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b;clip-path:polygon(20px 0,calc(100% - 20px) 0,100% 100%,0 100%)}
+.when b{font-size:58px}.when span{font-weight:800;font-size:23px;color:#5b21b6}
+.logos .clubs{gap:70px}.logos .club{width:300px}.logos .club .h{font-size:32px}
+.one .hero{top:-118px}.one .hero .cut{height:113%;-webkit-mask-image:linear-gradient(#000 60%,transparent 83%)}.one .hero.l .cut{left:27%}.one .hero.r .cut{left:73%}
+.one .clubs{top:54px;gap:0}.one .club{width:186px}.one .club img{width:150px;height:150px;margin-bottom:18px}.one .club .h{font-size:32px;text-shadow:0 2px 14px #0b0514,0 0 4px #0b0514}.one .duel .clubs i{width:34px;text-align:center}
+.one .when{height:128px;padding:0 62px;gap:20px}.one .when b{font-size:94px}.one .when span{font-size:34px}
+.one .logos .clubs{top:78px;gap:60px}.one .logos .club{width:340px}.one .logos .club img{width:250px;height:250px}.one .logos .club .h{font-size:46px}.one .logos i{font-size:54px}
 </style>
 </head>
 <body>

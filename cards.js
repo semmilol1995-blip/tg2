@@ -157,9 +157,22 @@ const BUILD = {
       return `<div class="row panel">${team(t1, "a", x)}<div class="mid">${center}</div>${bo ? `<div class="bo">${bo}</div>` : ""}${team(t2, "b", -x)}</div>`;
     });
 
+    const DATE = new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" });
+    // один або два матчі: афіша з гравцями. Перший рядок «турнір, стадія»: стадія стає заголовком
+    if(isSchedule && rows.length <= 2){
+      const list = rows.map(l=>l.match(/^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/)), bo = list.map(m=>(m[4] || "bo3").toUpperCase());
+      const same = bo.every(b=>b === bo[0]), [, cup, stage = ""] = lines[0].match(/^(.+?)(?:\s*,\s*(.+))?$/) || [, ""];
+      const shows = await Promise.all(list.map(async (m, i)=>{
+        const [h1, h2] = await Promise.all([m[1], m[2]].map(heroOf)), both = h1 && h2;   // лише пара: один гравець проти логотипа виглядає криво
+        const club = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fit">${up(t)}</div></div>`;
+        return `<div class="show ${both ? "duel" : "logos"}"><div class="cell"></div>${both ? `<div class="hero l">${h1}</div><div class="hero r">${h2}</div>` : ""}` +
+          `<div class="clubs">${club(m[1])}<i class="num2">VS</i>${club(m[2])}</div><div class="when"><b class="num2">${m[3]}</b><span>за Києвом${same ? "" : `, ${bo[i]}`}</span></div></div>`;
+      }));
+      return { DATE:DATE + (same ? ` | ${bo[0]}` : ""), TITLE:`<span class="w">${up(stage || cup)}</span>`, TOURNAMENT:stage ? up(cup) : "", MATCHES:shows.join("\n"), SIZE:rows.length === 1 ? "poster one" : "poster" };
+    }
+
     return {
-      DATE:new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" }),
-      TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
+      DATE, TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
       TOURNAMENT:up(lines[0]), MATCHES:cards.join("\n"), SIZE:(isSchedule ? "sched " : "") + (rows.length <= 2 ? "big few" : rows.length <= 5 ? "big" : rows.length > 8 ? "x12" : "")
     };
   },
@@ -307,7 +320,7 @@ const FORMS = {
   news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
-  news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Результати: «nrg 2:0 b8».",
+  news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для одного або двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",
     example:"BLAST Open Lisbon\nnavi vs faze 13:00 bo3\nfaze vs tyloo 15:30 bo3", fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
   news6:{ name:"Вето мап", group:"match", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
