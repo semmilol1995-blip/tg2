@@ -142,15 +142,20 @@ async function announce(ev){
 let queue = Promise.resolve();
 const line = (fn)=>{ const p = queue.then(fn); queue = p.catch(()=>{}); return p; };
 
-// Новий турнір або новіший список для того, що вже є. zone: у якому поясі час у списку
-const add = (url, text, zone)=>line(async ()=>{
-  const link = parseLink(url), tz = ZONES[zone] || ZONES.kyiv;
-  const found = await matchList.read(text, { today:S.kyivDay(Date.now()), name:link.name, stage });
-  if(!found.length) throw new Error("Не знайшов у тексті матчів. Скопіюйте список разом із датами й часом");
-  const list = found.map(m=>({ at:moment(m.day, m.time, tz), a:m.a, b:m.b, bo:m.bo, stage:m.stage })).filter(m=>m.at);
-  const ev = Object.hasOwn(db.events, link.id) ? db.events[link.id] : { ...link, days:{}, matches:{}, added:Date.now() };
+// Новий турнір або новіший список для того, що вже є. Посилання необов'язкове, якщо назва турніру є в тексті
+// zone: у якому поясі час у списку, day: дата для матчів без дати
+const add = (url, text, zone, day)=>line(async ()=>{
+  const link = url ? parseLink(url) : null, tz = ZONES[zone] || ZONES.kyiv, [today, clock] = new Date().toLocaleString("sv-SE", { timeZone:tz }).split(" ");
+  if(day && !/^20\d\d-\d\d-\d\d$/.test(day)) throw new Error("Некоректна дата");
+  const got = await matchList.read(text, { today, clock:clock.slice(0, 5), day, name:link?.name || "", stage });
+  const list = got.list.map(m=>({ at:moment(m.day, m.time, tz), a:m.a, b:m.b, bo:m.bo, stage:m.stage })).filter(m=>m.at);
+  const name = clean(link?.name || got.name), old = Object.values(db.events).find(e=>e.id === link?.id || A.norm(e.name) === A.norm(name));
+  const ev = old || { id:link?.id || A.norm(name), url:link?.url || "", name, days:{}, matches:{}, added:Date.now() };
+  if(link) ev.url = link.url;
   const notes = await apply(ev, list);
+  if(got.guessed) notes.unshift(`Дати в тексті не було, тож перший матч поставлено на ${human(got.guessed)}. Якщо це не так, оберіть дату й вставте список ще раз.`);
   db.events[ev.id] = ev;
+  db.zone = zone === "cet" ? "cet" : "kyiv";
   save();
   return { event:view(ev), notes };
 });
@@ -175,4 +180,4 @@ function start(){
   setInterval(tick, EVERY);
 }
 
-module.exports = { start, add, remove, list, _test:{ parseLink, moment, stage, tick, db:()=>db } };
+module.exports = { start, add, remove, list, zone:()=>db.zone || "kyiv", _test:{ parseLink, moment, stage, tick, db:()=>db } };

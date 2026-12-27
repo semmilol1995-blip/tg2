@@ -383,8 +383,8 @@ const POST = {
     const f = await photo.link(text(b.url, 1500), MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
-  "events":async ()=>({ events:events.list() }),
-  "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone),
+  "events":async ()=>({ events:events.list(), zone:events.zone() }),
+  "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone, text(b.day, 10)),
   "event-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
