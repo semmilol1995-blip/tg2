@@ -1,0 +1,164 @@
+/* Вкладки «Команди» й «Гравці»: база, з якої картки беруть логотипи, теги, склади й фото. На сервері це squads.js */
+window.squadsPage = (app)=>{
+const { $, esc, api, sheet, toast, ICON } = app;
+let base = null, at = 0, loading = null, more = 60;
+const q = { teams:"", players:"" }, only = { teams:"", players:"" };
+
+const kind = ()=>$("#squads")?.dataset.kind || "";
+const img = (type, id)=>`/api/${type}/${encodeURIComponent(id)}.webp?v=${base.rev}`;
+const logo = (t)=>`<img src="${img("logo", t.name)}" alt="" loading="lazy">`;
+// Немає фото: перша літера ніка
+const face = (p)=>`<span class="face" data-letter="${esc(p.nick[0].toUpperCase())}">${p.face ? `<img src="${img("face", p.id)}" alt="" loading="lazy">` : ""}</span>`;
+const person = (id)=>base.players.find(p=>p.id === id);
+const teamOf = (id)=>base.teams.find(t=>t.players.includes(id) || t.coach === id);
+const has = (text, s)=>text.toLowerCase().includes(s.trim().toLowerCase());
+const byName = (a, b)=>a.localeCompare(b, "uk", { sensitivity:"base" });
+
+const load = (force)=>loading ||= (async ()=>{
+  try{ if(force || !base || Date.now() - at > 60e3){ base = await api.act("squads"); at = Date.now(); } }finally{ loading = null; }
+})();
+// Вікно після збереження закриє саме застосунок, він же перечитає списки для редактора постів
+async function send(name, body){
+  const r = await api.act(name, body);
+  base = r.base; window.baseRev = base.rev; at = Date.now(); draw();
+  if(r.note) toast(r.note);
+  return r;
+}
+
+/* ---------- СПИСКИ ---------- */
+const FILTERS = {
+  teams:{ "":["Усі", ()=>true], logo:["Без лого", (t)=>!t.hasLogo], five:["Без гравців", (t)=>!t.players.length] },
+  players:{ "":["Усі", ()=>true], face:["Без фото", (p)=>!p.face], free:["Без команди", (p)=>!teamOf(p.id)] }
+};
+const teamCard = (t)=>`<button class="unit" type="button" data-team="${t.id}">${logo(t)}<span><b>${esc(t.name)}</b><small>${esc([t.tag && `[${t.tag}]`, !t.hasLogo && "немає лого"].filter(Boolean).join(" "))}</small><small>${t.players.length ? esc(t.players.map(id=>person(id).nick).join(", ")) : "Склад порожній"}</small>${t.coach ? `<small>Тренер: ${esc(person(t.coach).nick)}</small>` : ""}</span></button>`;
+const playerCard = (p)=>{ const t = teamOf(p.id); return `<button class="unit" type="button" data-player="${p.id}">${face(p)}<span><b>${esc(p.nick)}</b>${p.name ? `<small>${esc(p.name)}</small>` : ""}<small>${t ? `${esc(t.name)}${t.coach === p.id ? ", тренер" : ""}` : "Без команди"}</small></span></button>`; };
+function rows(k){
+  const s = q[k], fits = FILTERS[k][only[k]][1];
+  const l = k === "teams" ? base.teams.filter(t=>fits(t) && [t.name, t.tag, ...t.players.map(id=>person(id).nick)].some(x=>has(x, s))).sort((a, b)=>byName(a.name, b.name))
+    : base.players.filter(p=>fits(p) && [p.nick, p.name, teamOf(p.id)?.name || ""].some(x=>has(x, s))).sort((a, b)=>byName(a.nick, b.nick));
+  if(!l.length) return `<section class="panel"><div class="empty"><b>Нічого не знайдено</b>Змініть пошук або додайте ${k === "teams" ? "нову команду" : "нового гравця"}.</div></section>`;
+  return `<div class="units">${l.slice(0, more).map(k === "teams" ? teamCard : playerCard).join("")}</div>${l.length > more ? `<button class="btn" type="button" data-more>Показати ще ${l.length - more}</button>` : ""}`;
+}
+function fill(){
+  const k = kind(), box = $("#squads [data-rows]");
+  if(box && base) box.innerHTML = rows(k);
+}
+function draw(){
+  const k = kind();
+  if(!k) return;
+  const box = $("#squads");
+  if(!base){ box.innerHTML = `<p class="soft">Завантажую…</p>`; return; }
+  if(!$("[data-rows]", box)){
+    box.innerHTML = `<div class="btns"><button class="btn main" type="button" data-new>${k === "teams" ? "Нова команда" : "Новий гравець"}</button></div>
+      <input type="search" aria-label="Пошук" placeholder="${k === "teams" ? "Назва, тег або гравець" : "Нік, ім'я або команда"}" autocomplete="off" autocapitalize="off" value="${esc(q[k])}">
+      <div class="pick" data-only></div><div data-rows style="display:grid;gap:16px"></div>`;
+    $("input", box).oninput = (e)=>{ q[k] = e.target.value; more = 60; fill(); };
+    box.onclick = (e)=>{
+      const b = e.target.closest("button"), d = b?.dataset;
+      if(!d) return;
+      if("new" in d) k === "teams" ? team() : player();
+      else if("more" in d){ more += 120; fill(); }
+      else if("f" in d){ only[k] = d.f; more = 60; draw(); }
+      else if(d.team) team(base.teams.find(t=>t.id === d.team));
+      else if(d.player) player(person(d.player));
+    };
+  }
+  $("[data-only]", box).innerHTML = Object.entries(FILTERS[k]).map(([f, [n, fits]])=>`<button type="button" data-f="${f}" aria-pressed="${f === only[k]}">${n} <span>${base[k].filter(fits).length}</span></button>`).join("");
+  fill();
+}
+
+/* ---------- ВІКНА ---------- */
+// Поле з картинкою: показує вибраний файл одразу. value(): id завантаженого, "" щоб прибрати своє, undefined без змін
+function picture(box, now, own, label){
+  let url = "", clear = false;
+  box.innerHTML = `<span class="now-pic">${now}</span><div class="btns"><label class="btn file"><input type="file" accept="image/png,image/jpeg,image/webp"><span>${label}</span></label>${own ? `<button class="btn" type="button" data-clear>Прибрати моє</button>` : ""}</div>`;
+  const file = $("input", box), shot = $(".now-pic", box);
+  file.onchange = ()=>{ if(!file.files[0]) return; clear = false; URL.revokeObjectURL(url); url = URL.createObjectURL(file.files[0]); shot.innerHTML = `<img src="${url}" alt="">`; };
+  if(own) $("[data-clear]", box).onclick = ()=>{ file.value = ""; clear = true; shot.innerHTML = `<small class="soft">Буде прибрано</small>`; };
+  let sent = null;                 // після помилки в іншому полі те саме фото не вантажимо вдруге
+  return async ()=>{
+    const f = file.files[0];
+    if(!f) return clear ? "" : undefined;
+    if(sent?.f !== f) sent = { f, id:await api.upload(f, ()=>{}) };
+    return sent.id;
+  };
+}
+// Перше торкання лише перепитує
+const removal = (b, sure, act)=>{ if(b) b.onclick = async ()=>{
+  if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = sure; return; }
+  b.disabled = true;
+  try{ await act(); sheet.close(); document.dispatchEvent(new Event("changed")); }catch(x){ $(".err[role]", sheet).textContent = x.message; }
+  b.disabled = false;
+}; };
+
+function player(p){
+  let media;
+  app.open(p ? esc(p.nick) : "Новий гравець", `<div class="fields"><div data-shot class="photo-field"></div>
+    <div><label for="p-nick">Нік</label><input id="p-nick" maxlength="24" value="${esc(p?.nick || "")}" placeholder="s1mple" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></div>
+    <div><label for="p-name">Ім'я та прізвище <small>за бажанням</small></label><input id="p-name" maxlength="60" value="${esc(p?.name || "")}" placeholder="Олександр Костилєв" autocomplete="off"></div>
+    <p class="soft">Найкраще підходить PNG, де гравця вирізано з тла, від 900 пікселів завширшки.</p>
+    ${p ? `<button class="btn" type="button" data-cut>Видалити гравця</button>` : ""}</div>`,
+    async ()=>{ const v = { id:p?.id, nick:$("#p-nick").value, name:$("#p-name").value }; await send("player-save", { ...v, media:await media() }); }, p ? "Зберегти" : "Додати");
+  media = picture($("[data-shot]", sheet), p ? face(p) : `<span class="face" data-letter="?"></span>`, p?.ownPhoto, p?.face ? "Замінити фото" : "Додати фото");
+  removal($("[data-cut]", sheet), "Точно видалити?", ()=>send("player-remove", { id:p.id }));
+}
+
+function team(t){
+  const list = [...(t?.players || [])];
+  let coach = t?.coach || "", media;
+  app.open(t ? esc(t.name) : "Нова команда", `<div class="fields"><div data-shot class="photo-field"></div>
+    <div class="named"><div><label for="t-name">Повна назва</label><input id="t-name" maxlength="30" value="${esc(t?.name || "")}" placeholder="Natus Vincere" autocomplete="off" autocorrect="off" spellcheck="false" required></div>
+    <div><label for="t-tag">Тег</label><input id="t-tag" maxlength="12" value="${esc(t?.tag || "")}" placeholder="NAVI" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></div></div>
+    <div><label>Ростер <small data-count></small></label><div data-list></div><div data-add></div></div>
+    <div><label>Тренер</label><div data-coach></div><div data-add-coach></div></div>
+    ${t ? `<button class="btn" type="button" data-cut>Видалити команду</button>` : ""}</div>`,
+    async ()=>{ const v = { id:t?.id, name:$("#t-name").value, tag:$("#t-tag").value, players:list, coach }; await send("team-save", { ...v, media:await media() }); }, t ? "Зберегти" : "Створити");
+  media = picture($("[data-shot]", sheet), t ? logo(t) : "", t?.ownLogo, t?.hasLogo ? "Замінити лого" : "Додати лого");
+  removal($("[data-cut]", sheet), "Точно видалити? Гравці залишаться", ()=>send("team-remove", { id:t.id }));
+
+  const line = (id, i)=>{ const p = person(id); return `<div class="member">${face(p)}<span><b>${esc(p.nick)}</b>${p.name ? `<small>${esc(p.name)}</small>` : ""}</span>${i > 0 ? `<button class="icon" type="button" data-up="${id}" aria-label="${esc(p.nick)}: вище"><span style="display:grid;transform:rotate(-90deg)">${ICON.go}</span></button>` : ""}<button class="icon" type="button" data-off="${id}" aria-label="Прибрати ${esc(p.nick)}">${ICON.close}</button></div>`; };
+  const paint = ()=>{
+    $("[data-count]", sheet).textContent = list.length > 1 ? "на картках перші п'ять, перший у центрі" : "";
+    $("[data-list]", sheet).innerHTML = list.map(line).join("");
+    $("[data-coach]", sheet).innerHTML = coach ? line(coach, 0) : "";
+    addMain(); addCoach();
+  };
+  const addMain = search($("[data-add]", sheet), "Додати гравця", ()=>list.length < 12, (id)=>{ list.push(id); paint(); });
+  const addCoach = search($("[data-add-coach]", sheet), "Вибрати тренера", ()=>!coach, (id)=>{ coach = id; paint(); });
+  // Пошук людини у списку. Кого немає, того можна додати одразу за ніком
+  function search(box, hint, open, take){
+    box.innerHTML = `<input type="text" aria-label="${hint}" placeholder="${hint}: нік або ім'я" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24"><div class="clubs"></div>`;
+    const input = $("input", box), out = $(".clubs", box);
+    const show = ()=>{
+      box.hidden = !open();
+      const s = input.value.trim();
+      const l = !s ? [] : base.players.filter(p=>!list.includes(p.id) && p.id !== coach && (has(p.nick, s) || has(p.name, s))).sort((a, b)=>!has(a.nick.slice(0, s.length), s) - !has(b.nick.slice(0, s.length), s) || byName(a.nick, b.nick)).slice(0, 8);
+      out.innerHTML = l.map(p=>{ const now = teamOf(p.id); return `<button class="chip-team" type="button" data-id="${p.id}">${face(p)}<span>${esc(p.nick)}${now && now.id !== t?.id ? `<small>${esc(now.name)}</small>` : ""}</span></button>`; }).join("")
+        + (s && !base.players.some(p=>p.nick.toLowerCase() === s.toLowerCase()) ? `<button class="chip-team" type="button" style="padding-left:12px" data-fresh>+ Новий гравець «${esc(s)}»</button>` : "");
+    };
+    input.oninput = show;
+    input.onkeydown = (e)=>{ if(e.key === "Enter") e.preventDefault(); };
+    out.onclick = async (e)=>{
+      const b = e.target.closest("button");
+      if(!b) return;
+      let id = b.dataset.id;
+      if(!id) try{ b.disabled = true; id = (await send("player-save", { nick:input.value })).id; }catch(x){ b.disabled = false; return toast(x.message); }
+      input.value = ""; take(id);
+    };
+    return show;
+  }
+  const tap = (e)=>{
+    const d = e.target.closest("button")?.dataset;
+    if(d?.up){ const i = list.indexOf(d.up); list.splice(i - 1, 0, ...list.splice(i, 1)); }
+    else if(d?.off){ if(coach === d.off) coach = ""; else list.splice(list.indexOf(d.off), 1); }
+    else return;
+    paint();
+  };
+  $("[data-list]", sheet).onclick = $("[data-coach]", sheet).onclick = tap;
+  paint();
+}
+
+// Портрет не завантажився: лишається літера
+document.addEventListener("error", (e)=>{ if(e.target.matches?.(".face img")) e.target.remove(); }, true);
+document.addEventListener("drawn", ()=>{ if(!kind()) return; draw(); load().then(draw).catch(x=>toast(x.message)); });
+};

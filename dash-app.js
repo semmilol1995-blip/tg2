@@ -14,9 +14,11 @@ const shown = ()=>Object.fromEntries(Object.entries(NETS).filter(([k])=>k !== "y
 const ago = (t)=>{ const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? "щойно" : m < 60 ? `${m} хв тому` : m < 1440 ? `${Math.round(m / 60)} год тому` : full(t); };
 const median = (a)=>{ if(!a.length) return 0; const s = [...a].sort((x, y)=>x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const NETS = { telegram:"Telegram", youtube:"YouTube", tiktok:"TikTok", twitch:"Twitch" };
-const TABS = { home:"Огляд", channels:"Канали", niche:"Ніша", advice:"Поради", cups:"Турніри", posts:"Пости" };
+const TABS = { home:"Огляд", channels:"Канали", niche:"Ніша", advice:"Поради", posts:"Пости" };
+// Турнірна частина стоїть у меню окремо. На телефоні вона одна кнопка, а розділи всередині
+const ARENA = { cups:"Турніри", teams:"Команди", players:"Гравці" };
 const I = (d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const ICON = { cups:I('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 4 5M17 6h3c0 3-1 5-4 5M12 14v4M8 20h8"/>'), home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), niche:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+const ICON = { teams:I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), players:I('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/>'), cups:I('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 4 5M17 6h3c0 3-1 5-4 5M12 14v4M8 20h8"/>'), home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), niche:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
   undo:I('<path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/>'), pen:I('<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'), clock:I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>'), bin:I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   link:I('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'), quote:I('<path d="M9 7H5v5h4zM9 12c0 3-1 4-3 5M19 7h-4v5h4zM19 12c0 3-1 4-3 5"/>'), list:I('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'), advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
   setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), close:I('<path d="M6 6l12 12M18 6 6 18"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>') };
@@ -72,7 +74,7 @@ async function refresh(force){
   clearTimeout(timer);
   let next = 60e3;
   try{
-    S = await api.state();
+    S = await api.state(); window.baseRev = S.known?.rev || 0;
     if(fresh && !S.busy.includes("latest")){ fresh = false; toast(S.latest); }
     const typing = tab() === "setup" && $("form[data-dirty]", $("#app"));
     if(force || !typing) render(force);
@@ -278,6 +280,8 @@ const VIEW = {
   },
 
   cups:()=>({ body:`<div id="cups"></div>` }),
+  teams:()=>({ body:`<div id="squads" data-kind="teams"></div>` }),
+  players:()=>({ body:`<div id="squads" data-kind="players"></div>` }),
 
   setup(){
     const acc = (k, on, d, b = "")=>`<li><h3 class="name">${dot(k)}${NETS[k]}</h3>${on ? badge("ok", "Підключено") : badge("", k === "youtube" ? "Можна додати потім" : "Не підключено")}<div class="wide soft">${d}</div>${b ? `<div class="wide btns">${b}</div>` : ""}</li>`;
@@ -312,8 +316,8 @@ function render(force){
   const { body } = VIEW[t](), n = waiting().length, busy = S.busy.includes("stats");
   const last = Math.max(0, ...Object.values(S.platforms).map(p=>p.at || 0));
   const html = `${window.DEMO_API ? `<p class="demo">Приклад: усі числа й дописи тут вигадані. Ваші з'являться після запуску.</p>` : ""}
-    <nav aria-label="Розділи"><span class="brand">Смугастий</span>${Object.entries(TABS).map(([k, v])=>`<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}${k === "posts" && n ? `<i>${n}</i>` : ""}</a>`).join("")}<a class="gear" href="#setup" ${t === "setup" ? 'aria-current="page"' : ""}>${ICON.setup}Налаштування</a></nav>
-    <main><header><div><h1>${t === "setup" ? "Налаштування" : TABS[t]}</h1><p class="soft">${busy ? "Оновлюю статистику…" : last ? "Оновлено " + ago(last) : "Перша перевірка"}</p></div><div class="btns" style="flex-wrap:nowrap"><button class="icon" data-do="refresh" aria-label="Оновити статистику" ${busy ? "disabled" : ""}>${ICON.refresh}</button><a class="icon gear" href="#setup" aria-label="Налаштування">${ICON.setup}</a></div></header><div class="wrap">${body}</div></main>`;
+    <nav aria-label="Розділи"><span class="brand">Смугастий</span>${Object.entries(TABS).map(([k, v])=>`<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}${k === "posts" && n ? `<i>${n}</i>` : ""}</a>`).join("")}${Object.entries(ARENA).map(([k, v], i)=>`<a href="#${k}" class="arena ${i ? "more" : t in ARENA ? "on" : ""}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}</a>`).join("")}<a class="gear" href="#setup" ${t === "setup" ? 'aria-current="page"' : ""}>${ICON.setup}Налаштування</a></nav>
+    <main><header><div><h1>${t === "setup" ? "Налаштування" : TABS[t] || ARENA[t]}</h1><p class="soft">${busy ? "Оновлюю статистику…" : last ? "Оновлено " + ago(last) : "Перша перевірка"}</p></div><div class="btns" style="flex-wrap:nowrap"><button class="icon" data-do="refresh" aria-label="Оновити статистику" ${busy ? "disabled" : ""}>${ICON.refresh}</button><a class="icon gear" href="#setup" aria-label="Налаштування">${ICON.setup}</a></div></header><div class="wrap">${t in ARENA ? `<div class="pick sub">${Object.entries(ARENA).map(([k, v])=>`<button type="button" data-do="arena" data-v="${k}" aria-pressed="${k === t}">${v}</button>`).join("")}</div>` : ""}${body}</div></main>`;
   if(html === drawn && !force) return;
   drawn = html;
   const y = scrollY;
@@ -377,6 +381,7 @@ async function send(input){
   try{ return await api.upload(f, v=>{ $("#bar").value = v; }); }finally{ $("#bar").hidden = true; }
 }
 window.cupsPage({ $, esc, api, open, sheet, toast, ICON, state:()=>S });
+window.squadsPage({ $, esc, api, open, sheet, toast, ICON });
 const editor = window.newsEditor({ $, esc, link, api, sheet, toast, send, local, nextHour, full, ICON, refresh:(f)=>refresh(f), state:()=>S, queue:(q)=>{ queue = q; },
   closed:()=>{ if(inTelegram){ inTelegram = false; telegram("web_app_close"); } },
   forms:{ parse, join, ready, blankCard, emptyRow, isPlayer, tiles, lookTiles, lookKey, groups:(g)=>pick("", S.groups, g).replace(/data-do="" data-v=/g, `type="button" data-group=`) } });
@@ -413,7 +418,7 @@ const DO = {
   watch:(v)=>go("settings", { ...S.settings, youtube:[...S.settings.youtube, v] }, "Канал додано"),
   disconnect:(v)=>ask("Від'єднати акаунт?", "Статистика перестане оновлюватися. Зібрані дані залишаться.", "Від'єднати", ()=>api.act("disconnect", { app:v })),
   logout:async ()=>{ await api.act("logout"); refresh(true); },
-  cat:(v)=>{ cat = v; queue = "wait"; render(true); }, "new-news":(v)=>v ? editor.edit(null, { tpl:v }) : editor.create(), "new-video":videoForm, edit:(v)=>editor.edit(S.drafts.find(d=>d.id === v)),
+  arena:(v)=>{ location.hash = v; }, cat:(v)=>{ cat = v; queue = "wait"; render(true); }, "new-news":(v)=>v ? editor.edit(null, { tpl:v }) : editor.create(), "new-video":videoForm, edit:(v)=>editor.edit(S.drafts.find(d=>d.id === v)),
   pub:(v)=>{ const d = S.drafts.find(x=>x.id === v); ask("Опублікувати в канал?", `«${esc(d.title)}» одразу побачать усі підписники Telegram.`, "Опублікувати", async ()=>{ await api.act("draft-publish", { id:v }); toast("Опубліковано"); }); },
   when:(v)=>{ const d = S.drafts.find(x=>x.id === v);
     open("Коли опублікувати?", `<div><label for="p-at">Дата й час</label><input id="p-at" type="datetime-local" required value="${local(d.publishAt || nextHour())}"></div>${d.publishAt ? `<button class="btn" type="button" id="p-off">Зняти з розкладу</button>` : ""}`,
