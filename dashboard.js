@@ -127,7 +127,7 @@ async function plan(){
   const slim = (l, n = 15)=>(l || []).slice(0, n).map(p=>({ title:p.title, views:p.views, channel:p.channel, sec:p.sec, date:p.date && S.kyivDay(p.date) }));
   const data = { today:S.kyivDay(Date.now()), advice:currentAdvice().map(a=>a.title + ": " + a.why), topics:topics(db.niche?.youtube || []),
     mine:Object.fromEntries(Object.entries(db.platforms).map(([k, p])=>[k, { followers:p.followers, best:slim([...(p.posts || [])].sort((a, b)=>b.views - a.views)), latest:slim(p.posts, 8) }])),
-    niche:{ youtube:slim(db.niche?.youtube, 25), twitchClips:slim(db.niche?.twitchClips, 10), telegram:slim(db.niche?.telegram, 15) } };
+    niche:{ youtube:slim(db.niche?.youtube, 25), twitchClips:slim(db.niche?.twitchClips, 10), telegram:slim(db.niche?.telegram, 15), telegramHits:slim(db.niche?.tg?.hits, 5) } };
   const r = await S.http("https://api.anthropic.com/v1/messages", { method:"POST", timeout:90000, headers:{ "Content-Type":"application/json", "x-api-key":env.ANTHROPIC_API_KEY, "anthropic-version":"2023-06-01" },
     body:JSON.stringify({ model:env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens:6000, system:PLAN, messages:[{ role:"user", content:JSON.stringify(data) }] }) });
   const out = r.content.filter(c=>c.type === "text").map(c=>c.text).join("");
@@ -247,12 +247,16 @@ function when(v){
 const list = (v, max, clean)=>[...new Set((Array.isArray(v) ? v : []).map(x=>clean(String(x).trim())).filter(Boolean))].slice(0, max);
 const uploads = new Map();        // id -> файл, який ще не прив'язано до публікації
 
+function mine(){
+  const p = db.platforms.telegram, from = Date.now() - db.settings.days * S.DAY;
+  return p?.posts && { name:p.name, url:p.url, followers:p.followers, ...S.summary(p.posts.filter(x=>!x.forwarded && x.date > from), from) };
+}
 function view(){
   return {
     now:Date.now(), platforms:Object.fromEntries(PLATFORMS.map(k=>[k, { ...db.platforms[k], need:missing[k](), history:db.history[k] || {} }])),
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:autopost.list().slice(0, 60), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    settings:db.settings, busy:Object.keys(running), maxMb:MAX_MB,
+    me:mine(), settings:db.settings, busy:Object.keys(running), maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -404,7 +408,7 @@ function start(b){
   server.listen(Number(env.PORT) || 3000, ()=>console.log("Дашборд працює, порт", server.address().port));
 
   const every = (ms, fn)=>setInterval(()=>Promise.resolve().then(fn).catch(e=>console.log("DASH:", e.message)), ms);
-  setTimeout(()=>{ stats(); if(!db.niche || Date.now() - db.niche.at > 12 * HOUR) niche().catch(e=>console.log("NICHE:", e.message)); }, 3000);
+  setTimeout(()=>{ stats(); if(!db.niche?.tg || Date.now() - db.niche.at > 12 * HOUR) niche().catch(e=>console.log("NICHE:", e.message)); }, 3000);
   every(HOUR, stats);
   every(12 * HOUR, niche);
   every(5 * MIN, ()=>collect("twitch"));

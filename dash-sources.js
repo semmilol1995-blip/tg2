@@ -37,12 +37,12 @@ function parseTg(html, name){
     const date = Date.parse((x.match(/<time[^>]*datetime="([^"]+)"[^>]*class="time"/) || x.match(/datetime="([^"]+)"/) || [])[1]);
     const text = unhtml((x.match(/tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>/) || [])[1]);
     const kind = /message_video/.test(x) ? "відео" : /message_photo/.test(x) ? "фото" : /message_poll/.test(x) ? "опитування" : "текст";
-    return id && date && { id, date, title:(text.split("\n").find(Boolean) || `Пост: ${kind}`).slice(0, 140), kind,
+    return id && date && { id, date, title:(text.split("\n").find(l=>l && !/^https?:\S+$/.test(l)) || (text && "Посилання: " + text.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]) || `Пост: ${kind}`).slice(0, 140), kind, len:text.length,
       views:short((x.match(/message_views">([^<]+)</) || [])[1]), forwarded:/message_forwarded_from/.test(x), url:`https://t.me/${name}/${id}` };
   }).filter(Boolean);
   return { title, subs:short(subs), posts };
 }
-async function telegramChannel(name, pages = 1){
+async function telegramChannel(name, pages = 1, since = 0){
   const all = new Map();
   let before = "", title = "", subs = 0;
   for(let i = 0; i < pages; i++){
@@ -51,7 +51,7 @@ async function telegramChannel(name, pages = 1){
     if(!p.posts.length) break;
     p.posts.forEach(x=>all.set(x.id, x));
     before = Math.min(...p.posts.map(x=>+x.id));
-    if(before <= 1) break;
+    if(before <= 1 || Math.min(...p.posts.map(x=>x.date)) < since) break;
   }
   if(!all.size && !subs) throw new Error(`t.me/${name}: канал не відкривається для перегляду`);
   return { title:title || name, subs, posts:[...all.values()].sort((a, b)=>b.date - a.date) };
@@ -147,7 +147,7 @@ async function tiktok(token, first){
 
 /* ---------- НІША ---------- */
 async function niche(settings){
-  const out = { at:Date.now(), youtube:[], twitchLive:[], twitchClips:[], telegram:[], channels:[], errors:[] };
+  const out = { at:Date.now(), days:settings.days, youtube:[], twitchLive:[], twitchClips:[], telegram:[], channels:[], errors:[] };
   const since = new Date(Date.now() - settings.days * DAY).toISOString();
   const attempt = (name, fn)=>fn().catch(e=>out.errors.push(`${name}: ${e.message}`));
   const jobs = [];
@@ -178,21 +178,48 @@ async function niche(settings){
     }
     out.twitchClips = found.filter(c=>c.lang === "uk").slice(0, 20);
   }));
+  const from = Date.now() - settings.days * DAY, tg = [];
   for(const name of settings.telegram) jobs.push(attempt("Telegram " + name, async ()=>{
-    const c = await telegramChannel(name, 2);
-    out.channels.push({ platform:"telegram", ref:name, name:c.title, url:"https://t.me/" + name, followers:c.subs, ...summary(c.posts) });
-    out.telegram.push(...c.posts.filter(p=>!p.forwarded).map(p=>({ ...p, id:name + "/" + p.id, channel:c.title })));
+    const c = await telegramChannel(name, 15, from), posts = c.posts.filter(p=>!p.forwarded && p.date > from), s = summary(posts, from);
+    out.channels.push({ platform:"telegram", ref:name, name:c.title, url:"https://t.me/" + name, followers:c.subs, ...s });
+    tg.push({ ref:name, name:c.title, followers:c.subs, posts });
+    // ratio показує, у скільки разів допис сильніший за звичайний для свого каналу
+    out.telegram.push(...posts.map(p=>({ ...p, id:name + "/" + p.id, channel:c.title, ratio:s.median ? p.views / s.median : 0 })));
   }));
   await Promise.all(jobs);
+  out.tg = insights(tg);
   out.telegram = out.telegram.sort((a, b)=>b.views - a.views).slice(0, 40);
   return out;
 }
+/* ---------- ЩО ПРАЦЮЄ В TELEGRAM-КАНАЛАХ НІШІ ---------- */
+const kyivHour = (t)=>+new Date(t).toLocaleString("en-GB", { hour:"2-digit", hourCycle:"h23", timeZone:"Europe/Kyiv" });
+const STOP = new Set("counter strike counterstrike cs cs2 csgo кс кс2 video відео shorts short фото пост опитування текст україна українською український the and for with this that from vs його який яка які що щоб для про від або але при так все всі вже коли після ще має буде цей ця you how what when who why are was not all new best він вона вони нас вас мене мені тебе собі свій свої своє бути було були може можна якщо через також тому саме дуже просто сьогодні завтра вчора зараз тут там рік року день дня один одна два три друзі всім лише навіть проти перед без над під".split(" "));
+const words = (t)=>[...new Set(t.toLowerCase().match(/[\p{L}\d]{3,}/gu) || [])].filter(w=>!STOP.has(w) && !/^\d+$/.test(w));
+// Канали різного розміру порівнюємо чесно: кожен допис ділимо на звичайний допис його ж каналу.
+// У дописах, молодших за добу, перегляди ще ростуть, тому їх не беремо.
+function insights(channels){
+  const all = channels.flatMap(c=>{
+    const ripe = c.posts.filter(p=>p.views && Date.now() - p.date > DAY), m = median(ripe.map(p=>p.views));
+    return m && ripe.length >= 8 ? ripe.map(p=>({ ...p, ref:c.ref, channel:c.name, r:p.views / m })) : [];
+  });
+  const need = Math.min(2, new Set(all.map(p=>p.ref)).size);
+  const group = (keys, min)=>{
+    const map = new Map();
+    for(const p of all) for(const k of keys(p)) (map.get(k) || map.set(k, []).get(k)).push(p);
+    return [...map].filter(([, l])=>l.length >= min && new Set(l.map(p=>p.ref)).size >= need)
+      .map(([key, l])=>({ key, n:l.length, channels:new Set(l.map(p=>p.ref)).size, ratio:median(l.map(p=>p.r * 100)) / 100, best:l.reduce((a, b)=>b.r > a.r ? b : a) }))
+      .map(g=>({ ...g, best:{ title:g.best.title, url:g.best.url, channel:g.best.channel, views:g.best.views } })).sort((a, b)=>b.ratio - a.ratio);
+  };
+  return { posts:all.length, channels:new Set(all.map(p=>p.ref)).size,
+    kinds:group(p=>[p.kind], 8), hours:group(p=>[Math.floor(kyivHour(p.date) / 3) * 3], 8), words:group(p=>words(p.title), 4).filter(g=>g.ratio >= 1.25).slice(0, 8),
+    hits:all.filter(p=>p.r >= 1.5).sort((a, b)=>b.r - a.r).slice(0, 5).map(p=>({ title:p.title, url:p.url, channel:p.channel, views:p.views, kind:p.kind, date:p.date, ratio:p.r })) };
+}
 const median = (a)=>{ if(!a.length) return 0; const s = [...a].sort((x, y)=>x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 // Темп рахуємо за проміжком, який реально покривають отримані дописи
-function summary(posts){
+function summary(posts, from){
   if(!posts.length) return { median:0, perWeek:0 };
-  const span = Math.max(7, (Date.now() - Math.min(...posts.map(p=>p.date))) / DAY);
+  const span = Math.max(7, (Date.now() - Math.min(from || Infinity, ...posts.map(p=>p.date))) / DAY);
   return { median:median(posts.map(p=>p.views)), perWeek:Math.round(posts.length / span * 70) / 10 };
 }
 
-module.exports = { http, form, q, telegram, youtube, twitch, tiktok, tiktokApi, niche, median, summary, kyivDay, DAY, _test:{ parseTg, short, seconds } };
+module.exports = { http, form, q, telegram, youtube, twitch, tiktok, tiktokApi, niche, insights, median, summary, kyivDay, kyivHour, STOP, DAY, _test:{ parseTg, short, seconds } };

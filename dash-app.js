@@ -20,7 +20,7 @@ const ICON = { home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('
   advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
   setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>') };
 
-let S = null, net = "telegram", days = 30, feed = "youtube", queue = "wait", drawn = "";
+let S = null, net = "telegram", days = 30, feed = "", queue = "wait", drawn = "";
 
 /* ---------- ЗВ'ЯЗОК ---------- */
 const server = {
@@ -146,6 +146,17 @@ const panel = (title, sub, body, side = "")=>`<section class="panel"><div class=
 const period = ()=>pick("days", { 7:"7 днів", 30:"30 днів", 90:"90 днів" }, days);
 const empty = (t, d, b = "")=>`<div class="empty"><b>${t}</b>${d}${b ? `<div class="btns" style="margin-top:14px">${b}</div>` : ""}</div>`;
 const toSetup = `<a class="btn main" href="#setup">Підключити</a>`;
+const x1 = (r)=>"×" + r.toFixed(1).replace(".", ",");
+const hitsPanel = (n)=>!n?.tg?.hits.length ? "" : panel("Вистрілили сильніше за звичайне", "У скільки разів допис конкурента обігнав звичайний для свого каналу", `<ul class="list">${n.tg.hits.map(h=>`<li><h3>${name(h)}</h3>${badge("ok", x1(h.ratio))}<div class="meta wide"><span>${esc(h.channel)}</span><span>${num(h.views)} ${plural(h.views, "перегляд", "перегляди", "переглядів")}</span><span>${esc(h.kind)}</span></div></li>`).join("")}</ul>`);
+// Аналіз Telegram-каналів зі списку конкурентів поруч із власним
+function rivalsPanel(){
+  const n = S.niche, l = (n?.channels || []).filter(c=>c.platform === "telegram"), me = S.me;
+  if(!l.length) return panel("Ви та конкуренти", "", empty("Немає з ким порівняти", "Додайте Telegram-канали конкурентів у налаштуваннях.", `<a class="btn" href="#setup">Налаштування</a>`));
+  const li = (c, own)=>`<li><h3>${link(c.url) ? `<a href="${link(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</h3>${own ? badge("run", "Ви") : ""}<div class="meta wide"><span>${big(c.followers)} підписників</span><span>типово ${big(c.median)} переглядів</span>${c.followers ? `<span>бачать ${Math.round(c.median / c.followers * 100)}%</span>` : ""}<span>${String(c.perWeek).replace(".", ",")} дописів на тиждень</span></div></li>`;
+  const bars = (t, g, f)=>g?.length ? `<h3 style="margin-top:18px">${t}</h3><ul class="words" style="margin-top:8px">${g.map(k=>`<li><b>${f(k.key)}</b><div><i style="width:${Math.min(100, k.ratio / Math.max(...g.map(y=>y.ratio)) * 100)}%"></i></div><span>${x1(k.ratio)}</span></li>`).join("")}</ul>` : "";
+  return `<div class="two">${panel("Ви та конкуренти", `Telegram за ${S.settings.days} днів. «Бачать» це частка підписників, яка дивиться типовий допис`, `<ul class="list">${me ? li(me, true) : ""}${[...l].sort((a, b)=>b.median - a.median).map(c=>li(c)).join("")}</ul>`)}
+    ${panel("Що працює в конкурентів", n.tg?.posts ? `Дописів у розрахунку: ${num(n.tg.posts)}. ×1,0 це звичайний допис каналу.${[...n.tg.kinds, ...n.tg.hours].every(k=>k.ratio < 1.15) ? " Формат і час помітної різниці не дають." : ""}` : "", n.tg?.posts ? bars("Формат", n.tg.kinds, esc) + bars("Час публікації", [...n.tg.hours].sort((a, b)=>a.key - b.key), h=>`${h}:00–${h + 3}:00`) + bars("Теми", n.tg.words, esc) : empty("Замало дописів", "Потрібно щонайменше 8 дописів каналу за вибраний період."))}</div>${hitsPanel(n)}`;
+}
 const tip = (a)=>`<li><div class="name soft">${dot(a.platform)}${NETS[a.platform]}</div><h3>${esc(a.title)}</h3><p class="soft">${esc(a.why)}</p>${link(a.url) ? `<a href="${link(a.url)}" target="_blank" rel="noopener">Відкрити допис</a>` : ""}</li>`;
 
 /* ---------- ЕКРАНИ ---------- */
@@ -199,13 +210,15 @@ const VIEW = {
 
   niche(){
     const n = S.niche, feeds = { youtube:"YouTube", twitchClips:"Кліпи Twitch", twitchLive:"Зараз на Twitch", telegram:"Telegram" };
-    const l = n?.[feed] || [], k = feed.startsWith("twitch") ? "twitch" : feed, max = Math.max(...S.topics.map(t=>t.ratio), 1), watched = new Set(S.settings.youtube);
+    if(!feed) feed = ["telegram", "youtube", "twitchClips"].find(f=>n?.[f]?.length) || "telegram";
+    const l = n?.[feed] || [], k = feed.startsWith("twitch") ? "twitch" : feed, topics = feed === "telegram" ? (n?.tg?.words || []).map(w=>({ word:w.key, ratio:w.ratio })) : S.topics, max = Math.max(...topics.map(t=>t.ratio), 1), watched = new Set(S.settings.youtube);
     const why = { youtube:S.can.youtubeNiche ? "За вашими запитами нічого не знайдено." : "Додайте YOUTUBE_API_KEY, щоб бачити відео конкурентів. Власний YouTube-канал для цього не потрібен.", twitchClips:S.can.twitchNiche ? "Цього тижня серед популярних кліпів немає українських." : "Додайте ключі Twitch.", twitchLive:S.can.twitchNiche ? "На момент перевірки ніхто не стримив українською." : "Додайте ключі Twitch.", telegram:"Додайте канали конкурентів у налаштуваннях." }[feed];
     const busy = S.busy.includes("niche"), live = feed === "twitchLive";
     return { body:`<div class="bar2">${pick("feed", feeds, feed)}<button class="btn main" data-do="niche" ${busy ? "disabled" : ""}>${busy ? "Аналізую…" : "Оновити нішу"}</button></div>
       ${n?.errors.length ? `<p class="warn">${n.errors.map(esc).join("<br>")}</p>` : ""}
-      ${panel("Найбільші перегляди", n ? `Оновлено ${ago(n.at)}, період ${S.settings.days} днів` : "", l.length ? table(["Назва", "Канал", "Дата", live ? "Глядачі" : "Перегляди", ""], l.slice(0, 25).map(p=>row(p, k, feed === "youtube" && p.channelId ? watched.has(p.channelId) ? badge("ok", "Стежу") : `<button class="btn" data-do="watch" data-v="${esc(p.channelId)}">Стежити</button>` : ""))) : empty("Поки порожньо", why, `<a class="btn" href="#setup">Налаштування</a>`))}
-      <div class="two">${panel("Теми, що набирають більше", "У скільки разів вони популярніші за типове відео ніші", S.topics.length ? `<ul class="words">${S.topics.map(t=>`<li><b>${esc(t.word)}</b><div><i style="width:${t.ratio / max * 100}%"></i></div><span>×${t.ratio.toFixed(1).replace(".", ",")}</span></li>`).join("")}</ul>` : empty("Замало даних", "Теми з'являться, коли одне слово повториться у відео трьох різних каналів."))}
+      ${panel("Найбільші перегляди", n ? `Оновлено ${ago(n.at)}, період ${S.settings.days} днів` : "", l.length ? table(["Назва", "Канал", "Дата", live ? "Глядачі" : "Перегляди", ""], l.slice(0, 25).map(p=>row(p, k, feed === "youtube" && p.channelId ? watched.has(p.channelId) ? badge("ok", "Стежу") : `<button class="btn" data-do="watch" data-v="${esc(p.channelId)}">Стежити</button>` : p.ratio ? badge(p.ratio >= 1.5 ? "ok" : "", x1(p.ratio)) : ""))) : empty("Поки порожньо", why, `<a class="btn" href="#setup">Налаштування</a>`))}
+      ${feed === "telegram" ? hitsPanel(n) : ""}
+      <div class="two">${panel("Теми, що набирають більше", feed === "telegram" ? "У скільки разів дописи з цим словом сильніші за звичайні" : "У скільки разів вони популярніші за типове відео ніші", topics.length ? `<ul class="words">${topics.map(t=>`<li><b>${esc(t.word)}</b><div><i style="width:${t.ratio / max * 100}%"></i></div><span>×${t.ratio.toFixed(1).replace(".", ",")}</span></li>`).join("")}</ul>` : empty("Замало даних", feed === "telegram" ? "Жодне слово поки не дає помітно більше переглядів." : "Теми з'являться, коли одне слово повториться у відео трьох різних каналів."))}
       ${panel("Канали, за якими стежу", "", n?.channels.length ? `<ul class="list">${n.channels.map(c=>`<li><h3>${link(c.url) ? `<a href="${link(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</h3>${label(c.platform)}<div class="meta wide"><span>${big(c.followers)} підписників</span><span>типово ${big(c.median)} переглядів</span><span>${String(c.perWeek).replace(".", ",")} дописів на тиждень</span></div></li>`).join("")}</ul>` : empty("Список порожній", "Додайте канали конкурентів, щоб порівнювати темп і перегляди."), `<a class="btn" href="#setup">Змінити</a>`)}</div>
       <p class="soft">TikTok не дає застосункам дивитися чужу статистику, тому його тут немає.</p>` };
   },
@@ -213,6 +226,7 @@ const VIEW = {
   advice(){
     const busy = S.busy.includes("plan");
     return { body:`${panel("З ваших чисел", "Кожна порада показує, на чому вона тримається", S.advice.length ? `<ul class="tips">${S.advice.map(tip).join("")}</ul>` : empty("Порад ще немає", "Потрібно щонайменше 8 дописів, старших за добу, або дані ніші."))}
+      ${rivalsPanel()}
       ${panel("Ідеї на тиждень від Claude", S.plan ? `Складено ${full(S.plan.at)}. Перевіряйте факти перед публікацією.` : "", S.plan ? `<ul class="tips">${S.plan.ideas.map(i=>`<li>${label(i.platform)}<h3>${esc(i.title)}</h3>${i.hook ? `<p>Початок: «${esc(i.hook)}»</p>` : ""}<p class="soft">${esc(i.why)}</p></li>`).join("")}</ul>` : empty(S.can.claude ? "Плану ще немає" : "Потрібен ключ Claude", S.can.claude ? "Claude прочитає вашу статистику й нішу та запропонує шість тем." : "Додайте ANTHROPIC_API_KEY у Railway. Це той самий ключ, яким бот перекладає новини."),
         `<button class="btn main" data-do="plan" ${busy || !S.can.claude ? "disabled" : ""}>${busy ? "Думаю…" : S.plan ? "Нові ідеї" : "Скласти план"}</button>`)}` };
   },

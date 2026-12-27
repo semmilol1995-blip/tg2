@@ -107,6 +107,7 @@ td a:hover{text-decoration:underline}
 .list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;padding:14px 0;border-top:1px solid var(--line)}
 .list>li:first-child{border-top:0;padding-top:0}
 .list>li:last-child{padding-bottom:0}
+.list>li>.badge{align-self:start}
 .list .wide{grid-column:1/-1}
 .meta{color:var(--soft);font-size:13.5px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
 .words li{display:grid;grid-template-columns:minmax(84px,28%) minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px 0}

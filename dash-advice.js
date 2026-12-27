@@ -1,13 +1,11 @@
 // Поради: лише висновки, які випливають з ваших чисел і чисел ніші. Мало даних означає, що поради немає.
-const { median, summary, DAY } = require("./dash-sources");
+const { median, summary, kyivHour:hour, kyivDay, STOP, DAY } = require("./dash-sources");
 const NAME = { telegram:"Telegram", youtube:"YouTube", tiktok:"TikTok", twitch:"Twitch" };
 const num = (n)=>Math.round(n).toLocaleString("uk-UA");
 const times = (n)=>n.toFixed(1).replace(".", ",");
-const hour = (t)=>+new Date(t).toLocaleString("en-GB", { hour:"2-digit", hourCycle:"h23", timeZone:"Europe/Kyiv" });
-const STOP = new Set("counter strike counterstrike cs cs2 csgo кс кс2 video відео shorts short україна українською український the and for with this that from vs його який яка які що щоб для про від або але при так все вже коли після ще має буде цей ця the you how what when who why are was not all new best".split(" "));
 
 // Дописи, яким уже є доба: у свіжих перегляди ще ростуть
-const ripe = (p)=>(p.posts || []).filter(x=>!x.forwarded && Date.now() - x.date > DAY && Date.now() - x.date < 90 * DAY);
+const ripe = (p, days = 90)=>(p.posts || []).filter(x=>!x.forwarded && Date.now() - x.date > DAY && Date.now() - x.date < days * DAY);
 
 function topics(videos){
   const base = median(videos.map(v=>v.views)), map = new Map();
@@ -18,8 +16,48 @@ function topics(videos){
     .filter(t=>t.ratio >= 1.3).sort((a, b)=>b.ratio - a.ratio).slice(0, 8);
 }
 
+const MONTH = ["січні", "лютому", "березні", "квітні", "травні", "червні", "липні", "серпні", "вересні", "жовтні", "листопаді", "грудні"];
+const plural = (n, a, b, c)=>n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
+const posted = (n)=>`${num(n)} ${plural(n, "допис", "дописи", "дописів")}`;
+
+// Порівняння з Telegram-каналами, які додано в «Мої конкуренти»
+function telegramAdvice(p, niche){
+  const out = [], add = (weight, title, why, url)=>out.push({ platform:"telegram", weight, title, why, url });
+  const own = (p.posts || []).filter(x=>!x.forwarded), tg = niche?.tg;
+  if(!own.length) return out;
+  const quiet = Math.floor((Date.now() - own[0].date) / DAY);
+  if(quiet >= 5) add(5, "Поверніться в канал сьогодні", `Останній власний допис був ${num(quiet)} ${plural(quiet, "день", "дні", "днів")} тому.`);
+
+  const months = new Map();
+  for(const x of ripe({ posts:own }, 400)){ const m = kyivDay(x.date).slice(0, 7); (months.get(m) || months.set(m, []).get(m)).push(x.views); }
+  const peak = [...months].filter(([m])=>m !== kyivDay(Date.now()).slice(0, 7)).sort((a, b)=>b[1].length - a[1].length)[0], last = own.filter(x=>Date.now() - x.date < 30 * DAY);
+  if(peak && peak[1].length >= 20 && last.length >= 4 && last.length * 2.5 < peak[1].length){
+    const a = median(peak[1]), b = median(last.map(x=>x.views));
+    if(a > b) add(4, "Поверніть темп, який уже був", `У ${MONTH[+peak[0].slice(5) - 1]} у вас ${posted(peak[1].length)}, звичайний мав переглядів: ${num(a)}. За останні 30 днів ${posted(last.length)}, звичайний має ${num(b)}. Частина різниці може бути від того, що старі дописи довше збирали перегляди.`);
+  }
+  if(!tg?.posts) return out;
+  const from = `Порівняно ${posted(tg.posts)} конкурентів.`;
+  const kind = tg.kinds[0], mine = own.slice(0, 30);
+  if(kind?.ratio >= 1.15 && tg.kinds.length > 1 && mine.filter(x=>x.kind === kind.key).length < mine.length / 2)
+    add(kind.ratio + 1, `Робіть більше дописів у форматі «${kind.key}»`, `У конкурентів вони набирають у ${times(kind.ratio)} раза більше за звичайний допис. ${from}`, kind.best.url);
+  const slot = tg.hours[0];
+  if(slot?.ratio >= 1.15) add(slot.ratio, `Спробуйте публікувати о ${slot.key}:00–${slot.key + 3}:00`, `У цей час дописи конкурентів набирають у ${times(slot.ratio)} раза більше за звичайні. Таких дописів ${num(slot.n)}. ${from}`);
+  const word = tg.words[0];
+  if(word) add(word.ratio + .8, `Візьміть тему «${word.key}»`, `${posted(word.n)} конкурентів з цим словом типово набирають у ${times(word.ratio)} раза більше за звичайні. Найсильніший: «${word.best.title}», ${num(word.best.views)} переглядів.`, word.best.url);
+  for(const h of tg.hits.slice(0, 1)) add(h.ratio, "Розберіть сильний допис конкурента й зробіть свою версію", `${h.channel}: «${h.title}». ${num(h.views)} переглядів, у ${times(h.ratio)} раза більше за звичайний допис цього каналу.`, h.url);
+  const rivals = (niche.channels || []).filter(c=>c.platform === "telegram" && c.followers && c.median), r = median(rivals.map(c=>c.median / c.followers * 1000)) / 1000;
+  // той самий період, що й у конкурентів: старі дописи завжди мають більше переглядів
+  const same = ripe({ posts:own }, niche.days || 30), me = p.followers ? median(same.map(x=>x.views)) / p.followers : 0;
+  if(same.length >= 4 && me && r){
+    const why = `Типовий допис бачать ${num(me * 100)}% ваших підписників, у конкурентів ${num(r * 100)}%.`;
+    if(me > r * 1.25) add(2.5, "Залучайте нових людей: наявні вас читають", why + " Ставте посилання на канал в описі TikTok і Twitch та нагадуйте про нього в ефірі.");
+    else if(me < r * .75) add(2.5, "Спершу розбудіть наявних підписників", why + " Допоможуть опитування й короткі думки одразу після матчу.");
+  }
+  return out;
+}
+
 function advice(platforms, niche){
-  const out = [];
+  const out = platforms.telegram ? telegramAdvice(platforms.telegram, niche) : [];
   for(const [key, p] of Object.entries(platforms)){
     const posts = ripe(p), name = NAME[key];
     if(posts.length < 8 || key === "twitch") continue;
@@ -42,11 +80,11 @@ function advice(platforms, niche){
       if(a < b * .8) out.push({ platform:key, weight:2, title:"Перегляди просіли, поверніть формат, що працював",
         why:`За останні два тижні звичайний допис мав ${num(a)} переглядів, за попередні два тижні ${num(b)}.` });
     }
-    const rivals = (niche?.channels || []).filter(c=>c.platform === key && c.perWeek), mine = summary(posts);
-    if(rivals.length >= 2){
+    const rivals = (niche?.channels || []).filter(c=>c.platform === key && c.perWeek), from = Date.now() - (niche?.days || 30) * DAY, mine = summary((p.posts || []).filter(x=>!x.forwarded && x.date > from), from);
+    if(rivals.length){
       const r = median(rivals.map(c=>c.perWeek));
       if(mine.perWeek < r * .6) out.push({ platform:key, weight:1.5, title:"Публікуйте частіше",
-        why:`У вас ${times(mine.perWeek)} дописів на тиждень, у каналів зі списку ${times(r)}.` });
+        why:`Дописів на тиждень у вас ${times(mine.perWeek)}, у каналів зі списку ${times(r)}.` });
     }
   }
   const vids = (niche?.youtube || []).filter(v=>v.views);
