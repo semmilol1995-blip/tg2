@@ -67,6 +67,35 @@ function cups(){
 const cup = (m, stage)=>`<div><label for="m-cup">Турнір</label><input id="m-cup" data-path="cup" maxlength="60" value="${esc(m.cup)}" placeholder="BLAST Open Lisbon" autocomplete="off">
   <div class="hints">${cups().filter(c=>c !== m.cup).map(c=>`<button type="button" data-set="cup" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>
   ${stage ? `<div><label for="m-stage">Стадія турніру</label><div class="hints slide">${STAGES.map(s=>`<button type="button" data-set="stage" data-v="${s}" aria-pressed="${s === m.stage}">${s}</button>`).join("")}</div><input id="m-stage" data-path="stage" maxlength="40" value="${esc(m.stage)}" placeholder="Іншої немає в списку? Впишіть" autocomplete="off"></div>` : ""}`;
+/* Взяти матчі з вкладки «Турніри»: для розкладу й результатів дня вибирають день, для результату й вето матч */
+const from = { on:false, id:"" };
+const cupsNow = ()=>window.cupStore?.cups.filter(c=>c.matches.some(x=>x.day || x.a || x.b)) || [];
+const short = (d)=>new Date(d + "T12:00:00").toLocaleDateString("uk-UA", { day:"numeric", month:"short" });
+const taken = (tpl, l)=>(tpl === "news26" ? l.filter(x=>x.won) : l).slice(0, 12);
+const pairs = (c)=>window.cupCore.resolve(c.matches).filter(x=>x.ta && x.tb).sort((a, b)=>(a.day || "9") + a.time < (b.day || "9") + b.time ? -1 : 1);
+function fromCup(tpl){
+  const l = cupsNow(), c = l.find(x=>x.id === from.id) || (l.length === 1 ? l[0] : null);
+  if(!l.length) return "";
+  if(!from.on) return `<button type="button" class="btn" data-cup-from="open">Взяти з турніру</button>`;
+  const days = c && LIST.includes(tpl) ? Object.entries(window.cupCore.byDay(c.matches)).map(([d, x])=>[d, taken(tpl, x)]).filter(([, x])=>x.length) : [], games = c && !LIST.includes(tpl) ? pairs(c) : [];
+  return `<div class="from-cup"><div class="now"><b>Взяти з турніру</b><button type="button" class="btn" data-cup-from="close">Сховати</button></div>
+    ${l.length > 1 ? `<div class="hints">${l.map(x=>`<button type="button" data-cup-pick="${esc(x.id)}" aria-pressed="${x === c}">${esc(x.name)}</button>`).join("")}</div>` : `<span>${esc(c.name)}</span>`}
+    ${!c ? "" : LIST.includes(tpl) ? days.length ? `<div class="hints">${days.map(([d, x])=>`<button type="button" data-cup-day="${d}" data-c="${esc(c.id)}">${short(d)} <small style="display:inline;margin:0">${x.length} матч.</small></button>`).join("")}</div>` : `<small>${tpl === "news26" ? "Зіграних матчів із рахунком ще немає" : "Матчів із датою й часом ще немає"}</small>`
+      : games.length ? `<div class="hints">${games.map(x=>`<button type="button" data-cup-game="${esc(x.id)}" data-c="${esc(c.id)}">${esc(x.ta)} – ${esc(x.tb)}${x.won ? ` ${esc(x.x)}:${esc(x.y)}` : ""}${x.day ? ` <small style="display:inline;margin:0">${short(x.day)}</small>` : ""}</button>`).join("")}</div>` : `<small>Пар із відомими командами ще немає</small>`}</div>`;
+}
+function fill(tpl, m, d){
+  const c = cupsNow().find(x=>x.id === d.c), name = c.name.replace(/,/g, " ");
+  if(d.cupDay){
+    const l = taken(tpl, window.cupCore.byDay(c.matches)[d.cupDay]), stages = new Set(l.map(x=>x.stage));
+    Object.assign(m, { cup:name, stage:stages.size === 1 ? l[0].stage : "", date:d.cupDay.split("-").slice(1).reverse().join("."),
+      rows:l.map(x=>({ a:x.ta || "TBD", b:x.tb || "TBD", time:x.time, bo:`bo${x.bo}`, x:x.won ? x.x : "", y:x.won ? x.y : "" })) });
+  }else{
+    const x = pairs(c).find(y=>y.id === d.cupGame);
+    Object.assign(m, { a:x.ta, b:x.tb, cup:name, bo:`bo${x.bo}`, ...(tpl === "news7" ? { stage:x.stage, x:x.won ? x.x : "", y:x.won ? x.y : "", maps:[] } : { steps:[] }) });
+    if(tpl === "news7") sized(m);
+  }
+  from.on = false;
+}
 function dates(m, res){
   const [d, mon] = m.date.split("."), now = new Date(), y = now.getFullYear() + (+mon < now.getMonth() - 5 ? 1 : +mon - 1 > now.getMonth() + 6 ? -1 : 0);
   return `<div><label for="m-date">Дата на картці</label><div class="hints slide">${(res ? [[0, "Сьогодні"], [-1, "Вчора"]] : [[0, "Сьогодні"], [1, "Завтра"], [2, "Післязавтра"]]).map(([n, t])=>`<button type="button" data-set="date" data-v="${day(n)}" aria-pressed="${day(n) === m.date}">${t}</button>`).join("")}<input id="m-date" type="date" data-path="date" value="${y}-${pad(mon)}-${pad(d)}"></div></div>`;
@@ -74,11 +103,11 @@ function dates(m, res){
 function html(tpl, m){
   if(LIST.includes(tpl)){
     const res = tpl === "news26";
-    return `${cup(m, true)}${dates(m, res)}<div class="matches"><h3>${m.rows.length > 1 || res ? "Матчі" : "Матч"}</h3>${m.rows.map((r, i)=>`<div class="match"><div class="duo">${team(`rows.${i}.a`, r.a)}${res ? `<div class="score">${number(`rows.${i}.x`, r.x, "Рахунок першої команди")}<b>:</b>${number(`rows.${i}.y`, r.y, "Рахунок другої команди")}</div>` : `<i>VS</i>`}${team(`rows.${i}.b`, r.b)}</div>
+    return `${fromCup(tpl)}${cup(m, true)}${dates(m, res)}<div class="matches"><h3>${m.rows.length > 1 || res ? "Матчі" : "Матч"}</h3>${m.rows.map((r, i)=>`<div class="match"><div class="duo">${team(`rows.${i}.a`, r.a)}${res ? `<div class="score">${number(`rows.${i}.x`, r.x, "Рахунок першої команди")}<b>:</b>${number(`rows.${i}.y`, r.y, "Рахунок другої команди")}</div>` : `<i>VS</i>`}${team(`rows.${i}.b`, r.b)}</div>
       <div class="opts">${res ? `<div class="seg" role="group" aria-label="Рахунок">${["2:0", "2:1", "1:2", "0:2"].map(s=>`<button type="button" data-score="${i}" data-v="${s}" aria-pressed="${s === `${r.x}:${r.y}`}">${s}</button>`).join("")}</div>` : `<input type="time" data-path="rows.${i}.time" value="${esc(r.time)}" aria-label="Час за Києвом">${bo(`rows.${i}.bo`, r.bo)}`}${m.rows.length > 1 ? `<button type="button" class="icon" data-cut-match="${i}" aria-label="Прибрати матч ${i + 1}">×</button>` : ""}</div></div>`).join("")}
       ${m.rows.length < 12 ? `<button type="button" class="btn" data-add-match>Додати матч</button>` : ""}</div>`;
   }
-  const head = `<div class="duo big">${team("a", m.a)}${tpl === "news7" ? `<div class="score">${number("x", m.x, "Рахунок першої команди")}<b>:</b>${number("y", m.y, "Рахунок другої команди")}</div>` : "<i>VS</i>"}${team("b", m.b)}</div><div><label>Формат</label>${bo("bo", m.bo)}</div>`;
+  const head = `${fromCup(tpl)}<div class="duo big">${team("a", m.a)}${tpl === "news7" ? `<div class="score">${number("x", m.x, "Рахунок першої команди")}<b>:</b>${number("y", m.y, "Рахунок другої команди")}</div>` : "<i>VS</i>"}${team("b", m.b)}</div><div><label>Формат</label>${bo("bo", m.bo)}</div>`;
   if(tpl === "news7") return `${head}<div class="matches"><h3>Мапи</h3><small>Переможець визначається за рахунком, а загальний рахунок складається сам. Якщо мапу не зіграли, лишіть рахунок порожнім.</small>${m.maps.map((r, i)=>`<div class="map">
       <button type="button" class="pic" data-pick="map" data-path="maps.${i}.map">${r.map ? img("map", r.map) : ""}<span>${r.map ? esc(r.map) : "Вибрати мапу"}</span></button>
       <div class="score">${number(`maps.${i}.x`, r.x, `Рахунок ${m.a || "першої команди"}`)}<b>:</b>${number(`maps.${i}.y`, r.y, `Рахунок ${m.b || "другої команди"}`)}</div>
@@ -109,6 +138,9 @@ function click(e, tpl, m){
   const b = e.target.closest("button"), d = b?.dataset;
   if(!d) return false;
   if(d.set){ const v = d.set === "first" ? +d.v : d.set === "stage" && m.stage === d.v ? "" : d.v; put(m, d.set, v); if(d.set === "bo"){ if(m.maps) sized(m); if(m.steps) m.steps = []; } if(d.set === "cup") remember("cup", v); }
+  else if(d.cupFrom) from.on = d.cupFrom === "open";
+  else if(d.cupPick) from.id = d.cupPick;
+  else if(d.cupDay || d.cupGame) fill(tpl, m, d);
   else if(d.score){ [m.rows[d.score].x, m.rows[d.score].y] = d.v.split(":"); }
   else if(d.cutMatch) m.rows.splice(+d.cutMatch, 1);
   else if("addMatch" in d) m.rows.push(blankRow(m.rows.at(-1)));

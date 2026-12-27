@@ -19,7 +19,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .boot{padding:40vh 16px;text-align:center;color:var(--soft)}
 
 /* каркас */
-nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);background:var(--side);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(6,1fr);background:var(--side);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav a{display:grid;justify-items:center;gap:3px;padding:9px 0 8px;font-size:13px;font-weight:500;color:var(--soft);text-decoration:none;position:relative}
 nav a[aria-current]{color:#fff}
 nav a[aria-current] svg{color:var(--link)}
@@ -356,3 +356,50 @@ progress{width:100%;height:8px;accent-color:var(--main)}
   .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(min-width:1000px){.panel>.tiles,.start .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,170px))}}
+
+/* турніри */
+#cups,.cup{display:grid;gap:16px}
+.cup-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.cup-head h2{font-size:22px;flex:1 1 120px}
+.cup-list{display:grid;gap:12px}
+.cup-card{display:grid;gap:10px;width:100%;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--card);text-align:start;cursor:pointer}
+.cup-card b{font-size:18px;font-weight:800;line-height:1.25}
+.logos{display:flex;flex-wrap:wrap;gap:8px}
+.logos img,.chip-team img{width:28px;height:28px;object-fit:contain}
+.rowline{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:4px 12px;width:100%;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;text-align:start;cursor:pointer}
+.day>h3{margin-bottom:8px}
+.day>h3+.rowline{border-top:0}
+.rowline time{font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}
+.sides{display:grid;gap:4px}
+.side{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;gap:8px;font-weight:600;font-size:14.5px;line-height:1.3}
+.side img{width:22px;height:22px;object-fit:contain}
+.side span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side em{font-style:normal;font-weight:800;text-align:center}
+.side.off{color:var(--soft);font-weight:500}
+.side.up em{color:var(--good)}
+.side i{width:22px;height:22px;border-radius:6px;border:1px dashed var(--field)}
+.rowline small{text-align:end;max-width:112px}
+.tree{display:flex;gap:26px;overflow-x:auto;margin:0 -16px;padding:4px 16px 10px;scrollbar-width:thin}
+.tree .col{flex:none;width:192px;display:flex;flex-direction:column}
+.tree .col>small{height:26px;font-weight:600}
+.tree .slots{flex:1;display:flex;flex-direction:column}
+.tree .slot{flex:1;display:flex;align-items:center;position:relative;padding:6px 0}
+.tree .node{width:100%;display:grid;gap:4px;padding:8px 10px;border:1px solid var(--field);border-radius:11px;background:var(--up);cursor:pointer;text-align:start}
+.tree .node small{font-size:12.5px}
+.tree .col:not(:last-child) .slot::after{content:"";position:absolute;left:100%;top:50%;width:13px;border-top:2px solid var(--field)}
+.tree .col.join .slot:nth-child(odd)::after{height:50%;border-right:2px solid var(--field);border-top-right-radius:6px}
+.tree .col.join .slot:nth-child(even)::after{top:auto;bottom:50%;height:50%;border-top:0;border-bottom:2px solid var(--field);border-right:2px solid var(--field);border-bottom-right-radius:6px}
+.tree .col+.col .slot::before{content:"";position:absolute;right:100%;top:50%;width:13px;border-top:2px solid var(--field)}
+.tree+h4{margin-top:14px}
+.panel h4{margin:0 0 6px;font-size:14px;font-weight:700}
+.board td:first-child{font-weight:600}
+.board img{width:24px;height:24px;object-fit:contain;vertical-align:middle;margin-right:9px}
+.board .in{box-shadow:inset 3px 0 var(--good)}
+.board .in td:first-child{padding-left:10px}
+.clubs{display:flex;flex-wrap:wrap;gap:8px}
+.chip-team{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:5px 12px 5px 8px;border:1px solid var(--line);border-radius:11px;background:var(--card);cursor:pointer;font-weight:600;font-size:14.5px}
+.chip-team[aria-pressed=true]{border-color:var(--link);box-shadow:0 0 0 1px var(--link)}
+.duo .team[aria-pressed=true]{border-color:var(--link);box-shadow:0 0 0 1px var(--link)}
+.from-cup{display:grid;gap:10px;padding:12px;border:1px solid var(--link);border-radius:14px;background:var(--card)}
+@media(min-width:700px){.cup-list{grid-template-columns:repeat(2,minmax(0,1fr))}.days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}}
+@media(max-width:699px){.days{display:grid;gap:16px}nav a{font-size:12px}}

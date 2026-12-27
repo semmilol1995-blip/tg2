@@ -258,7 +258,7 @@ let fails = [];
 
 /* ---------- HTTP ---------- */
 const FILES = { "/":["dash.html", "text/html; charset=utf-8"], "/dash.css":["dash.css", "text/css; charset=utf-8"], "/dash-app.js":["dash-app.js", "text/javascript; charset=utf-8"], "/dash-match.js":["dash-match.js", "text/javascript; charset=utf-8"], "/dash-editor.js":["dash-editor.js", "text/javascript; charset=utf-8"],
-  "/dash-events.js":["dash-events.js", "text/javascript; charset=utf-8"], "/dash-manifest.json":["dash-manifest.json", "application/manifest+json"], "/dash-icon.png":["dash-icon.png", "image/png"], ...Object.fromEntries(["cyrillic", "latin"].map(s=>[`/dash-inter-${s}.woff2`, [`dash-inter-${s}.woff2`, "font/woff2"]])) };
+  "/dash-cup-core.js":["dash-cup-core.js", "text/javascript; charset=utf-8"], "/dash-cups.js":["dash-cups.js", "text/javascript; charset=utf-8"], "/dash-events.js":["dash-events.js", "text/javascript; charset=utf-8"], "/dash-manifest.json":["dash-manifest.json", "application/manifest+json"], "/dash-icon.png":["dash-icon.png", "image/png"], ...Object.fromEntries(["cyrillic", "latin"].map(s=>[`/dash-inter-${s}.woff2`, [`dash-inter-${s}.woff2`, "font/woff2"]])) };
 class Bad extends Error { constructor(m, code = 400){ super(m); this.code = code; } }
 
 async function json(req){
@@ -394,8 +394,11 @@ const POST = {
     return { media:keepUpload(f), credit:f.credit };
   },
   "events":async ()=>({ events:events.list(), zone:events.zone() }),
-  "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone, text(b.day, 10)),
-  "event-remove":(b)=>events.remove(String(b.id)),
+  "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone, text(b.day, 10), text(b.cup, 40)),
+  "event-remove":(b)=>events.stop(String(b.id)),
+  "cups":async ()=>({ cups:events.cups(), zone:events.zone() }),
+  "cup-save":(b)=>events.put(b),
+  "cup-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
   "draft-schedule":async (b)=>autopost.schedule(String(b.id), when(b.at)),

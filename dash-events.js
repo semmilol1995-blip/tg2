@@ -16,7 +16,7 @@ const off = ()=>busy ? "disabled" : "";
 const item = (e)=>`<li><h3>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.name)}</a>` : esc(e.name)}</h3>${e.done ? `<span class="badge">завершено</span>` : ""}
   <div class="meta wide">${e.days.map(d=>{ const [c, t] = STATUS[d.status] || ["run", `${d.count} ${plural(d.count, "матч", "матчі", "матчів")}`]; return `<span>${day(d.day)} <span class="badge ${c}">${t}</span></span>`; }).join("")}</div>
   <div class="btns wide">${asking === e.id
-    ? `<button class="btn main" data-ev="remove" data-id="${esc(e.id)}" ${off()}>Прибрати разом із чернетками</button><button class="btn" data-ev="keep">Лишити</button>`
+    ? `<button class="btn main" data-ev="remove" data-id="${esc(e.id)}" ${off()}>Прибрати чернетки розкладу</button><button class="btn" data-ev="keep">Лишити</button>`
     : `<button class="btn" data-ev="again" data-v="${esc(e.url)}" ${off()}>Новіший список</button><button class="btn" data-ev="ask" data-id="${esc(e.id)}" ${off()}>Прибрати</button>`}</div></li>`;
 
 function draw(){
