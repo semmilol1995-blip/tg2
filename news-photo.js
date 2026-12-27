@@ -30,12 +30,14 @@ function parse(data){
   }).filter(Boolean);
 }
 async function commons(q){
-  const { data } = await axios.get(COMMONS, { headers:UA, timeout:15000, params:{ action:"query", format:"json", generator:"search", gsrnamespace:6, gsrsearch:`${q} filetype:bitmap`, gsrlimit:50,
-    prop:"imageinfo", iiprop:"url|size|mime|extmetadata", iiextmetadatafilter:"Artist|LicenseShortName|ImageDescription", iiurlwidth:330 } });
-  const list = parse(data);
-  // Порожня відповідь: у журнал, щоб відрізнити «нічого немає» від відмови чи нового формату
-  if(!list.length) console.log("COMMONS EMPTY:", JSON.stringify(data?.error || data?.warnings || data)?.slice(0, 600));
-  return list;
+  for(let n=1;;n++){
+    const { data } = await axios.get(COMMONS, { headers:UA, timeout:15000, params:{ action:"query", format:"json", generator:"search", gsrnamespace:6, gsrsearch:`${q} filetype:bitmap`, gsrlimit:50,
+      prop:"imageinfo", iiprop:"url|size|mime|extmetadata", iiextmetadatafilter:"Artist|LicenseShortName|ImageDescription", iiurlwidth:330 } });
+    if(!data?.error) return parse(data);
+    // «Search is too busy» приходить з кодом 200. Ще одна спроба, далі ті самі фото шукаємо в індексі Openverse
+    if(n === 2){ console.log("COMMONS:", data.error.code); return openverse(q, "wikimedia"); }
+    await new Promise(r=>setTimeout(r, 1500));
+  }
 }
 
 function parseOpen(data){
@@ -44,7 +46,7 @@ function parseOpen(data){
     credit:by(p.creator, /^(cc0|pdm)$/.test(p.license) ? p.license.toUpperCase() : `CC ${p.license.toUpperCase()} ${p.license_version || ""}`.trim()) }));
 }
 // Лише ліцензії, що дозволяють змінювати фото й використовувати його в каналі з рекламою
-const openverse = async (q)=>parseOpen((await axios.get(OPENVERSE, { headers:UA, timeout:15000, params:{ q, page_size:20, size:"large", license_type:"commercial,modification" } })).data);
+const openverse = async (q, source)=>parseOpen((await axios.get(OPENVERSE, { headers:UA, timeout:15000, params:{ q, page_size:20, size:"large", license_type:"commercial,modification", source } })).data);
 
 function parseBrave(data){
   return (data?.results || []).filter(p=>hd(p.properties?.width, p.properties?.height) && /^https:/.test(p.properties.url)).map(p=>{
