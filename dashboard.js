@@ -321,7 +321,8 @@ async function warm(){
   for(const d of autopost.list().filter(d=>d.status === "new").slice(0, 20)) await autopost.thumb(d.id).catch(()=>{});
   for(const [key, f] of Object.entries(FORMS)) for(const name of [key, ...(f.looks || []).slice(1).map((_, i)=>`${key}_${i + 2}`)]) await example(name, true).catch(()=>{});
 }
-let known = { players:[], teams:[], maps:[], clubs:[] };
+const maps = ()=>(known = { ...known, maps:A.mapNames(), own:A.ownMaps() }, { maps:known.maps, own:known.own });
+let known = { players:[], teams:[], maps:[], own:[], clubs:[] };
 function view(){
   const drafts = autopost.list(), noise = drafts.filter(d=>d.status === "filtered");
   return {
@@ -396,7 +397,16 @@ const POST = {
   "events":async ()=>({ events:events.list(), zone:events.zone() }),
   "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone, text(b.day, 10), text(b.cup, 40)),
   "event-remove":(b)=>events.stop(String(b.id)),
-  "cups":async ()=>({ cups:events.cups(), zone:events.zone() }),
+  "cups":async ()=>({ cups:events.cups(), zone:events.zone(), pool:events.pool() }),
+  "pool-save":(b)=>({ pool:events.setPool(b.maps) }),
+  "map-add":async (b)=>{
+    const m = uploads.get(b.media);
+    if(!m || !/^image\//.test(m.mime)) throw new Bad("Додайте фото мапи");
+    const name = await A.addMap(text(b.name, 30), m.file);
+    uploads.delete(b.media); fs.rmSync(m.file, { force:true });
+    return { name, ...maps() };
+  },
+  "map-remove":(b)=>{ A.removeMap(text(b.name, 30)); return maps(); },
   "cup-save":(b)=>events.put(b),
   "cup-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
@@ -499,7 +509,7 @@ async function route(req, res){
   const pic = p.match(/^\/api\/draft\/(\d+)\.(?:webp|png)$/);
   if(req.method === "GET" && pic){ const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
   const icon = p.match(/^\/api\/(logo|map)\/([^/]{1,60})\.webp$/);
-  if(req.method === "GET" && icon){ const data = await A.icon(icon[1], decodeURIComponent(icon[2])); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":"private, max-age=86400" }); }
+  if(req.method === "GET" && icon){ const data = await A.icon(icon[1], decodeURIComponent(icon[2])); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":icon[1] === "map" && A.ownMap(decodeURIComponent(icon[2])) ? "private, no-cache" : "private, max-age=86400" }); }
   const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
   if(req.method === "GET" && ex){ const [key, look = "1"] = ex.split("_"); if(!Object.hasOwn(FORMS, key) || look !== "1" && !(/^[2-9]$/.test(look) && +look <= FORMS[key].looks?.length)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
@@ -525,7 +535,7 @@ function start(b){
   load(); save(); sweep();
   autopost.configure(news, publicUrl);
   events.start();
-  Promise.all([A.names(), A.clubs()]).then(([n, clubs])=>{ known = { ...n, clubs }; }).catch(e=>console.log("DASH:", e.message));
+  Promise.all([A.names(), A.clubs()]).then(([n, clubs])=>{ known = { ...n, clubs, own:A.ownMaps() }; }).catch(e=>console.log("DASH:", e.message));
   const server = http.createServer((req, res)=>route(req, res).catch(e=>{
     if(!(e instanceof Bad)) console.log("DASH HTTP:", e.message);
     if(res.headersSent) return res.destroy();

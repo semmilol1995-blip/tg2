@@ -374,7 +374,7 @@ function edit(d, seed = {}){
   $("#e-fields").onchange = (e)=>{ if(isMatch()){ M.input(e, cur.tpl, cur.m); matched(); if(e.target.type === "date") redraw(); } changed(); };
   $("#e-fields").onclick = (e)=>{
     const p = e.target.closest("[data-pick]"), chip = e.target.closest("[data-field]");
-    if(p) return choose(p.dataset.pick, lists[p.dataset.pick], (name)=>{
+    if(p) return choose(p.dataset.pick, p.dataset.pick === "map" && M.maps(cur.m) || lists[p.dataset.pick], (name)=>{
       if(isMatch()) { M.put(cur.tpl, cur.m, p.dataset.path, name); matched(); }
       else{ const [kind, a, b] = p.id.split("-"); if(kind === "f") data.fields[a] = name; else data.rows[a][b] = name; put(); }
       redraw(); draw(); changed();

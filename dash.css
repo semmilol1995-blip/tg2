@@ -407,3 +407,7 @@ progress{width:100%;height:8px;accent-color:var(--main)}
 .from-cup{display:grid;gap:10px;padding:12px;border:1px solid var(--link);border-radius:14px;background:var(--card)}
 @media(min-width:700px){.cup-list{grid-template-columns:repeat(2,minmax(0,1fr))}.days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}}
 @media(max-width:699px){.days{display:grid;gap:16px}nav a{font-size:12px}}
+.chip-team.of-map{text-transform:capitalize}
+.chip-team.of-map img{width:42px;height:28px;object-fit:cover;border-radius:6px}
+.new-map{display:grid;gap:10px;margin-top:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.new-map[hidden]{display:none}

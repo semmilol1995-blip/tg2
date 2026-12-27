@@ -187,7 +187,11 @@ const add = (url, text, zone, day, cup)=>line(async ()=>{
   return { event:view(ev), notes };
 });
 const cap = (s)=>s && s[0].toUpperCase() + s.slice(1);
-const fresh = (id, name)=>({ id, name, url:"", start:"", end:"", teams:[], blocks:[], matches:[], days:{}, auto:false, added:Date.now() });
+// Чинний пул: той, що вибрали останнім
+const pool = ()=>{ const l = (db.pool || core.POOL).filter(A.hasMap); return l.length ? l : A.mapNames().slice(0, 7); };
+const mapPool = (v)=>{ const l = [...new Set(rows(v, 30).map(A.norm))].filter(A.hasMap); if(l.length < 3 || l.length > 9) throw new Error("Виберіть від 3 до 9 мап"); return l; };
+const setPool = (v)=>{ db.pool = mapPool(v); save(); return db.pool; };
+const fresh = (id, name)=>({ id, name, url:"", start:"", end:"", teams:[], maps:pool(), blocks:[], matches:[], days:{}, auto:false, added:Date.now() });
 const need = (id)=>{ const ev = Object.hasOwn(db.events, id) && db.events[id]; if(!ev) throw new Error("Турніру вже немає у списку"); return ev; };
 
 /* ---------- ТУРНІР ІЗ САЙТУ ---------- */
@@ -212,6 +216,12 @@ const feed = (f)=>f && key(f.m) ? { m:f.m, win:!!f.win } : null;
 const put = (b)=>line(async ()=>{
   const v = tidy(b || {}), ev = b.id ? need(String(b.id)) : fresh("c" + Date.now().toString(36), v.name);
   if(v.start && v.end && v.end < v.start) throw new Error("Турнір закінчується раніше, ніж починається");
+  // Сторінка, відкрита до оновлення, мап не надсилає
+  if(b.maps){
+    const maps = mapPool(b.maps), over = v.end && v.end < nowKyiv().today;
+    if(!over && maps.join() !== (b.id && ev.maps || []).join()) db.pool = maps;
+    ev.maps = maps;
+  }
   Object.assign(ev, v, { auto:!!b.auto });
   db.events[ev.id] = ev;
   if(!ev.auto) await dropAll(ev);
@@ -222,7 +232,7 @@ const remove = (id)=>line(async ()=>{ const ev = need(id); await dropAll(ev); de
 // Прибрати лише чернетки розкладу, сам турнір лишається
 const stop = (id)=>line(async ()=>{ const ev = need(id); ev.auto = false; await dropAll(ev); save(); });
 
-const open = ({ id, name, url, start, end, teams, blocks, matches, auto, format = "" })=>({ id, name, url, start, end, teams, blocks, matches, auto, format });
+const open = ({ id, name, url, start, end, teams, maps = [], blocks, matches, auto, format = "" })=>{ const l = maps.filter(A.hasMap); return { id, name, url, start, end, teams, maps:l.length ? l : pool(), blocks, matches, auto, format }; };
 const newest = ()=>Object.values(db.events).sort((a, b)=>(b.start || "9") < (a.start || "9") ? -1 : 1);
 const cups = ()=>newest().map(open);
 const view = (ev)=>({ id:ev.id, name:ev.name, url:ev.url, done:!!ev.end && ev.end < nowKyiv().today,
@@ -238,4 +248,4 @@ function start(){
   setInterval(tick, EVERY);
 }
 
-module.exports = { start, add, put, remove, stop, list, cups, zone:()=>db.zone || "kyiv", _test:{ parseLink, moment, stage, tick, db:()=>db } };
+module.exports = { start, add, put, remove, stop, list, cups, pool, setPool, zone:()=>db.zone || "kyiv", _test:{ parseLink, moment, stage, tick, db:()=>db } };

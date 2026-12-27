@@ -242,6 +242,15 @@ function byDay(matches){
   for(const m of resolve(matches).filter(m=>m.day && m.time).sort((a, b)=>a.day + a.time < b.day + b.time ? -1 : a.day + a.time > b.day + b.time ? 1 : 0)) (out[m.day] ||= []).push(m);
   return out;
 }
-const core = { SWISS, format, build, rebuild, seeds, ranks, resolve, standings, byDay, match };
+/* ---------- МАПИ ---------- */
+const POOL = ["ancient", "anubis", "cache", "dust2", "inferno", "mirage", "nuke"];      // пул із 8 липня 2026, доки власник не вибрав свій
+// Порядок вето для пулу з n мап. Остання мапа, що лишилася, вирішальна. null: мап замало
+function veto(bo, n){
+  const picks = bo - 1, bans = n - bo;
+  if(bans < 0) return null;
+  const first = picks ? Math.min(2, bans) : bans;
+  return [...Array(first).fill("ban"), ...Array(picks).fill("pick"), ...Array(bans - first).fill("ban")];
+}
+const core = { POOL, veto, SWISS, format, build, rebuild, seeds, ranks, resolve, standings, byDay, match };
 if(typeof module === "object") module.exports = core; else window.cupCore = core;
 }
