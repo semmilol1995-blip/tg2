@@ -126,7 +126,7 @@ details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;c
 .post{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:grid;align-content:start}
 .post>img{width:100%;aspect-ratio:1;object-fit:cover;background:var(--up);display:block}
 .post>div{padding:16px;display:grid;gap:10px}
-.post p{color:#e6dcf5;white-space:pre-line;overflow-wrap:anywhere}
+.post p,.tg{color:#e6dcf5;white-space:pre-line;overflow-wrap:anywhere}
 .post .btns .btn{flex:1 1 auto}
 .state li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:9px 0;border-top:1px solid var(--line)}
 
@@ -136,7 +136,7 @@ dialog::backdrop{background:#05020acc}
 .editor,.fields,.show{display:grid;gap:16px;align-content:start}
 .show img{width:100%;aspect-ratio:1;border-radius:11px;background:var(--up);transition:opacity .2s}
 #n-caption{white-space:pre-line;overflow-wrap:anywhere}
-#n-caption blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--main);border-radius:6px;background:var(--up)}
+.tg blockquote,#n-caption blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--main);border-radius:6px;background:var(--up)}
 .marks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .fields [hidden],.show [hidden]{display:none}
 .fields fieldset{display:grid;gap:10px}
