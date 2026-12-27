@@ -18,7 +18,7 @@ class InputError extends Error {}
 // Картки, яким не потрібне фото
 const NO_PHOTO = ["news4","news5","news6","news8","news11","news12","news18","news19","news20","news21"];
 // Картки, де фото обов'язкове. Решта можуть узяти гравця з бази
-const NEED_PHOTO = ["news7","news10"];
+const NEED_PHOTO = ["news10"];
 
 const up = (s)=>esc(String(s || "").trim().toUpperCase());
 
@@ -81,7 +81,8 @@ const BUILD = {
 
   async news10(lines, image){
     const label = strip(lines[0]) || "НОВИНА";
-    return { LABEL:up(label), GHOST:up(label.split(" ")[0]), IMAGE:image };
+    const word = label.split(" ")[0];
+    return { GHOST:up(word), CHIP:word === label ? "" : `<div class="abs chip">${up(label)}</div>`, IMAGE:image };
   },
 
   async news1(lines, image, visual){
@@ -105,7 +106,7 @@ const BUILD = {
     if(!p) throw new InputError(`❌ Гравця «${nick}» немає в base2.json`);
     return {
       TEXT:up(p.name), STAT1:up(lines[1]), STAT2:up(lines[2]), STAT3:up(lines[3]),
-      LABEL:up(lines[4]), PLAYER_IMAGE:await A.playerPhoto(p), TEAM_LOGO:A.getLogo(p.team)
+      LABEL:up(lines[4]) || "Гравець матчу", VISUAL:await cutOf(p), TEAM_LOGO:A.getLogo(p.team)
     };
   },
 
@@ -152,7 +153,7 @@ const BUILD = {
         `<div class="anton nm">${up(name)}</div>${played ? `<div class="anton sc">${esc(score)}</div>` : ""}</div>`;
     }
     return {
-      IMAGE:image, TEAM1:up(team1), TEAM2:up(team2),
+      PHOTO:image ? A.pic("photo", image) + `<div class="abs shade"></div>` : "", TEAM1:up(team1), TEAM2:up(team2),
       TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
       SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
       SCORE1:s1, SCORE2:s2, CLASS1:s1 < s2 ? "lose" : "", CLASS2:s2 < s1 ? "lose" : "", MAPS:maps
