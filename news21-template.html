@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-.title{top:50px;font-size:124px}
+.title{top:50px;line-height:138px;font-size:124px}
 .sub{top:196px;font-weight:800;font-size:32px;color:#dcc6ff}
-.grid{position:absolute;left:60px;top:300px;width:960px;height:680px;display:grid;grid-template-columns:repeat(var(--n),1fr);grid-auto-rows:1fr;gap:56px 18px;justify-content:center}
-.one{position:relative;display:flex;flex-direction:column}
+.grid{position:absolute;left:60px;top:300px;width:960px;height:680px;display:flex;flex-wrap:wrap;gap:56px 18px;justify-content:center}
+.one{position:relative;display:flex;flex-direction:column;width:calc((960px - 18px * (var(--n) - 1)) / var(--n) - .1px);height:var(--h)}
 .cell{flex:1;overflow:visible;clip-path:inset(-60px 0 0 0)}
 .cut{left:50%;top:-44px;height:calc(100% + var(--more));max-width:none}
 .emblem{inset:0;margin:auto;width:78%;height:86%;opacity:.16}

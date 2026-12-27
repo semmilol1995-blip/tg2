@@ -9,16 +9,16 @@
 .grid{display:grid;gap:14px}
 .box{background:linear-gradient(180deg,#2a1550e6,#160a2be6);border:1px solid #9b45f566;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 .box .num2{font-size:84px}
-.box b{font-weight:900;font-size:22px;padding:8px 18px;color:#12061f;background:linear-gradient(100deg,#b76bff,#e3c8ff);text-transform:uppercase;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);max-width:96%;white-space:nowrap}
+.box b{font-weight:900;font-size:22px;padding:8px 18px;color:#12061f;background:linear-gradient(100deg,#b76bff,#e3c8ff);text-transform:uppercase;clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);white-space:nowrap}
 /* гравець */
-.solo .cut{left:240px;top:190px;height:1090px}
+.solo .cut{left:240px;top:212px;height:1090px}
 .solo .emblem{left:-60px;top:240px;width:600px;height:600px;opacity:.14}
 .solo .shade{inset:0;background:linear-gradient(90deg,transparent 30%,#0b0514cc 62%),linear-gradient(transparent 64%,#0b0514 95%)}
-.solo .grid{position:absolute;left:480px;top:266px;width:540px;height:690px;grid-template-columns:1fr 1fr;grid-auto-rows:1fr}
+.solo .grid{position:absolute;left:480px;top:266px;width:540px;height:690px;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,300px);align-content:center}
 /* команда */
 .team .five{left:60px;top:240px;width:960px;height:370px;overflow:hidden;border:2px solid #9b45f5}
 .team .five .cut{top:var(--t);height:var(--s)}
-.team .grid{position:absolute;left:60px;top:636px;width:960px;height:334px;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr}
+.team .grid{position:absolute;left:60px;top:636px;width:960px;height:334px;grid-template-columns:repeat(var(--n),1fr);grid-auto-rows:1fr}
 .team .box{gap:6px}.team .box .num2{font-size:82px}.team .box b{font-size:19px;padding:6px 16px}
 .team .badge{right:60px;top:56px;width:120px;height:120px;object-fit:contain}
 </style>
@@ -30,7 +30,7 @@
 <div class="abs shade"></div>
 <div class="head2 oswald title fit" data-w="{{TITLE_W}}">{{TITLE}}</div>
 <div class="head2 sub">{{SUBTITLE}}</div>
-<div class="grid">{{BOXES}}</div>
+<div class="grid" style="--n:{{COLS}}">{{BOXES}}</div>
 </div>
 {{BASE}}
 {{GRAIN}}

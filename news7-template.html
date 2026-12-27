@@ -17,19 +17,23 @@ body{background:#0b0514}
 .half.lose{background:linear-gradient(200deg,#35136f,#160a2b 60%)}
 .half::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 14%,#ffffff24 14.1% 21%,transparent 21.1% 24%,#ffffff17 24.1% 26%,transparent 26.1% 72%,#ffffff1f 72.1% 80%,transparent 80.1%)}
 .half .emblem{top:30px;width:560px;height:560px;opacity:.16}.h1 .emblem{left:-40px}.h2 .emblem{right:-40px}
-.half:not(:has(.cut)) .emblem{opacity:.4;top:90px;width:460px;height:460px}.h1:not(:has(.cut)) .emblem{left:40px}.h2:not(:has(.cut)) .emblem{right:40px}
+/* без портрета: справжній логотип команди в кольорі, малий під ним зайвий */
+.half:not(:has(.cut)) .emblem{opacity:1;top:160px;width:340px;height:340px;filter:drop-shadow(0 0 44px #0b051480)}.h1:not(:has(.cut)) .emblem{left:100px}.h2:not(:has(.cut)) .emblem{right:100px}
+.half:not(:has(.cut)) .emblem[src$="#dark"]{filter:drop-shadow(1.5px 0 0 #fffc) drop-shadow(-1.5px 0 0 #fffc) drop-shadow(0 1.5px 0 #fffc) drop-shadow(0 -1.5px 0 #fffc)}
+.h1:not(:has(.cut)):has(.emblem)~.t1 img,.h2:not(:has(.cut)):has(.emblem)~.t2 img{display:none}
+.photo~.t1 img,.photo~.t2 img{display:block!important}
 .half .cut{top:122px;height:880px}.h1 .cut{left:275px}.h2 .cut{left:805px}
 .half.lose .cut{filter:grayscale(.75) brightness(.62)}
 .cutline{inset:0;background:linear-gradient(#fff,#c58bff);clip-path:polygon(59.6% 0,60.4% 0,40.4% 100%,39.6% 100%)}
-.low{inset:0;background:linear-gradient(transparent 44%,#0b0514d9 68%,#0b0514 82%)}
-.photo{left:0;top:0;width:1080px;height:760px;object-position:50% 25%}
+.low{inset:0;background:linear-gradient(transparent 42%,#0b0514e0 63%,#0b0514 82%)}
+.photo{left:0;top:0;width:1080px;height:900px;object-position:50% 25%}
 .sub{top:56px;font-weight:800;font-size:28px;text-align:center}
 .sub span{display:inline-block;padding:14px 34px;background:#0b0514e6;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
 .score{left:340px;top:552px;width:400px;height:220px;display:grid;place-items:center;font-size:210px;color:#160a2b;clip-path:polygon(44px 0,100% 0,calc(100% - 44px) 100%,0 100%)}
 .score span{position:relative;top:-9px}
 .tm{top:592px;width:270px;height:140px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px}.t1{left:60px}.t2{right:60px}
 .tm img{width:84px;height:84px;object-fit:contain}.tm div{font-size:46px}
-.tm.lose{opacity:.6}
+.tm.lose .h{opacity:.6}
 .maps{left:60px;top:812px;width:960px;display:flex;gap:14px}
 .map{flex:1;height:152px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .map .in{background:linear-gradient(90deg,#2a1252d9,#160a2bcc)}
@@ -48,7 +52,7 @@ body{background:#0b0514}
 <div class="abs cutline"></div>
 {{PHOTO}}
 <div class="abs low"></div>
-<div class="head2 sub"><span>{{SUB}}</span></div>
+<div class="head2 sub"><span class="fit" data-w="860">{{SUB}}</span></div>
 <div class="abs tm t1 {{CLASS1}}"><img src="{{TEAM1_LOGO}}"><div class="h fit" data-w="270">{{TEAM1}}</div></div>
 <div class="abs white num2 score"><span class="fit" data-w="272">{{SCORE1}}:{{SCORE2}}</span></div>
 <div class="abs tm t2 {{CLASS2}}"><img src="{{TEAM2_LOGO}}"><div class="h fit" data-w="270">{{TEAM2}}</div></div>

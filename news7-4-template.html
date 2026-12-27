@@ -27,17 +27,17 @@
 .sub.bo1{top:56px}
 .back{left:0;right:0;top:580px;bottom:0;background:#8b3df0;clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
 .slab{left:0;right:0;top:608px;bottom:0;background:linear-gradient(160deg,#fff,#dcc6ff);clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
-.score{left:350px;top:704px;width:380px;text-align:center;font-size:250px;color:#160a2b}
+.score{left:350px;top:704px;width:380px;height:250px;display:flex;align-items:center;justify-content:center;font-size:250px;color:#160a2b}
 .tm{top:722px;width:260px;text-align:center;color:#160a2b}.t1{left:70px}.t2{right:70px}
 .tm .lg{width:150px;height:150px;margin:0 auto 18px;padding:24px;background:linear-gradient(160deg,#6a2ee0,#160a2b);clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%)}
 .tm .lg img{width:100%;height:100%;object-fit:contain}.tm .h{font-size:42px}
-.tm.lose{opacity:.5}
+.tm.lose .h{opacity:.55}
 .base{color:#160a2b}.base path{fill:#160a2b}.base b{color:#5320b0}.bars{background:repeating-linear-gradient(122deg,#8b3df0 0 8px,transparent 8px 17px)}
 </style>
 </head>
 <body>
 <div class="abs maps {{FORMAT_CLASS}}">{{MAPS}}</div>
-<div class="head2 sub {{FORMAT_CLASS}}"><span>{{SUB}}</span></div>
+<div class="head2 sub {{FORMAT_CLASS}}"><span class="fit" data-w="860">{{SUB}}</span></div>
 <div class="abs back"></div>
 <div class="abs slab"></div>
 <div class="abs tm t1 {{CLASS1}}"><div class="lg"><img src="{{TEAM1_LOGO}}"></div><div class="h fit" data-w="260">{{TEAM1}}</div></div>
