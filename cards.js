@@ -88,7 +88,7 @@ const BUILD = {
     if(!rows.length) throw new InputError("❌ Додай мапи, наприклад: inferno ban navi");
     if(rows.length > 7) throw new InputError("❌ На картку вміщується до 7 мап");
 
-    let maps = "";
+    let maps = "", arena = "";
     for(const line of rows){
       const [name, type, ...rest] = line.split(/\s+/);
       const img = await needMap(name);
@@ -112,10 +112,11 @@ const BUILD = {
     let [s1, s2] = [+sc[1], +sc[2]];
     const count = format === "bo1" ? 1 : format === "bo5" ? 5 : 3;
 
-    let maps = "";
+    let maps = "", arena = "";
     for(const line of lines.slice(5).map(l=>l.toLowerCase().trim()).filter(Boolean).slice(0, count)){
       const [name, score = "-", ...rest] = line.split(/\s+/);
       const img = await needMap(name), played = score !== "-";
+      if(played) arena = img;
       const win = played && rest.length ? side(rest.join(" "), team1, team2, line) : 0;
       maps += `<div class="map ${played ? (win ? "win" : "") : "off"}"><img class="pic" src="${img}"><div class="in"></div>` +
         (win ? `<img class="wl" src="${A.getLogo(win === 1 ? team1 : team2)}">` : "") +
@@ -134,6 +135,7 @@ const BUILD = {
       GHOST:image ? "" : `<div class="ghost fit" data-w="1000">${up(first ? team1 : team2)}</div>`, TEAM1:up(team1), TEAM2:up(team2),
       TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
       SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
+      CUP:up(lines[1]), STAGE:up(lines[3]) || "РЕЗУЛЬТАТ МАТЧУ", FORMAT:up(format), ARENA:A.pic("arena", arena),
       SCORE1:s1, SCORE2:s2, CLASS1:s1 < s2 ? "lose" : "", CLASS2:s2 < s1 ? "lose" : "", MAPS:maps
     };
   },
@@ -162,17 +164,19 @@ const BUILD = {
     if(isSchedule && rows.length <= 2){
       const list = rows.map(l=>l.match(/^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/)), bo = list.map(m=>(m[4] || "bo3").toUpperCase());
       const same = bo.every(b=>b === bo[0]), [, cup, stage = ""] = lines[0].match(/^(.+?)(?:\s*,\s*(.+))?$/) || [, ""];
-      const shows = await Promise.all(list.map(async (m, i)=>{
-        const [h1, h2] = await Promise.all([m[1], m[2]].map(heroOf)), both = h1 && h2;   // лише пара: один гравець проти логотипа виглядає криво
-        const club = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fitbox" data-h="${rows.length === 1 ? (both ? 76 : 108) : 62}" data-min="16">${up(t)}</div></div>`;
+      const heroes = await Promise.all(list.map(m=>Promise.all([m[1], m[2]].map(heroOf))));
+      const both = heroes.flat().every(Boolean);   // гравці або в усіх команд, або ні в кого: інакше картка крива
+      const shows = list.map((m, i)=>{
+        const [h1, h2] = heroes[i];
+        const club = (t)=>`<div class="club"><div class="box"><img src="${A.getLogo(t)}"></div><div class="h fitbox" data-h="${rows.length === 1 ? 84 : 56}" data-min="16">${up(t)}</div></div>`;
         return `<div class="show ${both ? "duel" : "logos"}"><div class="cell"></div>${both ? `<div class="hero l">${h1}</div><div class="hero r">${h2}</div>` : ""}` +
           `<div class="clubs">${club(m[1])}<i class="num2">VS</i>${club(m[2])}</div><div class="when"><b class="num2">${m[3]}</b>${same ? "" : `<span>${bo[i]}</span>`}</div></div>`;
-      }));
-      return { DATE:DATE + (same ? ` | ${bo[0]}` : ""), TITLE:`<span class="w">${up(stage || cup)}</span>`, TOURNAMENT:stage ? up(cup) : "", MATCHES:shows.join("\n"), SIZE:rows.length === 1 ? "poster one" : "poster" };
+      });
+      return { DATE:DATE + (same ? ` | ${bo[0]}` : ""), TITLE:`<span class="w">${up(stage || cup)}</span>`, TOURNAMENT:stage ? up(cup) : "", MATCHES:shows.join("\n"), SIZE:rows.length === 1 ? "poster one" : "poster", CALM:"calm" };
     }
 
     return {
-      DATE, TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
+      CALM:"scene", DATE, TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
       TOURNAMENT:up(lines[0]), MATCHES:cards.join("\n"), SIZE:(isSchedule ? "sched " : "") + (rows.length <= 2 ? "big few" : rows.length <= 5 ? "big" : rows.length > 8 ? "x12" : "")
     };
   },
@@ -317,7 +321,7 @@ const FORMS = {
   news22:{ name:"Список", group:"stats", kind:"lines", auto:"{0}", hint:"Замість гравця можна поставити «?». Його рядок у списку виділиться сам.",
     example:"17 місце HLTV *за останні роки*\nlatto\n2022 frozen\n2023 Magisk\n2024 Jimpphat\n2025 torzsi\n2026 latto",
     fields:[F("Заголовок на картці"), F("Гравець", "player", { def:"?" })], rows:{ label:"Рядки", cols:["Рік або місце", "Назва"], min:3, max:10 } },
-  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
+  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи", "Фото зверху"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
   news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для одного або двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",

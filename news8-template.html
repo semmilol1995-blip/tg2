@@ -30,29 +30,33 @@
 .sched .bo{grid-area:1/5;background:#7a35d8;color:#fff;font-size:calc(var(--bo)*1.2);clip-path:polygon(16px 0,100% 0,100% 100%,0 100%);padding-left:8px}
 /* довга назва стає у два рядки */
 .big .team div{line-height:1.02}.big .b div{text-align:right}.sched.big .a div{text-align:right}.sched.big .b div{text-align:left}
-/* афіша на один або два матчі: гравці по боках виходять за рамку, між ними логотипи й час */
-.title:has(+.sub:empty){top:166px}
-.poster{gap:44px;top:372px;height:600px;justify-content:flex-start}
+/* афіша на один або два матчі: світлі панелі, гравці по краях вищі за рамку, час на темній смузі */
+body:has(.poster) .title{top:122px;font-size:92px}body:has(.poster) .sub{top:240px;color:#fff;font-size:32px}
+.poster{gap:66px;top:372px;height:604px}
 .show{position:relative;flex:1;min-height:0}
-.show .cell{position:absolute;inset:0;border:1px solid #c58bff80;background:linear-gradient(180deg,#8b45ee,#2a1252 92%)}
-.hero{position:absolute;bottom:0;top:-100px;width:50%;overflow:hidden}.hero.l{left:0}.hero.r{right:0}
-.hero .cut{height:135%;top:40px;-webkit-mask-image:linear-gradient(#000 46%,transparent 67%)}
-.hero.l .cut{left:31%}.hero.r .cut{left:69%}
-.clubs{position:absolute;left:0;right:0;top:20px;display:flex;align-items:flex-start;justify-content:center;gap:0}
-.club{width:196px;text-align:center}.club img{display:block;width:106px;height:106px;object-fit:contain;margin:0 auto 6px;filter:drop-shadow(0 4px 16px #0b051480)}
-.club .h{font-size:29px;line-height:1.04;text-wrap:balance;text-shadow:0 2px 14px #0b0514,0 0 4px #0b0514}
-.clubs i{font-style:normal;font-size:28px;color:#e6d2ff;margin-top:40px;width:34px;text-align:center}
-.when{min-width:270px;justify-content:center;position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);height:82px;padding:0 44px;display:flex;align-items:center;gap:14px;white-space:nowrap;background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b;clip-path:polygon(20px 0,calc(100% - 20px) 0,100% 100%,0 100%)}
-.when b{font-size:58px}.when span{font-weight:800;font-size:23px;color:#5b21b6}
-.logos .clubs{gap:0}.logos .club{width:400px}.logos .club .h{font-size:33px}
-.one .hero{top:-118px}.one .hero .cut{height:113%;-webkit-mask-image:linear-gradient(#000 60%,transparent 83%)}.one .hero.l .cut{left:27%}.one .hero.r .cut{left:73%}
-.one .clubs{top:36px}.one .club{width:210px}.one .club img{width:150px;height:150px;margin-bottom:12px}.one .club .h{font-size:35px}.one i{margin-top:60px}
-.one .when{min-width:420px;height:128px;padding:0 62px;gap:20px}.one .when b{font-size:94px}.one .when span{font-size:34px}
-.one .logos .clubs{top:64px;gap:20px}.one .logos .club{width:400px}.one .logos .club img{width:240px;height:240px;margin-bottom:20px}.one .logos .club .h{font-size:50px}.one .logos i{font-size:54px;width:80px;margin-top:90px}
+.show .cell{position:absolute;inset:0;background:linear-gradient(110deg,#fff 20%,#e9dbff 55%,#c9a6ff);border:1px solid #e3c8ff}
+.show .cell::before{background:linear-gradient(122deg,transparent 30%,#9b45f51f 30.2% 40%,transparent 40.2% 44%,#9b45f514 44.2% 47%,transparent 47.2% 66%,#9b45f51a 66.2% 76%,transparent 76.2%)}
+.show .cell::after{inset:auto 0 0 0;height:78px;background:#12081f}
+.hero{position:absolute;bottom:1px;top:-100px;width:50%;overflow:hidden}.hero.l{left:1px}.hero.r{right:1px}
+.hero .cut{height:150%;top:44px;filter:contrast(1.05) drop-shadow(0 0 14px #160a2b66)}
+.hero.l .cut{left:29%}.hero.r .cut{left:71%}
+.clubs{position:absolute;left:0;right:0;top:14px;display:flex;justify-content:center;gap:22px}
+.club{width:172px;text-align:center;color:#160a2b}
+.club .box{width:106px;height:106px;margin:0 auto 7px;padding:12px;background:linear-gradient(160deg,#3a1a78,#12081f);clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+.club img{display:block;width:100%;height:100%;object-fit:contain}
+.club .h{font-size:26px;line-height:1.02;text-wrap:balance}
+.clubs i{display:none}
+.when{position:absolute;left:0;right:0;bottom:0;height:78px;display:flex;align-items:center;justify-content:center;gap:16px}
+.when b{font-size:58px;background:linear-gradient(100deg,#fff,#c58bff);-webkit-background-clip:text;background-clip:text;color:transparent}.when span{font-weight:800;font-size:26px;color:#c58bff}
+.logos .clubs{gap:80px}.logos .club .box{width:122px;height:122px}.logos .club{width:380px}.logos .club .h{font-size:32px}
+.one .clubs{top:52px;gap:16px}.one .club{width:190px}.one .club .box{width:164px;height:164px;padding:20px;margin-bottom:16px}.one .club .h{font-size:34px}
+.one .cell::after,.one .when{height:124px}.one .when b{font-size:96px}.one .when span{font-size:36px}
+.one .hero{top:-120px;bottom:125px}.one .hero .cut{height:140%;top:44px}.one .hero.l .cut{left:26%}.one .hero.r .cut{left:74%}
+.one .logos .clubs{top:56px;gap:60px}.one .logos .club{width:400px}.one .logos .club .box{width:250px;height:250px;padding:34px;margin-bottom:22px}.one .logos .club .h{font-size:46px}
 </style>
 </head>
 <body>
-<div class="scene"></div>
+<div class="{{CALM}}"></div>
 <div class="abs chip">{{DATE}}</div>
 <div class="head2 oswald title fit" data-w="960">{{TITLE}}</div>
 <div class="head2 sub">{{TOURNAMENT}}</div>

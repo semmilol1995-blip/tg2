@@ -40,3 +40,5 @@ body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'I
 .num2{font-family:'Oswald',sans-serif;font-weight:700;line-height:1}
 .white{background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b}
 img[src$="#dark"]:not(.emblem){filter:drop-shadow(1.5px 0 0 #fffc) drop-shadow(-1.5px 0 0 #fffc) drop-shadow(0 1.5px 0 #fffc) drop-shadow(0 -1.5px 0 #fffc)!important}
+/* спокійне темне тло: ті самі смуги, але ледь помітні */
+.calm{position:absolute;inset:0;background:linear-gradient(122deg,transparent 18%,#c58bff12 18.1%,#c58bff05 25%,transparent 25.1% 29%,#c58bff0d 29.1% 31%,transparent 31.1% 66%,#c58bff10 66.1%,#c58bff04 76%,transparent 76.1% 79%,#c58bff0d 79.1% 81%,transparent 81.1%),radial-gradient(ellipse 90% 60% at 50% 0,#3a1a78,transparent 75%),#0d0718}
