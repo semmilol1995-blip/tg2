@@ -72,6 +72,12 @@ async function around(visual, text, nick){
 // Панель вето вузька: яку частину фото мапи (у відсотках зліва) показати, щоб мапу було впізнати
 const FOCUS = { ancient:54, anubis:60, cache:28, dust2:58, inferno:40, mirage:59, nuke:41, overpass:50, train:56, vertigo:48 };
 
+// Довга назва команди у два рядки приблизно однакової довжини
+function twoLines(name){
+  const n = String(name).trim(), at = [...n.matchAll(/\s+/g)].map(m=>m.index).sort((a, b)=>Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
+  return at && n.length > 8 ? `${up(n.slice(0, at))}<br>${up(n.slice(at))}` : up(n);
+}
+
 const BUILD = {
 
   async news10(lines, image){
@@ -112,7 +118,9 @@ const BUILD = {
       }
       maps += `<div class="map ${cls}"><img class="pic" style="--x:${FOCUS[A.norm(name)] ?? 50}%" src="${img}"><div class="in"></div>${logo}<div class="oswald nm fit">${up(name)}</div><div class="ty">${up(type)}</div></div>`;
     }
-    return { TEAM1:up(team1), TEAM2:up(team2), LOGO1:A.getLogo(team1), LOGO2:A.getLogo(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
+    // разом задовгі для одного великого рядка: назви стають у два
+    const long = team1.length + team2.length > 17 && /\s/.test(team1 + team2), name = long ? twoLines : up;
+    return { TEAM1:name(team1), TEAM2:name(team2), LONG:long ? "long" : "", LOGO1:A.getLogo(team1), LOGO2:A.getLogo(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
   },
 
   async news7(lines, image){

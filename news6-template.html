@@ -8,6 +8,9 @@
 .top{left:60px;top:44px;width:960px;height:132px;display:grid;grid-template-columns:104px minmax(0,1fr) 104px;gap:22px;align-items:center}
 .top img{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 4px 14px #0b0514b3)}
 .title{line-height:132px;font-size:104px;text-align:center}
+.title.long{display:flex;justify-content:center;align-items:center;gap:26px;margin-top:-10px;font-size:62px;line-height:1.02}
+.title.long .p{font-size:1.15em}
+.title.long .w:not(:has(br)){font-size:1.4em}
 .sub{top:190px;line-height:40px;font-weight:800;font-size:32px;color:#dcc6ff}
 /* сім високих панелей в один ряд стоять на підлозі. Розміри всередині рахуються від ширини панелі */
 .maps{left:60px;top:262px;width:960px;height:672px;display:flex;justify-content:center;gap:9px;-webkit-box-reflect:below 5px linear-gradient(transparent 96.6%,#0007)}
@@ -27,7 +30,7 @@
 </head>
 <body>
 <div class="scene"></div>
-<div class="abs top"><img src="{{LOGO1}}"><div class="oswald title fit" data-w="708"><span class="w">{{TEAM1}}</span> <span class="p">VS</span> <span class="w">{{TEAM2}}</span></div><img src="{{LOGO2}}"></div>
+<div class="abs top"><img src="{{LOGO1}}"><div class="oswald title fit {{LONG}}" data-w="708"><span class="w">{{TEAM1}}</span> <span class="p">VS</span> <span class="w">{{TEAM2}}</span></div><img src="{{LOGO2}}"></div>
 <div class="head2 sub fit" data-w="960">{{TOURNAMENT}}</div>
 <div class="abs maps">{{MAPS}}</div>
 {{BASE}}
