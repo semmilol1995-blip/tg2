@@ -2,7 +2,7 @@
    Правила сіток спільні із сервером: dash-cup-core.js. cupStore бере редактор постів, щоб підтягнути матчі */
 {
 const K = window.cupCore;
-const store = window.cupStore = { cups:[], at:0, zone:"kyiv", load:null };
+const store = window.cupStore = { cups:[], pool:[], at:0, zone:"kyiv", load:null };
 
 window.cupsPage = (app)=>{
 const { $, esc, api, sheet, toast, ICON } = app;
@@ -41,9 +41,11 @@ const formatOf = (c)=>c?.blocks[0] ? K.format(c.blocks[0]) : c?.format || "";
 store.load = async (force)=>{
   if(!force && Date.now() - store.at < 60e3) return store.cups;
   store.at = Date.now();
-  try{ const r = await api.act("cups"); store.cups = r.cups; store.zone = r.zone; }catch(e){ store.at = 0; throw e; }
+  try{ const r = await api.act("cups"); store.cups = r.cups; store.zone = r.zone; store.pool = r.pool; }catch(e){ store.at = 0; throw e; }
   return store.cups;
 };
+// Чинний пул мап без турніру: його міняють у вето
+store.setPool = (maps)=>{ store.pool = [...maps]; api.act("pool-save", { maps }).catch(x=>toast(x.message)); };
 // Зберігає копію зі змінами; на сторінці вони з'являються лише після відповіді сервера
 async function save(change, c = cup()){
   const next = structuredClone(c);
@@ -92,13 +94,13 @@ function block(b, all){
 }
 function page(c){
   const all = K.resolve(c.matches), days = K.byDay(c.matches), loose = all.filter(m=>!m.day || !m.time), today = iso(new Date());
-  const body = view === "teams" ? `<section class="panel"><div class="head"><h2>Команди</h2><button class="btn" type="button" data-cup-do="edit">Змінити</button></div>${c.teams.length ? `<div class="clubs">${c.teams.map(t=>`<span class="chip-team" style="cursor:default">${logo(t)}${esc(t)}</span>`).join("")}</div>` : `<div class="empty"><b>Команд ще немає</b>Додайте їх, щоб складати групи й сітку.</div>`}</section>`
+  const body = view === "teams" ? `<section class="panel"><div class="head"><h2>Команди</h2><button class="btn" type="button" data-cup-do="edit">Змінити</button></div>${c.teams.length ? `<div class="clubs">${c.teams.map(t=>`<span class="chip-team" style="cursor:default">${logo(t)}${esc(t)}</span>`).join("")}</div>` : `<div class="empty"><b>Команд ще немає</b>Додайте їх, щоб складати групи й сітку.</div>`}</section><section class="panel"><div class="head"><div><h2>Мапи</h2><p class="soft">На них складається вето й результат матчів турніру</p></div><button class="btn" type="button" data-cup-do="edit">Змінити</button></div><div class="clubs">${c.maps.map(m=>`<span class="chip-team of-map" style="cursor:default"><img src="/api/map/${encodeURIComponent(m)}.webp" alt="" loading="lazy">${esc(m)}</span>`).join("")}</div></section>`
     : view === "tree" ? `${c.blocks.map(b=>block(b, all)).join("")}<section class="panel"><div class="head"><div><h2>${c.blocks.length ? "Ще один етап" : esc(FORMATS[c.format]?.[0] || "Групи й сітка")}</h2><p class="soft">${c.blocks.length ? "Наприклад, плейоф після Swiss чи груп. У нього свій формат" : "Впишіть рахунок, і команда сама перейде далі"}</p></div></div><div class="btns"><button class="btn ${c.blocks.length ? "" : "main"}" type="button" data-cup-do="stage">${c.blocks.length ? "Додати етап" : "Скласти сітку"}</button></div></section>`
     : `<div class="btns"><button class="btn main" type="button" data-cup-do="match">Додати матч</button><button class="btn" type="button" data-cup-do="paste">Вставити список з HLTV</button></div>
       ${Object.keys(days).length || loose.length ? `<div class="days">${Object.entries(days).map(([d, l])=>`<section class="panel day"><h3>${show(d, { weekday:"long", day:"numeric", month:"long" })}${d === today ? " · сьогодні" : ""}</h3>${l.map(m=>row(m)).join("")}</section>`).join("")}${loose.length ? `<section class="panel day"><h3>Без дати й часу</h3>${loose.map(m=>row(m, true)).join("")}</section>` : ""}</div>` : `<section class="panel"><div class="empty"><b>Матчів ще немає</b>Додайте їх по одному, вставте списком або складіть сітку.</div></section>`}`;
-  return `<div class="cup"><section class="panel"><div class="cup-head"><button class="icon" type="button" data-cup-do="back" aria-label="Усі турніри"><span style="display:grid;transform:scaleX(-1)">${ICON.go}</span></button><h2>${esc(c.name)}<br><small class="soft" style="font-weight:400;letter-spacing:0">${span(c)}, ${c.teams.length} ${plural(c.teams.length, "команда", "команди", "команд")}${formatOf(c) ? `, ${FORMATS[formatOf(c)][0]}` : ""}</small></h2><div class="btns"><button class="icon" type="button" data-cup-do="edit" aria-label="Назва, дати й команди">${ICON.pen}</button><button class="icon" type="button" data-cup-do="remove" aria-label="Прибрати турнір">${ICON.bin}</button></div></div>
+  return `<div class="cup"><section class="panel"><div class="cup-head"><button class="icon" type="button" data-cup-do="back" aria-label="Усі турніри"><span style="display:grid;transform:scaleX(-1)">${ICON.go}</span></button><h2>${esc(c.name)}<br><small class="soft" style="font-weight:400;letter-spacing:0">${span(c)}, ${c.teams.length} ${plural(c.teams.length, "команда", "команди", "команд")}${formatOf(c) ? `, ${FORMATS[formatOf(c)][0]}` : ""}</small></h2><div class="btns"><button class="icon" type="button" data-cup-do="edit" aria-label="Назва, дати, мапи й команди">${ICON.pen}</button><button class="icon" type="button" data-cup-do="remove" aria-label="Прибрати турнір">${ICON.bin}</button></div></div>
     <label class="check"><input type="checkbox" data-cup-auto ${c.auto ? "checked" : ""}><span>Готувати чернетки розкладу на кожен день<small>З'являться в «Постах» і оновлюватимуться самі, коли ви щось тут зміните</small></span></label></section>
-    <div class="pick">${[["days", "Матчі"], ["tree", "Групи й сітка"], ["teams", "Команди"]].map(([k, n])=>`<button type="button" data-cup-view="${k}" aria-pressed="${k === view}">${n}</button>`).join("")}</div>${body}</div>`;
+    <div class="pick">${[["days", "Матчі"], ["tree", "Групи й сітка"], ["teams", "Команди й мапи"]].map(([k, n])=>`<button type="button" data-cup-view="${k}" aria-pressed="${k === view}">${n}</button>`).join("")}</div>${body}</div>`;
 }
 function draw(){
   const box = $("#cups");
@@ -135,12 +137,14 @@ function chooser(box, list, options, changed = ()=>{}, most = 10){
 }
 function edit(c){
   const teams = [...(c?.teams || [])], had = formatOf(c);
-  let f = had;
+  let f = had, maps = [...(c?.maps || store.pool)];
   app.open(c ? "Змінити турнір" : "Новий турнір", `<div class="fields"><div><label for="c-name">Назва</label><input id="c-name" maxlength="60" value="${esc(c?.name || "")}" placeholder="BLAST Open Lisbon 2027" autocomplete="off" required></div>
     <div class="pair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="c-start">Початок</label><input id="c-start" type="date" value="${c?.start || iso(new Date())}"></div><div><label for="c-end">Кінець</label><input id="c-end" type="date" value="${c?.end || ""}"></div></div>
     <div><label>Формат${c?.blocks.length > 1 ? " <small>першого етапу</small>" : ""}</label>${formats(f, !c?.blocks.length)}</div>
+    <div><label>Мапи <small id="c-count"></small></label><div id="c-maps"></div></div>
     <div><label>Команди</label><div id="c-teams"></div></div></div>`, async ()=>{
-      const v = { name:$("#c-name").value, start:$("#c-start").value, end:$("#c-end").value, teams, format:f };
+      const v = { name:$("#c-name").value, start:$("#c-start").value, end:$("#c-end").value, teams, format:f, maps };
+      if(maps.length < 3 || maps.length > 9) throw new Error("Виберіть від 3 до 9 мап");
       const r = await save(x=>Object.assign(x, v), c || { blocks:[], matches:[], auto:false });
       id = r.id;
       // Далі одразу складаємо етап під вибраний формат
@@ -148,6 +152,47 @@ function edit(c){
     }, c ? "Зберегти" : "Створити");
   pickFormat(f, (v)=>{ f = v; });
   chooser($("#c-teams"), teams, known);
+  mapPicker($("#c-maps"), maps, ()=>{ $("#c-count").textContent = `вибрано ${maps.length}`; });
+}
+const mapChip = (m, on)=>`<button class="chip-team of-map" type="button" data-m="${esc(m)}" aria-pressed="${on}"><img src="/api/map/${encodeURIComponent(m)}.webp" alt="" loading="lazy">${esc(m)}</button>`;
+// Мапи турніру: торкнулися, щоб додати або прибрати. Тут же додають нову мапу з фото
+function mapPicker(box, list, changed){
+  const about = ()=>app.state().known;
+  box.innerHTML = `<div class="clubs" data-maps></div><div class="new-map" hidden><label for="n-map">Назва нової мапи</label><input id="n-map" type="text" maxlength="14" placeholder="Season" autocomplete="off" autocapitalize="off"><label class="btn file"><input type="file" accept="image/png,image/jpeg,image/webp"><span>Вибрати фото</span></label><div class="btns"><button class="btn main" type="button" data-save>Додати мапу</button><button class="btn" type="button" data-hide>Скасувати</button></div><p class="err" role="status"></p><p class="soft" data-own></p></div>`;
+  const form = $(".new-map", box), name = $("#n-map"), file = $("input[type=file]", box), err = $(".err", box);
+  const paint = ()=>{
+    $("[data-maps]", box).innerHTML = about().maps.map(m=>mapChip(m, list.includes(m))).join("") + `<button class="chip-team" type="button" style="padding:5px 12px" data-new>+ Нова мапа</button>`;
+    $("[data-own]", box).innerHTML = about().own?.length ? `Додані вами: ${about().own.map(m=>`<button class="btn" type="button" data-drop="${esc(m)}">Прибрати ${esc(m)}</button>`).join(" ")}` : "";
+    changed();
+  };
+  const show = (on)=>{ form.hidden = !on; err.textContent = ""; if(on) name.focus(); };
+  const take = (r)=>{ Object.assign(about(), { maps:r.maps, own:r.own }); for(const m of [...list]) if(!r.maps.includes(m)) list.splice(list.indexOf(m), 1); };
+  const add = async (b)=>{
+    err.textContent = ""; b.disabled = true;
+    try{
+      if(!name.value.trim()) throw new Error("Впишіть назву мапи");
+      if(!file.files[0]) throw new Error("Додайте фото мапи");
+      const r = await api.act("map-add", { name:name.value, media:await api.upload(file.files[0], ()=>{}) });
+      take(r); if(list.length < 9) list.push(r.name);
+      name.value = file.value = ""; $(".file span", box).textContent = "Вибрати фото"; show(false); paint();
+    }catch(x){ err.textContent = x.message; }
+    b.disabled = false;
+  };
+  file.onchange = ()=>{ $(".file span", box).textContent = file.files[0]?.name || "Вибрати фото"; };
+  name.oninput = ()=>{ err.textContent = ""; };
+  name.onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); add($("[data-save]", box)); } };
+  box.onclick = async (e)=>{
+    const b = e.target.closest("button"), d = b?.dataset;
+    if(!d) return;
+    if(d.m){ if(list.includes(d.m)) list.splice(list.indexOf(d.m), 1); else if(list.length < 9) list.push(d.m); else return toast("На картку вето вміщується до 9 мап"); paint(); }
+    else if("new" in d) show(form.hidden);
+    else if("hide" in d) show(false);
+    else if("save" in d) add(b);
+    // Перше торкання лише перепитує
+    else if(d.drop && !d.sure){ d.sure = 1; b.textContent = `Точно прибрати ${d.drop}?`; }
+    else if(d.drop) try{ take(await api.act("map-remove", { name:d.drop })); paint(); }catch(x){ err.textContent = x.message; }
+  };
+  paint();
 }
 function editMatch(c, mid){
   const m = mid && K.resolve(c.matches).find(x=>x.id === mid), was = [m?.ta || "", m?.tb || ""], pick = [...was], later = !!(m?.rec && m.col), fed = later ? [true, true] : [m?.fa, m?.fb];

@@ -22,7 +22,7 @@ const MIME = { ".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".
 
 function index(dir){
   const out = {};
-  const root = path.join(__dirname, dir);
+  const root = path.resolve(__dirname, dir);
   if(!fs.existsSync(root)) return out;
   for(const f of fs.readdirSync(root)){
     const ext = path.extname(f).toLowerCase();
@@ -40,7 +40,8 @@ const NICE = { pv:"PARIVISION", vp:"Virtus.pro", bb:"BetBoom", thd:"THUNDER dOWN
 const TAGS = { navi:"NAVI", nip:"NIP", gg:"GG", mongolz:"MONGOLZ", thd:"THD", gentlemates:"M8", gamerlegion:"GL", eyeballers:"EYE", pv:"PV", vp:"VP", innercircle:"IC", lynnvision:"LVG", redcanids:"RED", passionua:"PASSION", rareatom:"RA", huns:"HUNS", chinggiswarriors:"CW" };
 const tag = (team)=>{ const k = short(team); return Object.hasOwn(TAGS, k) ? TAGS[k] : team; };
 const LOGOS = index("logos");
-const MAPS = index("maps");
+const OWN = path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "maps");   // мапи, які власник додав на сайті
+const MAPS = { ...index(OWN), ...index("maps") };
 const PLAYERS = index("players");   // необов'язкова папка з готовими великими фото
 const CACHE = path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "photos");
 
@@ -63,7 +64,27 @@ async function getMap(name){
   return mapCache[key];
 }
 const hasMap = (name)=>!!MAPS[norm(name)];
-const mapNames = ()=>Object.keys(MAPS);
+const mapNames = ()=>Object.keys(MAPS).sort();
+const ownMap = (name)=>!!MAPS[norm(name)]?.startsWith(OWN + path.sep);
+const ownMaps = ()=>mapNames().filter(ownMap);
+// Нова мапа з назвою й фото. Назва стоїть у рядках картки одним словом, тому лише латиниця й цифри
+async function addMap(name, photo){
+  const key = norm(name);
+  if(!/^[a-z0-9 _-]+$/i.test(String(name).trim()) || key.length < 2 || key.length > 14) throw new Error("Впишіть назву мапи латиницею, до 14 літер");
+  if(MAPS[key]) throw new Error("Така мапа вже є у списку");
+  const file = path.join(OWN, key + ".webp"), data = await sharp(photo).rotate().resize({ width:1600, height:1600, fit:"inside", withoutEnlargement:true }).webp({ quality:88 }).toBuffer().catch(()=>{ throw new Error("Не вдалося прочитати фото, спробуйте інше"); });
+  fs.mkdirSync(OWN, { recursive:true });
+  fs.writeFileSync(file, data);
+  delete mapCache[key]; delete small[file];
+  MAPS[key] = file;
+  return key;
+}
+function removeMap(name){
+  const key = norm(name);
+  if(!ownMap(key)) throw new Error("Цю мапу прибрати не можна");
+  fs.rmSync(MAPS[key], { force:true });
+  delete small[MAPS[key]]; delete mapCache[key]; delete MAPS[key];
+}
 
 const cache = {};
 async function loadBase(file){
@@ -186,4 +207,4 @@ const icon = (kind, name)=>{
   return file && (small[file] ||= sharp(file).resize(kind === "map" ? { width:300, height:200, fit:"cover" } : { width:96, height:96, fit:"inside" }).webp({ quality:80 }).toBuffer());
 };
 
-module.exports = { clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
+module.exports = { clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };

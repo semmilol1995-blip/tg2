@@ -103,7 +103,7 @@ const BUILD = {
 
     const rows = lines.slice(from).map(l=>l.toLowerCase().trim()).filter(Boolean);
     if(!rows.length) throw new InputError("❌ Додай мапи, наприклад: inferno ban navi");
-    if(rows.length > 7) throw new InputError("❌ На картку вміщується до 7 мап");
+    if(rows.length > 9) throw new InputError("❌ На картку вміщується до 9 мап");
 
     let maps = "";
     for(const line of rows){
@@ -379,7 +379,7 @@ const FORMS = {
     fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
   news6:{ name:"Вето мап", group:"veto", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
-    fields:[F("Команди"), F("Турнір"), FORMAT], rows:{ label:"Мапи", cols:["Мапа, дія, команда"], min:1, max:7 } },
+    fields:[F("Команди"), F("Турнір"), FORMAT], rows:{ label:"Мапи", cols:["Мапа, дія, команда"], min:1, max:9 } },
   news11:{ name:"Чемпіони", group:"result", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] }
 };
 
