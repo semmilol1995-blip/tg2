@@ -17,7 +17,11 @@ body{background:#0b0514}
 .half.lose{background:linear-gradient(200deg,#35136f,#160a2b 60%)}
 .half::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 14%,#ffffff24 14.1% 21%,transparent 21.1% 24%,#ffffff17 24.1% 26%,transparent 26.1% 72%,#ffffff1f 72.1% 80%,transparent 80.1%)}
 .half .emblem{top:30px;width:560px;height:560px;opacity:.16}.h1 .emblem{left:-40px}.h2 .emblem{right:-40px}
-.half:not(:has(.cut)) .emblem{opacity:.4;top:90px;width:460px;height:460px}.h1:not(:has(.cut)) .emblem{left:40px}.h2:not(:has(.cut)) .emblem{right:40px}
+/* без фото гравця: справжній логотип команди замість силуета, малий під ним зайвий */
+.half:not(:has(.cut)) .emblem{opacity:1;top:160px;width:340px;height:340px;filter:drop-shadow(0 0 44px #0b051480)}.h1:not(:has(.cut)) .emblem{left:100px}.h2:not(:has(.cut)) .emblem{right:100px}
+.half.lose:not(:has(.cut)) .emblem{filter:grayscale(.6) brightness(.75)}
+.h1:not(:has(.cut)):has(.emblem)~.t1 img,.h2:not(:has(.cut)):has(.emblem)~.t2 img{display:none}
+.photo~.t1 img,.photo~.t2 img{display:block!important}
 .half .cut{top:122px;height:880px}.h1 .cut{left:275px}.h2 .cut{left:805px}
 .half.lose .cut{filter:grayscale(.75) brightness(.62)}
 .cutline{inset:0;background:linear-gradient(#fff,#c58bff);clip-path:polygon(59.6% 0,60.4% 0,40.4% 100%,39.6% 100%)}

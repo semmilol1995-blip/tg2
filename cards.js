@@ -134,7 +134,7 @@ const BUILD = {
     // Герой картки: перший гравець команди, чиє фото є в базі. Зі своїм фото гравців не ставимо
     const [hero1, hero2] = image ? ["", ""] : await Promise.all([team1, team2].map(heroOf)), first = s1 >= s2;
     return {
-      PHOTO:A.pic("photo", image), HERO1:hero1, HERO2:hero2, HEROW:first ? hero1 : hero2, EMBLEM1:emblem(team1), EMBLEM2:emblem(team2),
+      PHOTO:A.pic("photo", image), HERO1:hero1, HERO2:hero2, HEROW:(first ? hero1 : hero2) || (image ? "" : `<img class="abs crest" src="${A.getLogo(first ? team1 : team2)}">`), EMBLEM1:emblem(team1), EMBLEM2:emblem(team2),
       GHOST:image ? "" : `<div class="ghost fit" data-w="1000">${up(first ? team1 : team2)}</div>`, TEAM1:up(team1), TEAM2:up(team2),
       TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
       SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
