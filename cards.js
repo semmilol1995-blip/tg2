@@ -153,7 +153,7 @@ const BUILD = {
         ? [m[1], m[2], m[3], (m[4] || "bo3").toUpperCase()]
         : [m[1], m[4], `${m[2]}:${m[3]}`, ""];
       const x = isSchedule ? 0 : m[2] - m[3];
-      const team = (t, pos, res)=>`<div class="team ${pos} ${res > 0 ? "win" : res < 0 ? "lose" : ""}"><img src="${A.getLogo(t)}"><div class="h fit">${up(t)}</div></div>`;
+      const team = (t, pos, res)=>`<div class="team ${pos} ${res > 0 ? "win" : res < 0 ? "lose" : ""}"><img src="${A.getLogo(t)}"><div class="h ${rows.length > 5 ? "fit" : `fitbox" data-h="84" data-min="16`}">${up(t)}</div></div>`;
       return `<div class="row panel">${team(t1, "a", x)}<div class="mid">${center}</div>${bo ? `<div class="bo">${bo}</div>` : ""}${team(t2, "b", -x)}</div>`;
     });
 
@@ -164,7 +164,7 @@ const BUILD = {
       const same = bo.every(b=>b === bo[0]), [, cup, stage = ""] = lines[0].match(/^(.+?)(?:\s*,\s*(.+))?$/) || [, ""];
       const shows = await Promise.all(list.map(async (m, i)=>{
         const [h1, h2] = await Promise.all([m[1], m[2]].map(heroOf)), both = h1 && h2;   // лише пара: один гравець проти логотипа виглядає криво
-        const club = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fit">${up(t)}</div></div>`;
+        const club = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fitbox" data-h="${rows.length === 1 ? (both ? 76 : 108) : 62}" data-min="16">${up(t)}</div></div>`;
         return `<div class="show ${both ? "duel" : "logos"}"><div class="cell"></div>${both ? `<div class="hero l">${h1}</div><div class="hero r">${h2}</div>` : ""}` +
           `<div class="clubs">${club(m[1])}<i class="num2">VS</i>${club(m[2])}</div><div class="when"><b class="num2">${m[3]}</b>${same ? "" : `<span>${bo[i]}</span>`}</div></div>`;
       }));
