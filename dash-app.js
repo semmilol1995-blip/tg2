@@ -333,7 +333,7 @@ function newsForm(d){
     ${d?.original ? `<details><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}${d.seen ? `<p class="soft">На картинці: ${esc(d.seen)}</p>` : ""}<p>${esc(d.original)}</p>${link(d.sourceUrl) ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">Відкрити джерело</a>` : ""}</details>`
       : `<details ${d ? "" : "open"}><summary>Написати з готового тексту</summary><textarea id="n-raw" maxlength="4000" aria-label="Текст для Claude" placeholder="Вставте новину будь-якою мовою"></textarea></details>`}
     <button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? d?.original ? "Переписати через Claude" : "Написати через Claude" : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>
-    <div><label for="n-tpl">Шаблон картки</label><select id="n-tpl">${Object.entries(forms).map(([k, f])=>opt(k, f.name, d?.tpl || "news9")).join("")}</select></div>
+    <div><label for="n-tpl">Шаблон картки</label><select id="n-tpl">${Object.entries(forms).map(([k, f])=>opt(k, f.name, d?.tpl || "news16")).join("")}</select></div>
     ${row("r-lines", "lines", `<label for="n-lines">Дані картки</label><textarea id="n-lines" maxlength="1000">${esc(d?.lines || "")}</textarea><small id="n-hint"></small>`)}
     ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}
     <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" required value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
@@ -384,7 +384,7 @@ function newsForm(d){
     try{ await (busy = fn()); }catch(x){ if(b.isConnected) err.textContent = x.message; }finally{ busy = null; b.disabled = false; b.textContent = was; }
   };
   sheet.querySelectorAll("input:not([type=file],#n-find),select,textarea:not(#n-raw)").forEach(x=>{ x.onchange = show; });
-  $("#n-tpl").onchange = ()=>{ const f = forms[v("#n-tpl")]; if(f.kind === "lines" && !d?.lines) $("#n-lines").value = f.example; show(); };
+  $("#n-tpl").onchange = ()=>{ const f = forms[v("#n-tpl")]; if(f.kind === "lines") $("#n-lines").value = d?.lines && d.tpl === v("#n-tpl") ? d.lines : f.example; show(); };
   sheet.querySelector(".marks").onclick = (e)=>{
     const b = e.target.closest("[data-mark]"), x = $("#n-text");
     if(!b) return;
@@ -403,7 +403,7 @@ function newsForm(d){
   $("#n-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#n-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:+b.dataset.photo }); setPhoto(r.media, r.credit); show(); }); };
   $("#n-ai").onclick = ()=>work($("#n-ai"), "Claude пише, це до хвилини…", async ()=>{
     const r = await api.act("draft-rewrite", { id:d?.original ? d.id : "", text:$("#n-raw") ? v("#n-raw") : "" });
-    for(const k of ["tpl", "tag", "title", "lead", "text", "author", "hero", "emoji"]) $("#n-" + k).value = r[k];
+    for(const k of ["tpl", "tag", "title", "lead", "text", "author", "hero", "emoji", "lines"]) $("#n-" + k).value = r[k];
     setPhoto(r.media || "", r.credit);
     show();
   });

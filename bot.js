@@ -1,6 +1,6 @@
 const TelegramBot = require("node-telegram-bot-api");
 const axios = require("axios");
-const { InputError, BUILD, NO_PHOTO, NEED_PHOTO, buildCard } = require("./cards");
+const { InputError, FORMS, BUILD, NO_PHOTO, NEED_PHOTO, buildCard } = require("./cards");
 const autopost = require("./autopost");
 
 const token = process.env.TOKEN;
@@ -19,6 +19,7 @@ bot.on("polling_error", e => console.log("POLLING:", e.message));
 const MAIN_MENU = {
   reply_markup: {
     keyboard: [
+      ["✨ Картки 2.0"],
       ["📰 Новини"],
       ["🎤 Side Quote", "💬 Цитата"],
       ["📊 Факт"],
@@ -40,6 +41,19 @@ const NEWS_MENU = {
       ["🆕 Новина 10"],
       ["🔙 Назад"]
     ],
+    resize_keyboard: true
+  }
+};
+
+// Кнопка -> картка 2.0. Приклад береться з FORMS, щоб бот і сайт показували той самий
+const NEW_CARDS = {
+  "⚡️ Новина 2.0":["news16", "ОФІЦІЙНО\nSpirit *прощаються із zont1x*"], "🗣 Цитата 2.0":["news17", "Ми так і не показали *своє справжнє обличчя*\napEX"],
+  "🔢 Факт 2.0":["news24"], "🔁 Перехід":["news18"], "📈 Статистика":["news20"], "🏅 Топ-3/5":["news19"],
+  "🗳 Голосування":["news21"], "📜 Список":["news22"], "🗞 Дайджест":["news23"]
+};
+const NEW_MENU = {
+  reply_markup: {
+    keyboard: [...Object.keys(NEW_CARDS).reduce((rows, k, i)=>{ i % 2 ? rows[rows.length - 1].push(k) : rows.push([k]); return rows; }, []), ["🔙 Назад"]],
     resize_keyboard: true
   }
 };
@@ -72,6 +86,14 @@ bot.on("message", (msg) => {
 
   if(text === "/start"){
     return bot.sendMessage(msg.chat.id, HELP, MAIN_MENU);
+  }
+
+  if(text === "✨ Картки 2.0"){
+    return bot.sendMessage(msg.chat.id, "Обери картку: я надішлю приклад, скопіюй його й заміни дані.", NEW_MENU);
+  }
+  if(NEW_CARDS[text]){
+    const [key, own] = NEW_CARDS[text];
+    return bot.sendMessage(msg.chat.id, `/${key}\n${own || FORMS[key].example}`, NEW_MENU);
   }
 
   if(text === "📰 Новини"){

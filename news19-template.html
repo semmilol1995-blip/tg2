@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+.title{top:58px;font-size:112px}
+.sub{top:200px;font-weight:800;font-size:34px;color:#dcc6ff}
+.row{left:50px;top:320px;width:980px;display:flex;justify-content:center;gap:16px}
+.one{position:relative;width:184px;flex:0 1 300px;padding-top:0}
+.cell{height:430px;overflow:visible;clip-path:inset(-90px 0 0 0)}
+.cut{left:50%;top:-56px;height:var(--ph);max-width:none}
+.nick{position:absolute;left:8px;right:8px;bottom:14px;text-align:center;font-size:var(--nf);z-index:3}
+.tl{position:absolute;left:50%;transform:translateX(-50%);bottom:78px;width:62px;height:62px;object-fit:contain;z-index:3;filter:drop-shadow(0 3px 10px #0b0514)}
+.white{height:158px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.white .num2{font-size:var(--vf)}
+.white b{font-weight:800;font-size:19px;color:#6d28d9;text-transform:uppercase}
+.one.first .cell{background:linear-gradient(180deg,#d9b3ff,#7a2be0 60%,#2a1252)}
+.one.first .white{background:linear-gradient(100deg,#9b45f5,#c58bff);color:#12061f}.one.first .white b{color:#2a0b55}
+.pos{position:absolute;left:12px;top:10px;font-size:40px;z-index:3;text-shadow:0 2px 10px #0b0514}
+.cell::after{background:linear-gradient(transparent 38%,#0b0514e0 78%,#0b0514)}
+.note{top:930px;font-weight:700;font-size:26px;color:#cdb2f0}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<div class="head2 oswald title fit" data-w="960">{{TITLE}}</div>
+<div class="head2 sub">{{SUBTITLE}}</div>
+<div class="abs row" style="{{SIZES}}">{{CARDS}}</div>
+<div class="head2 note">{{NOTE}}</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

@@ -24,3 +24,25 @@ body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'I
 .stripes{background:repeating-linear-gradient(122deg,#ffffff14 0 120px,transparent 120px 290px),linear-gradient(160deg,#7c3aed,#2a1252 75%)}
 /* автор фото: цього вимагають вільні ліцензії */
 .credit{position:absolute;right:26px;bottom:16px;max-width:900px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;font-size:17px;color:#ffffffb3;z-index:45}
+
+/* ---------- КАРТКИ 2.0 (news16-news24): сцена зі світлом, велике слово за героєм, смугаста мітка ---------- */
+.scene{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse 62% 46% at 50% 34%,#9b45f5,#5320b0 46%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+/* промені: ті самі смуги зебри, але чіткі й різної ширини */
+.scene::before{content:"";position:absolute;inset:-10%;background:linear-gradient(122deg,transparent 18%,#ffffff24 18.1%,#ffffff0a 25%,transparent 25.1% 29%,#ffffff17 29.1%,#ffffff08 31.5%,transparent 31.6% 57%,#0b051466 57.1%,#0b051433 66%,transparent 66.1% 69%,#ffffff1f 69.1%,#ffffff08 78%,transparent 78.1% 80.5%,#ffffff17 80.6%,#ffffff08 82%,transparent 82.1%)}
+.scene::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 85% 75% at 50% 38%,transparent 52%,#0b0514b8)}
+.ghost{position:absolute;left:0;width:1080px;text-align:center;font-family:'Oswald',sans-serif;font-weight:700;text-transform:uppercase;line-height:1;white-space:nowrap;color:transparent;background:linear-gradient(#ffffffd9,#c58bff40);-webkit-background-clip:text;background-clip:text}
+.emblem{position:absolute;object-fit:contain;filter:brightness(0) invert(1);opacity:.1}
+.floor{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,#0b0514d9 34%,#0b0514 58%)}
+/* скошена рубрика й смугаста мітка каналу */
+.chip{display:inline-block;padding:15px 34px 15px 30px;font-weight:900;font-size:30px;line-height:1;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap;color:#12061f;background:linear-gradient(100deg,#b76bff,#e3c8ff);clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+.bars{display:inline-block;width:74px;height:26px;background:repeating-linear-gradient(122deg,#c58bff 0 8px,transparent 8px 17px)}
+.base{position:absolute;left:60px;right:60px;bottom:40px;height:34px;display:flex;align-items:center;justify-content:space-between;z-index:40;font-weight:800;font-size:23px}
+.base span{display:flex;align-items:center;gap:11px}
+.base svg{width:27px;height:27px}
+.base b{font-weight:800;font-size:20px;letter-spacing:1.5px;color:#cdb2f0;text-transform:uppercase}
+.head2{position:absolute;left:60px;width:960px;text-align:center}
+.cell{position:relative;overflow:hidden;background:linear-gradient(180deg,#7a34dc,#2a1252 88%)}
+.cell::before{content:"";position:absolute;inset:0;background:linear-gradient(122deg,transparent 30%,#ffffff24 30.3%,#ffffff0a 48%,transparent 48.3% 56%,#ffffff17 56.3%,#ffffff08 62%,transparent 62.3%)}
+.cell::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 58%,#0b0514e6)}
+.num2{font-family:'Oswald',sans-serif;font-weight:700;line-height:1}
+.white{background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b}

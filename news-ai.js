@@ -26,9 +26,9 @@ const obj = (properties)=>({ type:"object", additionalProperties:false, required
 const str = { type:"string" };
 const NEWS = obj({
   verdict:{ type:"string", enum:["news", "ad", "duplicate", "offtopic"] }, reason:str,
-  facts:{ type:"array", items:str }, picture:str, card:{ type:"string", enum:["news", "quote", "fact"] },
+  facts:{ type:"array", items:str }, picture:str, card:{ type:"string", enum:["news", "quote", "fact", "transfer"] },
   tag:{ type:"string", enum:["НОВИНА", "ТРАНСФЕР", "ОНОВЛЕННЯ", "РЕЗУЛЬТАТ", "ТУРНІР", "ЧУТКИ", "ЦИТАТА", "ФАКТ"] },
-  title:str, lead:str, text:str, quote:str, author:str, emoji:{ type:"string", enum:["", ...Object.keys(ACCENTS)] }, hero:str, photo_query:str
+  title:str, lead:str, text:str, quote:str, author:str, emoji:{ type:"string", enum:["", ...Object.keys(ACCENTS)] }, hero:str, from:str, to:str, photo_query:str
 });
 
 const PROMPT = `Ти редактор українського Telegram-каналу «Смугастий» про Counter-Strike 2. Тобі дають допис із чужого джерела і, якщо є, його картинку. Підготуй власну новину каналу.
@@ -59,8 +59,9 @@ reason: коротко чому, українською. Якщо verdict не n
 
 Картка:
 - picture: одним реченням, що видно на картинці. Імена бери лише з тексту допису або з написів на картинці, не впізнавай людей за обличчям. Без картинки лиши порожнім;
-- card: quote, якщо вся новина це одна цитата (тоді title це найсильніша фраза цитати до 120 символів, без лапок); fact, якщо це цікава статистика; інакше news;
+- card: quote, якщо вся новина це одна цитата (тоді title це найсильніша фраза цитати до 120 символів, без лапок); fact, якщо це цікава статистика з одним головним числом (тоді це число цифрами має бути в title); transfer, якщо один гравець переходить з команди в команду або про це є чутки; інакше news;
 - hero: хто або що має бути на картці. Точна назва з одного зі списків players, teams, maps. Гравець кращий за команду. Якщо потрібного там немає, лиши порожнім;
+- from і to: лише для card transfer, звідки й куди переходить гравець, назви зі списку teams. Якщо в дописі не сказано, лиши порожнім. Для інших карток порожні;
 - photo_query: запит англійською з 1-4 слів для пошуку фото у Wikimedia Commons, якщо головне в новині це арена, місто, студія, трофей, турнір або гравець, якого немає у players. Інакше порожньо;
 - emoji: одне емодзі-акцент на початок, якщо lead не починається з назви команди, гравця чи турніру: 🏆 перемога, 💰 гроші, 🔫 оновлення гри, 🗓 розклад, 🛑 погана новина, ⚡️ інше важливе. Можна порожнє.
 
