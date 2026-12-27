@@ -18,7 +18,7 @@ const TABS = { home:"Огляд", channels:"Канали", niche:"Ніша", adv
 const I = (d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = { home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), niche:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
   advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
-  setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>') };
+  setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), close:I('<path d="M6 6l12 12M18 6 6 18"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>') };
 
 let fresh = false;                // чекаємо, поки бот підготує свіжі новини
 let S = null, net = "telegram", days = 30, feed = "", queue = "wait", group = "news", drawn = "";
@@ -320,10 +320,20 @@ function blankCard(f, hero){
 
 /* ---------- ВІКНА ---------- */
 const sheet = $("#sheet");
-function open(title, html, submit, label, wide){
+// dirty: є що втратити, тоді хрестик і Esc спершу питають
+function open(title, html, submit, label, wide, dirty = ()=>false){
   sheet.classList.toggle("wide", !!wide);
-  sheet.innerHTML = `<form><h2 id="sheet-title">${title}</h2>${html}<p class="err" role="alert"></p><div class="btns"><button class="btn main" id="sheet-ok">${label}</button><button class="btn" type="button" id="sheet-no">Скасувати</button></div></form>`;
-  $("#sheet-no").onclick = ()=>sheet.close();
+  sheet.innerHTML = `<form><div class="top"><h2 id="sheet-title">${title}</h2><button class="icon" type="button" id="sheet-no" aria-label="Закрити">${ICON.close}</button></div>${html}<div class="foot"><p class="err" role="alert"></p><div class="btns" id="sheet-do"><button class="btn main" id="sheet-ok">${label}</button>${wide ? "" : `<button class="btn" type="button" id="sheet-cancel">Скасувати</button>`}</div>
+    <div id="sheet-ask" hidden><p>Закрити без збереження? Зміни зникнуть.</p><div class="btns"><button class="btn main" type="button" id="sheet-back">Повернутися</button><button class="btn" type="button" id="sheet-drop">Не зберігати</button></div></div></div></form>`;
+  const asking = (on)=>{ $("#sheet-ask").hidden = !on; $("#sheet-do").hidden = on; $(on ? "#sheet-back" : "#sheet-no").focus(); };
+  const leave = ()=>dirty() ? asking(true) : sheet.close();
+  $("#sheet-no").onclick = leave;
+  if(!wide) $("#sheet-cancel").onclick = leave;
+  $("#sheet-back").onclick = ()=>asking(false);
+  $("#sheet-drop").onclick = ()=>sheet.close();
+  sheet.oncancel = (e)=>{ if(e.target !== sheet) return; e.preventDefault(); leave(); };
+  // друге Esc поспіль браузер не дає зупинити в cancel, тому ловимо саму клавішу
+  document.onkeydown = (e)=>{ if(sheet.open && e.key === "Escape"){ e.preventDefault(); $("#sheet-ask").hidden ? leave() : asking(false); } };
   $("form", sheet).onsubmit = async (e)=>{
     e.preventDefault();
     const b = $("#sheet-ok"), err = $(".err[role]", sheet);
@@ -335,6 +345,7 @@ function open(title, html, submit, label, wide){
   if(!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
+const wideScreen = matchMedia("(min-width:700px)"), narrow = ()=>!wideScreen.matches;
 const local = (t)=>{ const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const nextHour = ()=>Math.ceil((Date.now() + 6e5) / 36e5) * 36e5;
 const at = (id)=>{ const t = new Date($(id).value).getTime(); if(!(t > Date.now())) throw new Error("Оберіть час у майбутньому"); return t; };
@@ -344,7 +355,7 @@ async function send(input){
   $("#bar").hidden = false;
   try{ return await api.upload(f, v=>{ $("#bar").value = v; }); }finally{ $("#bar").hidden = true; }
 }
-// Редактор новини: ліворуч поля, праворуч (на телефоні вгорі) картка й допис, якими їх побачать у каналі
+// Редактор новини на вкладках. Готовий вигляд завжди ліворуч, а на телефоні це перша вкладка
 function newsForm(d, type){
   let picked = !!type, advice = "", data = null, g = "";   // picked: тип вибрав власник, тож Claude його не змінює; data: поля картки lines
   const kept = {};                                         // тип -> уже введене, щоб повернутися без втрат
@@ -352,44 +363,60 @@ function newsForm(d, type){
   const forms = S.forms, all = [...S.known.players, ...S.known.teams, ...S.known.maps], v = (id)=>$(id).value.trim();
   const opt = (k, name, cur)=>`<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(name)}</option>`;
   const row = (id, kinds, html)=>`<div id="${id}" data-kinds="${kinds}">${html}</div>`;
-  open(d ? "Редагувати новину" : "Нова новина", `<div class="types"><div class="head"><h3>Тип картки</h3><div id="n-groups"></div></div><div id="n-types"></div><p class="soft" id="n-advice" hidden></p><input type="hidden" id="n-tpl" value="${esc(d?.tpl || type || "news16")}"></div>
-    <div class="editor"><div class="show"><div class="shot"><img id="n-card" alt="Картка новини" hidden><span class="badge run" id="n-example">Приклад</span></div><p class="err" id="n-err"></p><p id="n-caption"></p></div><div class="fields">
-    ${d?.original ? `<details><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}${d.seen ? `<p class="soft">На картинці: ${esc(d.seen)}</p>` : ""}<p>${esc(d.original)}</p>${link(d.sourceUrl) ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">Відкрити джерело</a>` : ""}</details>`
-      : `<details ${d ? "" : "open"}><summary>Написати з готового тексту</summary><textarea id="n-raw" maxlength="4000" aria-label="Текст для Claude" placeholder="Вставте новину будь-якою мовою"></textarea></details>`}
-    <button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? d?.original ? "Переписати через Claude" : "Написати через Claude" : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>
-    ${row("r-lines", "lines", `<div class="fields" id="n-fields"></div>`)}
-    ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}
-    <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
-    ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
-    <div><label for="n-lead">Перший рядок допису</label><input id="n-lead" maxlength="300" value="${esc(d?.lead || "")}"><small>Якщо порожньо, першим рядком стане заголовок.</small></div>
-    <div><label for="n-text">Текст поста</label><div class="marks"><button class="btn" type="button" data-mark="*|*">Жирне</button><button class="btn" type="button" data-mark="[|](https://)">Посилання</button><button class="btn" type="button" data-mark="&gt; |">Цитата</button><button class="btn" type="button" data-mark="- |">Список</button></div><textarea id="n-text" maxlength="900">${esc(d?.text || "")}</textarea><small>Емодзі біля відомих команд, гравців і турнірів бот ставить сам.${d?.sourceUrl ? " [Слово] у дужках веде на джерело." : ""}</small></div>
-    <div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
-    ${row("r-hero", "news fact quote", `<label for="n-hero">Хто на картці</label><input id="n-hero" maxlength="40" list="n-names" value="${esc(d?.hero || "")}" autocomplete="off"><datalist id="n-names">${all.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><small>Гравець, команда або мапа з бази. Якщо додати фото, воно буде замість них.</small>`)}
-    <fieldset data-kinds="news fact quote frame photo"><legend>Фото</legend><p class="soft" id="n-state"></p><button class="btn" type="button" id="n-off">Прибрати фото</button>
-      <div class="find"><input id="n-find" aria-label="Що шукати" placeholder="Знайти: Lanxess Arena" enterkeyhint="search"><button class="btn" type="button" id="n-go">Шукати</button></div><div class="found" id="n-found"></div>
-      <label for="n-photo">Або своє з пристрою</label><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp"><progress id="bar" value="0" hidden></progress></fieldset>
-    ${d?.sourceUrl ? `<label class="check"><input type="checkbox" id="n-source" ${d.showSource ? "checked" : ""}><span>Показувати джерело в пості<small>${esc(d.source)}</small></span></label>` : ""}</div></div>`,
+  const claude = (name)=>`<button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? name : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>`;
+  const panel = (k, html)=>`<div class="fields" id="p-${k}" role="tabpanel" aria-labelledby="t-${k}" data-panel="${k}">${html}</div>`;
+  let start = "";                  // яким усе було при відкритті
+  open(d ? "Редагувати новину" : "Нова новина", `<div class="editor"><div class="pick tabs" role="tablist">${Object.entries({ look:"Вигляд", text:"Текст", card:"Картка", photo:"Фото" }).map(([k, n])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" data-tab="${k}">${n}</button>`).join("")}</div>
+    <div class="show" id="p-look" role="tabpanel" aria-labelledby="t-look" data-panel="look"><div class="shot"><img id="n-card" alt="Картка новини" hidden><span class="badge run" id="n-example">Приклад</span></div><p class="err" id="n-err"></p><p id="n-caption"></p></div>
+    ${panel("text", `${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}${d.seen ? `<p class="soft">На картинці: ${esc(d.seen)}</p>` : ""}<p>${esc(d.original)}</p>${link(d.sourceUrl) ? `<p><a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${claude("Переписати через Claude")}</details>`
+      : `<details class="box" ${d ? "" : "open"}><summary>Написати через Claude</summary><textarea id="n-raw" maxlength="4000" aria-label="Текст для Claude" placeholder="Вставте новину будь-якою мовою"></textarea>${claude("Написати")}</details>`}
+      <div><label for="n-lead">Перший рядок допису</label><input id="n-lead" maxlength="300" value="${esc(d?.lead || "")}" placeholder="Якщо порожньо, буде заголовок"></div>
+      <div><label for="n-text">Текст допису</label><div class="marks"><button class="btn" type="button" data-mark="*|*">Жирне</button><button class="btn" type="button" data-mark="[|](https://)">Лінк</button><button class="btn" type="button" data-mark="&gt; |">Цитата</button><button class="btn" type="button" data-mark="- |">Список</button></div><textarea id="n-text" maxlength="900">${esc(d?.text || "")}</textarea><small>Емодзі біля відомих команд, гравців і турнірів бот ставить сам.${d?.sourceUrl ? " [Слово] у дужках веде на джерело." : ""}</small></div>
+      <details class="box"><summary>Додатково</summary><div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
+        ${d?.sourceUrl ? `<label class="check"><input type="checkbox" id="n-source" ${d.showSource ? "checked" : ""}><span>Посилання на джерело<small>${esc(d.source)}</small></span></label>` : ""}</details>`)}
+    ${panel("card", `<div class="types"><div class="head"><h3>Тип картки</h3><div id="n-groups"></div></div><div id="n-types"></div><p class="soft" id="n-advice" hidden></p><input type="hidden" id="n-tpl" value="${esc(d?.tpl || type || "news16")}"></div>
+      ${row("r-lines", "lines", `<div class="fields" id="n-fields"></div>`)}
+      <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
+      ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
+      ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}`)}
+    ${panel("photo", `${row("r-hero", "news fact quote", `<label for="n-hero">Гравець, команда або мапа з бази</label><input id="n-hero" maxlength="40" list="n-names" value="${esc(d?.hero || "")}" autocomplete="off"><datalist id="n-names">${all.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><small>Якщо додати фото нижче, на картці буде воно.</small>`)}
+      <fieldset><legend>Фото з інтернету або пристрою</legend><div class="now"><p class="soft" id="n-state"></p><button class="btn" type="button" id="n-off">Прибрати</button></div>
+        <div class="find"><input id="n-find" aria-label="Що шукати" placeholder="Знайти: Lanxess Arena" enterkeyhint="search"><button class="btn" type="button" id="n-go">Шукати</button></div><div class="found" id="n-found"></div>
+        <label class="btn file"><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp">Завантажити своє</label><progress id="bar" value="0" hidden></progress></fieldset>`)}</div>`,
   async ()=>{
     await busy;                      // фото ще може завантажуватися
+    if(!body().title) tab("card");
     await api.act("draft", body());
     queue = d?.publishAt ? "plan" : "wait"; toast("Збережено. Новина чекає в черзі.");
-  }, "Зберегти чернетку", true);
+  }, "Зберегти чернетку", true, ()=>!!busy || now() !== start);
 
+  // На широкому екрані «Вигляд» видно завжди, тож там відкрито одну з решти вкладок
+  const tab = (k)=>{
+    sheet.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab === k));
+    sheet.querySelectorAll("[data-panel]").forEach(x=>x.classList.toggle("on", x.dataset.panel === k));
+    if(k === "card") drawTypes();
+  };
+  wideScreen.onchange = ()=>{ if(!narrow() && $("#p-look")?.classList.contains("on")) tab("text"); };   // iPad повернули
+  sheet.querySelector(".tabs").onclick = (e)=>{ const b = e.target.closest("[data-tab]"); if(b) tab(b.dataset.tab); };
+  const now = ()=>JSON.stringify([body(), $("#n-raw") ? v("#n-raw") : ""]);
   const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title") || autoTitle(), lead:v("#n-lead"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:data ? join(data) : d?.lines || "", showSource:$("#n-source")?.checked, media });
   const err = $("#n-err"), img = $("#n-card");
   const layout = ()=>{
     const f = forms[v("#n-tpl")];
     sheet.querySelectorAll("[data-kinds]").forEach(x=>{ x.hidden = !x.dataset.kinds.split(" ").some(k=>k === f.kind || k === "photo" && f.photo); });
-    $("#l-title").textContent = { news:"Заголовок на картці й у пості", fact:"Факт", quote:"Цитата" }[f.kind] || "Заголовок поста";
+    $("#l-title").textContent = { news:"Заголовок на картці", fact:"Факт", quote:"Цитата" }[f.kind] || "Заголовок поста";
     $("#n-title").placeholder = data ? autoTitle() || "Складеться з даних картки" : "";
     $("#n-advice").hidden = !advice || advice === v("#n-tpl");
     if(advice) $("#n-advice").innerHTML = `Claude радить тип <button class="btn" type="button" data-tpl="${esc(advice)}">${esc(forms[advice].name)}</button>`;
     $("#n-state").textContent = hasPhoto ? credit || "Фото додано" : "Фото не додано";
+    $("#t-photo").hidden = !f.photo && !["news", "fact", "quote"].includes(f.kind);
+    if($("#t-photo").hidden && $("#p-photo").classList.contains("on")) tab("card");
     $("#n-off").hidden = !hasPhoto;
   };
   // Показуємо тільки відповідь на останню зміну
   const show = async ()=>{
     layout();
+    $(".foot .err", sheet).textContent = "";
     const me = ++turn;
     // Поки даних замало, показуємо приклад цього типу
     if(data ? !ready(forms[v("#n-tpl")], data) : !v("#n-title")){
@@ -487,8 +514,11 @@ function newsForm(d, type){
     advice = r.tpl;
     if(!picked || r.tpl === v("#n-tpl")) setType(r.tpl, r.lines);
     else{ if(r.lines) kept[r.tpl] = parse(forms[r.tpl], r.lines); show(); }
+    tab(narrow() ? "look" : "text");
   });
   setType(v("#n-tpl"));
+  tab(!narrow() ? "text" : d ? "look" : type ? "card" : "text");
+  start = now();
 }
 function videoForm(){
   const c = S.can, t = (k, name, hint)=>`<label class="check"><input type="checkbox" name="to" value="${k}" ${c[k] ? "" : "disabled"}><span>${name}<small>${c[k] ? hint : "Спершу підключіть у налаштуваннях"}</small></span></label>`;
