@@ -268,6 +268,7 @@ const VIEW = {
         <fieldset><legend>Звідки брати</legend>${[["hltv", "HLTV"], ["dust2", "dust2.us"], ["steam", "Steam, оновлення гри"]].map(([k, v])=>`<label class="check"><input type="checkbox" name="${k}" ${S.settings.news[k] ? "checked" : ""}><span>${v}</span></label>`).join("")}</fieldset>
         ${t("w-telegram", "Telegram-канали", S.settings.news.telegram, "Лише публічні, по одному в рядку, до 15. Claude прибере рекламу й повтори та перепише новину своїми словами.")}
         ${t("w-links", "Посилання в кінці кожної новини", S.settings.news.links.map(l=>`${l.text} | ${l.url}`), "Назва, риска |, адреса. Емодзі навколо посилань бот додає сам.")}
+        <label class="check"><input type="checkbox" name="button" ${S.settings.news.button ? "checked" : ""}><span>Кнопка під дописом<small>Кольорова, веде за другим посиланням зі списку</small></span></label>
         <button class="btn main">Зберегти</button></form></section>
       <section class="btns"><button class="btn" data-do="logout">Вийти</button></section>` };
   }
@@ -335,7 +336,8 @@ function newsForm(d){
     ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}
     <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" required value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
     ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
-    <div><label for="n-text">Текст поста</label><textarea id="n-text" maxlength="700">${esc(d?.text || "")}</textarea></div>
+    <div><label for="n-lead">Перший рядок допису</label><input id="n-lead" maxlength="300" value="${esc(d?.lead || "")}"><small>Якщо порожньо, першим рядком стане заголовок.</small></div>
+    <div><label for="n-text">Текст поста</label><div class="marks"><button class="btn" type="button" data-mark="*|*">Жирне</button><button class="btn" type="button" data-mark="[|](https://)">Посилання</button><button class="btn" type="button" data-mark="&gt; |">Цитата</button><button class="btn" type="button" data-mark="- |">Список</button></div><textarea id="n-text" maxlength="900">${esc(d?.text || "")}</textarea><small>Емодзі біля відомих команд, гравців і турнірів бот ставить сам.${d?.sourceUrl ? " [Слово] у дужках веде на джерело." : ""}</small></div>
     <div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
     ${row("r-hero", "news fact quote", `<label for="n-hero">Хто на картці</label><input id="n-hero" maxlength="40" list="n-names" value="${esc(d?.hero || "")}" autocomplete="off"><datalist id="n-names">${all.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><small>Гравець, команда або мапа з бази. Якщо додати фото, воно буде замість них.</small>`)}
     <fieldset data-kinds="news fact quote frame photo"><legend>Фото</legend><p class="soft" id="n-state"></p><button class="btn" type="button" id="n-off">Прибрати фото</button>
@@ -348,7 +350,7 @@ function newsForm(d){
     queue = d?.publishAt ? "plan" : "wait"; toast("Збережено. Новина чекає в черзі.");
   }, "Зберегти чернетку", true);
 
-  const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:$("#n-lines").value, showSource:$("#n-source")?.checked, media });
+  const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title"), lead:v("#n-lead"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:$("#n-lines").value, showSource:$("#n-source")?.checked, media });
   const err = $("#n-err"), img = $("#n-card");
   const layout = ()=>{
     const f = forms[v("#n-tpl")];
@@ -381,6 +383,13 @@ function newsForm(d){
   };
   sheet.querySelectorAll("input:not([type=file],#n-find),select,textarea:not(#n-raw)").forEach(x=>{ x.onchange = show; });
   $("#n-tpl").onchange = ()=>{ const f = forms[v("#n-tpl")]; if(f.kind === "lines" && !d?.lines) $("#n-lines").value = f.example; show(); };
+  sheet.querySelector(".marks").onclick = (e)=>{
+    const b = e.target.closest("[data-mark]"), x = $("#n-text");
+    if(!b) return;
+    const [before, after] = b.dataset.mark.split("|"), row = !after, from = row ? x.value.lastIndexOf("\n", x.selectionStart - 1) + 1 : x.selectionStart, picked = x.value.slice(from, x.selectionEnd);
+    x.setRangeText(row ? picked.split("\n").map(l=>before + l).join("\n") : before + (picked || "текст") + after, from, x.selectionEnd, "end");
+    x.focus(); show();
+  };
   $("#n-off").onclick = ()=>{ setPhoto(""); show(); };
   $("#n-photo").onchange = (e)=>work($("#n-off"), "Завантажую…", async ()=>{ const id = await send("#n-photo"); if(id){ setPhoto(id); show(); } });
   const find = ()=>work($("#n-go"), "Шукаю…", async ()=>{
@@ -392,7 +401,7 @@ function newsForm(d){
   $("#n-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#n-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:+b.dataset.photo }); setPhoto(r.media, r.credit); show(); }); };
   $("#n-ai").onclick = ()=>work($("#n-ai"), "Claude пише, це до хвилини…", async ()=>{
     const r = await api.act("draft-rewrite", { id:d?.original ? d.id : "", text:$("#n-raw") ? v("#n-raw") : "" });
-    for(const k of ["tpl", "tag", "title", "text", "author", "hero", "emoji"]) $("#n-" + k).value = r[k];
+    for(const k of ["tpl", "tag", "title", "lead", "text", "author", "hero", "emoji"]) $("#n-" + k).value = r[k];
     setPhoto(r.media || "", r.credit);
     show();
   });
@@ -461,7 +470,7 @@ document.addEventListener("submit", async (e)=>{
   if(e.target.id === "news-form"){
     const on = (k)=>$(`[name=${k}]`, e.target).checked;
     const links = l("#w-links").map(x=>{ const [text, ...url] = x.split("|"); return { text:text.trim(), url:url.join("|").trim() }; });
-    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), telegram:l("#w-telegram"), links }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
+    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), button:on("button"), telegram:l("#w-telegram"), links }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
     return;
   }
   try{ await api.act("settings", { youtube:l("#s-youtube"), telegram:l("#s-telegram"), queries:l("#s-queries"), days:+$("#s-days").value }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }

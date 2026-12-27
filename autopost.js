@@ -8,6 +8,7 @@ const C = require("./cards");
 const N = require("./news-sources");
 const AI = require("./news-ai");
 const P = require("./news-photo");
+const F = require("./news-format");
 
 const env = process.env;
 const ADMINS = (env.ADMIN_ID || "").split(",").map(s=>s.trim()).filter(Boolean);
@@ -24,7 +25,7 @@ let bot, photoBase64;
 // Налаштування новин із сайту; без сайту працюють типові
 const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Обговорити в чаті", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
 let settings = ()=>({});
-const cfg = ()=>({ steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ...settings() });
+const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ...settings() });
 
 const waiting = {};               // адмін -> яку чернетку він зараз редагує
 const warned = {};                // джерело -> уже попередили про збій
@@ -32,7 +33,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{} };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{} };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -71,11 +72,16 @@ async function findPhoto(query, news){
   }catch(e){ console.log("PHOTO:", e.message); return null; }
 }
 
+// Деталі й цитата одним текстом, який власник може правити
+function body(w){
+  const quote = w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
+  return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
+}
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
   const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : recent(), force });
-  const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), text:w.text.trim().slice(0, 700),
+  const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
     tpl:w.card === "quote" && w.author ? "news1" : w.card === "fact" ? "news3" : "news9", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), translated:true };
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
@@ -120,30 +126,44 @@ async function card(d){
 }
 
 /* ---------- ПІДПИС ---------- */
-const premium = (e)=>AI.EMOJI[e] ? `<tg-emoji emoji-id="${AI.EMOJI[e]}">${e}</tg-emoji>` : esc(e);
 // Кінцівка кожного допису: посилання власника з його емодзі
 function footer(){
   const links = cfg().links;
-  return links.length ? `<tg-emoji emoji-id="5195248615118881963">🧑‍🍳</tg-emoji>${links.map((l, i)=>`<a href="${esc(l.url)}">${i ? esc(l.text) : `<b>${esc(l.text)}</b>`}</a>`).join(" | ")}<tg-emoji emoji-id="5260268501515377807">📣</tg-emoji>` : "";
+  return links.length ? `${F.tg({ char:"🧑‍🍳", id:"5195248615118881963" })}${links.map((l, i)=>`<a href="${esc(l.url)}">${i ? esc(l.text) : `<b>${esc(l.text)}</b>`}</a>`).join(" | ")}${F.tg({ char:"📣", id:"5260268501515377807" })}` : "";
 }
+const LIMIT = 1024;              // стільки видимих символів Telegram дозволяє під фото
+// Перший рядок, деталі, цитата, кінцівка. Без свого першого рядка ним стає жирний заголовок
 function caption(d){
-  const text = d.text.length > 700 ? d.text.slice(0, 699) + "…" : d.text, title = esc(strip(d.title));
-  const quote = C.FORMS[formOf(d)].kind === "quote";
-  return [`${d.emoji ? premium(d.emoji) + " " : ""}<b>${quote ? `«${title}»` : title}</b>${quote && d.author ? ` — ${esc(d.author)}` : ""}`, esc(text),
-    d.item.url && d.showSource !== false ? `<a href="${esc(d.item.url)}">Джерело: ${esc(d.item.source)}</a>` : "", footer()].filter(Boolean).join("\n\n");
+  const url = d.showSource !== false && d.item.url || "", quote = C.FORMS[formOf(d)].kind === "quote" && !d.lead, own = d.item.id === "site" || d.translated === false;
+  const build = (body)=>{
+    const f = F.formatter({ url, names:state.emoji, own }), title = strip(d.title);
+    const lead = d.lead ? f.line(d.lead) : quote ? `<b>${esc(`«${title}»`)}</b>${d.author ? " — " + f.line(d.author) : ""}` : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
+    return [(d.emoji && !F.startsKnown(lead) ? F.accent(d.emoji) + " " : "") + lead, f.text(body),
+      url && (own || !F.hasLink(`${d.lead || ""}\n${body}`)) ? `<a href="${esc(url)}">Джерело: ${esc(d.item.source)}</a>` : "", footer()].filter(Boolean).join("\n\n");
+  };
+  let body = d.text || "", html = build(body);
+  for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).trimEnd() + (body.length > over + 2 ? "…" : "");
+  return html;
 }
-// Якщо Telegram не прийме преміум-емодзі, надсилаємо те саме зі звичайними
+// Кольорова кнопка під дописом у каналі веде в чат
+function channelButtons(){
+  const chat = cfg().button && cfg().links[1];
+  return chat ? { reply_markup:{ inline_keyboard:[[{ text:chat.text, url:chat.url, style:"primary", icon_custom_emoji_id:"6019155812167981039" }]] } } : {};
+}
+// Якщо Telegram не прийме преміум-емодзі або оформлення кнопки, надсилаємо те саме у звичайному вигляді
+const simple = (markup)=>markup && { inline_keyboard:markup.inline_keyboard.map(row=>row.map(({ style, icon_custom_emoji_id, ...b })=>b)) };
 async function post(chat, photo, d, options, file){
   const html = caption(d);
   try{ return await bot.sendPhoto(chat, photo, { ...options, caption:html, parse_mode:"HTML" }, file); }
   catch(e){
-    if(e.code !== "ETELEGRAM" || !/emoji|DOCUMENT_INVALID|ENTIT/i.test(e.message)) throw e;
-    return bot.sendPhoto(chat, photo, { ...options, caption:html.replace(/<\/?tg-emoji[^>]*>/g, ""), parse_mode:"HTML" }, file);
+    if(e.code !== "ETELEGRAM" || !/emoji|DOCUMENT_INVALID|ENTIT|BUTTON|style/i.test(e.message)) throw e;
+    console.log("POST PLAIN:", e.message);
+    return bot.sendPhoto(chat, photo, { ...options, ...(options.reply_markup ? { reply_markup:simple(options.reply_markup) } : {}), caption:html.replace(/<\/?tg-emoji[^>]*>/g, ""), parse_mode:"HTML" }, file);
   }
 }
 
 const buttons = (id, d)=>({ inline_keyboard:[
-  [{ text:"✅ Опублікувати", callback_data:`pub:${id}` }, { text:"🗑 Пропустити", callback_data:`skip:${id}` }],
+  [{ text:"✅ Опублікувати", callback_data:`pub:${id}`, style:"success" }, { text:"🗑 Пропустити", callback_data:`skip:${id}`, style:"danger" }],
   [{ text:"✏️ Текст", callback_data:`text:${id}` }, { text:"🖼 Фото", callback_data:`photo:${id}` }],
   ...(d.item.url ? [[{ text:`🔗 ${d.item.source}`.slice(0, 60), url:d.item.url }]] : [])
 ]});
@@ -236,6 +256,23 @@ async function check(){
   return made;
 }
 
+// Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
+async function refresh(){
+  if(state.look === 2 || !AI.hasKey()) return;
+  state.look = 2; save();
+  const old = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.publishAt && !d.photo && d.item.id !== "site" && !/^steam:/.test(d.item.id)).slice(-5);
+  for(const [id, d] of old){
+    try{
+      const { verdict, reason, ...v } = await compose(d.item, true);
+      if(d.status !== "new") continue;
+      await clearButtons(d);
+      Object.assign(d, v, { messages:[] });
+      await sendDraft(id);
+    }catch(e){ console.log("REFRESH:", e.message); }
+    save();
+  }
+}
+
 /* ---------- КНОПКИ ---------- */
 const isAdmin = (id)=>ADMINS.includes(String(id));
 
@@ -274,7 +311,7 @@ async function onButton(q){
     if(!(d.messages || []).some(([c, m])=>c === String(chat) && m === q.message.message_id)) return say("Це стара версія, публікуй останню", true);
     d.status = "publishing";
     try{
-      await post(CHANNEL, q.message.photo[q.message.photo.length - 1].file_id, d);
+      await post(CHANNEL, q.message.photo[q.message.photo.length - 1].file_id, d, channelButtons());
     }catch(e){ d.status = "new"; throw e; }
     d.status = "published"; d.publishedAt = Date.now(); save();
     await clearButtons(d);
@@ -288,7 +325,7 @@ async function onButton(q){
   if(action === "text" || action === "photo"){
     waiting[q.from.id] = { action, id };
     await bot.sendMessage(chat, action === "text"
-      ? "✏️ Надішли новий текст: перший рядок — заголовок, далі — текст поста.\nСкасувати: /cancel"
+      ? "✏️ Надішли новий текст: перший рядок — заголовок, далі — текст поста.\n*жирне*, [слово] — посилання на джерело, рядок із > — цитата.\nСкасувати: /cancel"
       : "🖼 Надішли нове фото без підпису.\nСкасувати: /cancel");
     return say("Чекаю");
   }
@@ -304,6 +341,14 @@ async function onMessage(msg){
     const n = await check();
     return bot.sendMessage(msg.chat.id, n < 0 ? "Перевірка вже триває" : n ? `Нових чернеток: ${n}` : "Нових новин немає");
   }
+  // «/emoji Назва 🇺🇦» з преміум-емодзі: бот запам'ятає його для цієї назви
+  if(/^\/emoji(\s|$)/.test(text)){
+    const e = (msg.entities || []).find(x=>x.type === "custom_emoji"), name = (e ? msg.text.slice(6, e.offset) + msg.text.slice(e.offset + e.length) : "").trim();
+    if(!name || name.length > 40) return bot.sendMessage(msg.chat.id, "Надішли так: /emoji Назва і преміум-емодзі. Наприклад: /emoji Gentle Mates 🇫🇷");
+    state.emoji[name] = { char:msg.text.slice(e.offset, e.offset + e.length), id:e.custom_emoji_id };
+    save();
+    return bot.sendMessage(msg.chat.id, `Запам'ятав: ${F.tg(state.emoji[name])}<b>${esc(name)}</b>`, { parse_mode:"HTML" });
+  }
   const w = waiting[msg.from.id];
   if(!w) return;
   if(text.startsWith("/")){
@@ -316,8 +361,9 @@ async function onMessage(msg){
 
   if(w.action === "text" && text){
     const [title, ...rest] = text.split("\n");
-    d.title = title.trim().slice(0, 140);
-    if(rest.join("").trim()) d.text = rest.join("\n").trim();
+    d.title = title.replace(/\[([^[\]]+)\](\([^)]*\))?/g, "$1").trim().slice(0, 140);
+    d.lead = /[*[]/.test(title) ? title.trim().slice(0, 300) : "";
+    if(rest.join("").trim()) d.text = rest.join("\n").trim().slice(0, 900);
   }else if(w.action === "photo" && msg.photo){
     d.photo = msg.photo[msg.photo.length - 1].file_id;
     delete d.photoFile; delete d.credit;
@@ -409,7 +455,7 @@ async function publish(id){
   try{
     const png = await image(id);
     sending = true;
-    const m = await post(CHANNEL, png, d, {}, { filename:"news.png", contentType:"image/png" });
+    const m = await post(CHANNEL, png, d, channelButtons(), { filename:"news.png", contentType:"image/png" });
     Object.assign(d, { status:"published", publishedAt:Date.now(), postId:m.message_id });
   }catch(e){
     // відмова Telegram означає, що поста немає; обрив зв'язку нічого не гарантує
@@ -425,7 +471,7 @@ async function publish(id){
 async function skip(id){ const d = editable(id); d.status = "skipped"; save(); await clearButtons(d); }
 function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else delete d.publishAt; d.error = ""; save(); }
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
-const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, text:d.text, status:d.status, error:d.error || "",
+const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, lead:d.lead || "", text:d.text, status:d.status, error:d.error || "",
   publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   tpl:formOf(d), author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:d.lines || "", showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), v:crypto.createHash("md5").update(imageKey(d)).digest("hex").slice(0, 8) })).reverse();
@@ -454,9 +500,9 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>check().catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   setTimeout(run, 5000);
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, list, image, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(AI.EMOJI), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };
+module.exports = { start, check, list, image, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };

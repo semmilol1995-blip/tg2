@@ -26,7 +26,7 @@ let db = {
   settings:{ days:30, queries:["CS2 українською", "КС2 новини", "Counter-Strike 2 огляд матчу"], youtube:[], telegram:[] }
 };
 // Джерела новин і кінцівка дописів. Поки власник не задав свій список, Telegram-канали ті самі, що в конкурентах
-const news = ()=>({ steam:true, hltv:true, dust2:true, links:autopost.LINKS, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
+const news = ()=>({ button:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
 function load(){
   try{ db = { ...db, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
   catch(e){ if(e.code !== "ENOENT"){ fs.copyFileSync(FILE, FILE + ".bad"); console.log("DASH LOAD:", e.message); } }
@@ -259,7 +259,7 @@ function keepUpload(f){
 }
 // Поля редактора новин. media: немає — фото лишається, "" — прибрати, id — замінити
 function fields(b){
-  const v = { tpl:Object.hasOwn(FORMS, b.tpl) ? b.tpl : "news9", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), text:text(b.text, 700), author:text(b.author, 40), hero:text(b.hero, 40),
+  const v = { tpl:Object.hasOwn(FORMS, b.tpl) ? b.tpl : "news9", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), lead:text(b.lead, 300), text:text(b.text, 900), author:text(b.author, 40), hero:text(b.hero, 40),
     emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(b.lines, 1000), showSource:b.showSource !== false };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
@@ -304,7 +304,7 @@ const POST = {
   "news-settings":async (b)=>{
     const links = (Array.isArray(b.links) ? b.links : []).slice(0, 4).map(l=>({ text:text(l?.text, 40), url:text(l?.url, 200) })).filter(l=>l.text || l.url);
     for(const l of links) if(!l.text || !/^https:\/\/\S+$/.test(l.url)) throw new Bad("Кожне посилання має назву й адресу, що починається з https://");
-    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, telegram:channels(b.telegram), links };
+    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, telegram:channels(b.telegram), links };
     save();
   },
   "draft":async (b)=>{
