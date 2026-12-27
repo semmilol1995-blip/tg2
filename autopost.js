@@ -662,6 +662,8 @@ const publishButton = (card = "0")=>({ reply_markup:{ inline_keyboard:[[{ text:"
 const takeLook = async (key, lines)=>{ if(C.ADVISE[key]) return C.ADVISE[key](lines); const n = useLook(key, nextLook(key)); if(n) save(); return n; };
 // Які дизайни на черзі: редактор показує їх для нової новини
 const nextLooks = ()=>Object.fromEntries(Object.keys(C.FORMS).filter(k=>looksOf(k) && !C.ADVISE[k]).map(k=>[k, nextLook(k)]));
+// Адреса редактора для кнопки в чаті; Telegram відкриває лише https
+const editorUrl = (query)=>/^https:/.test(siteUrl()) ? `${siteUrl()}/?${new URLSearchParams(query)}` : "";
 const canPublish = (msg)=>!!CHANNEL && isAdmin(msg.from?.id) && msg.chat.type === "private";
 
 function start(b, helpers){
@@ -684,4 +686,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };

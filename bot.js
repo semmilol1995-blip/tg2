@@ -22,6 +22,9 @@ const EX = {
   bo1:"navi vs falcons\nblast\nbo1\ninferno ban navi\noverpass ban falcons\nanubis ban navi\nmirage ban falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
   bo5:"navi vs falcons\nblast\nbo5\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke pick navi\ndust2 pick falcons\nancient decider"
 };
+// Картки матчів власник збирає кнопками в редакторі. Решта користувачів, як і раніше, надсилає текст
+const BUILDER = ["news6", "news7", "news8", "news25", "news26"];
+const esc = (s)=>s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // Меню: кнопка -> [картка, приклад]. Без прикладу беремо той самий, що й на сайті, з FORMS
 const MENU = [
   { "⚡️ Новина":["news16"], "🗣 Цитата":["news17"] },
@@ -31,7 +34,7 @@ const MENU = [
   { "🏅 Топ-3, 4, 5":["news19"], "📜 Список":["news22"] },
   { "🗳 Голосування":["news21"], "🏆 Чемпіони":["news11"] },
   { "📊 Результат матчу":["news7"], "🎟 Афіша матчу":["news25"] },
-  { "📅 Розклад":["news8", EX.schedule], "🏁 Результати":["news8", EX.results] },
+  { "📅 Розклад":["news8", EX.schedule], "🏁 Результати":["news26", EX.results] },
   { "🧠 VETO BO1":["news6", EX.bo1], "🧠 VETO BO3":["news6"], "🧠 VETO BO5":["news6", EX.bo5] }
 ];
 // Кнопки старого меню: воно лишається в чаті, доки бот не надішле нове
@@ -58,7 +61,11 @@ bot.on("message", (msg) => {
 
   if(Object.hasOwn(BUTTONS, text)){
     const [key, example] = BUTTONS[text];
-    return bot.sendMessage(to, `/${key}\n${example || FORMS[key].example}`, MAIN_MENU);
+    const sample = `/${key}\n${example || FORMS[key].example}`, bo = key === "news6" && text.match(/BO[135]$/)?.[0].toLowerCase();
+    const url = BUILDER.includes(key) && autopost.canPublish(msg) && autopost.editorUrl({ new:key, ...(bo ? { bo } : {}) });
+    if(!url) return bot.sendMessage(to, sample, MAIN_MENU);
+    return bot.sendMessage(to, `<b>${esc(text)}</b>\nКоманди, час і мапи вибираються кнопками. Готова чернетка прийде сюди.\n\nАбо текстом, як раніше:\n<blockquote expandable><code>${esc(sample)}</code></blockquote>`,
+      { parse_mode:"HTML", reply_markup:{ inline_keyboard:[[{ text:"📱 Зібрати кнопками", web_app:{ url } }]] } });
   }
   if(text === "/start" || text === "ℹ️ Інфо") return bot.sendMessage(to, HELP, MAIN_MENU);
   if(["✨ Картки 2.0", "📰 Новини", "📅 MATCHES", "🔙 Назад"].includes(text)) return bot.sendMessage(to, "Усі картки тепер в одному меню 👇", MAIN_MENU);

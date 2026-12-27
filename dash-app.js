@@ -452,8 +452,8 @@ document.addEventListener("submit", async (e)=>{
 
 const back = new URLSearchParams(location.search);
 if(back.has("ok") || back.has("err")){ toast(back.get("err") || "Акаунт підключено"); history.replaceState(null, "", location.pathname + location.hash); }
-// Відкрито кнопкою в боті: Telegram передає в адресі підписані дані, хто відкрив, а ?edit веде одразу до новини
-const launch = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData"), wanted = new URLSearchParams(location.search).get("edit");
+// Відкрито кнопкою в боті: Telegram передає в адресі підписані дані, хто відкрив, а ?edit веде одразу до новини, ?new до нової картки
+const query = new URLSearchParams(location.search), launch = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData"), wanted = query.get("edit"), blank = query.get("new");
 function telegram(type, data){ window.TelegramWebviewProxy?.postEvent(type, JSON.stringify(data || {})); }
 let inTelegram = !!launch;
 (async ()=>{
@@ -461,10 +461,11 @@ let inTelegram = !!launch;
     telegram("web_app_ready"); telegram("web_app_expand"); telegram("web_app_setup_swipe_behavior", { allow_vertical_swipe:false });
     await api.act("telegram-login", { data:launch }).catch(e=>console.log(e.message));
   }
-  if(launch || wanted) history.replaceState(null, "", "/#posts");
+  if(launch || wanted || blank) history.replaceState(null, "", "/#posts");
   await refresh(true);
   const d = wanted && S?.drafts.find(x=>x.id === wanted && x.status === "new");
-  if(d) editor.edit(d);
+  if(S && Object.hasOwn(S.forms, blank || "")) editor.edit(null, { tpl:blank, bo:query.get("bo") });
+  else if(d) editor.edit(d);
   else if(wanted && S) toast("Цю новину вже оброблено");
 })();
 }
