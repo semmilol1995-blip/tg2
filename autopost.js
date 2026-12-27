@@ -63,7 +63,7 @@ const spent = ()=>state.usage[today()]?.calls || 0;
 
 // Заголовок і перший рядок: за ними Claude впізнає ту саму подію з іншого джерела
 const brief = (d)=>[d.title, d.lead].filter(Boolean).map(strip).join(". ").slice(0, 300);
-const recent = ()=>Object.values(state.drafts).filter(d=>["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
+const recent = ()=>Object.values(state.drafts).filter(d=>!d.event && ["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
 
 // Немає кого взяти з бази: шукаємо HD-фото, а Claude вирішує, чи воно доречне
 async function findPhoto(query, news){
@@ -585,6 +585,18 @@ async function revise(id, now, wish){
   save();
   return out;
 }
+// Чернетка з турніру (events.js): створюється й оновлюється без повідомлення в чат. Уже надіслану лише перемальовуємо.
+async function quiet(id, v){
+  const fresh = !id, d = fresh ? { ...blank(v.title), madeAt:Date.now(), tag:"РОЗКЛАД", text:"", showSource:false } : editable(id), was = cardOf(d).key;
+  Object.assign(d, v);
+  if(fresh || !d.ownLook || cardOf(d).key !== was) await chooseLook(d);
+  if(fresh) state.drafts[id = String(state.next++)] = d;
+  save();
+  if(d.messages?.length) soon(id);
+  return id;
+}
+const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || "") }; };
+const send = async (id)=>{ editable(id); await sendDraft(id); save(); };
 // Claude пише новину заново: з чернетки або з будь-якого тексту власника
 async function rewrite(id, text){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
@@ -633,7 +645,7 @@ async function skip(id){ const d = editable(id); d.status = "skipped"; save(); a
 function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else delete d.publishAt; d.error = ""; save(); }
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:whole(d), status:d.status, error:d.error || "",
-  publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
+  event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
@@ -674,4 +686,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, divide, revise, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
