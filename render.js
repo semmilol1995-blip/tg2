@@ -1,6 +1,7 @@
-// Рендер HTML -> PNG. Один браузер на весь час роботи, картки по черзі.
+// Рендер HTML -> PNG. Картки по черзі; якщо браузер завис, він перезапускається, а картка малюється знову.
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const puppeteer = require("puppeteer");
 
 const CHANNEL_LINK = process.env.CHANNEL_LINK || "t.me/zbr4_cast";
@@ -36,8 +37,11 @@ const FIT = `<script>
 // низ картки: посилання ліворуч, смугаста мітка праворуч
 const BASE = `<div class="base"><span><svg viewBox="0 0 24 24"><path fill="#fff" d="${TG}"/></svg>${esc(CHANNEL_LINK)}</span><span><b>Смугастий</b><i class="bars"></i></span></div>`;
 
+// Шрифти прямо в сторінці: рендер не ходить в інтернет
+const FONTS = read("fonts/fonts.css").replace(/url\(([\w-]+\.woff2)\)/g, (m, f)=>`url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, "fonts", f)).toString("base64")})`);
+
 const common = ()=>({
-  HEAD:`<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@600;700;800;900&family=Oswald:wght@700&display=block" rel="stylesheet">\n<style>${read("theme.css")}</style>`,
+  HEAD:`<style>${FONTS}\n${read("theme.css")}</style>`,
   BASE,
   GRAIN:`<svg class="grain" width="1080" height="1080"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>\n${FIT}`
 });
@@ -75,43 +79,64 @@ function twoTone(s){
   return span("w", words.slice(0, best).join(" ")) + " " + span("p", words.slice(best).join(" "));
 }
 
-let browser = null;
-let queue = Promise.resolve();
+// Відбиток вигляду карток: змінився шаблон чи стиль, і старі готові картинки вже не годяться
+const LOOK = crypto.createHash("md5").update(["cards.js", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d*-template\.html$/.test(f)).sort()].map(read).join("")).digest("hex").slice(0, 8);
+
+const LIMIT = 10000, TRIES = 3;       // звичайна картка малюється за 1-3 секунди
+const REST = 5 * 60 * 1000;           // без роботи браузер закривається й не займає пам'ять
+const ARGS = { args:["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], protocolTimeout:LIMIT };
+let browser = null, resting = null, shell = true;
 
 async function getBrowser(){
-  if(browser && browser.isConnected()) return browser;
-  browser = await puppeteer.launch({
-    args:["--no-sandbox","--disable-setuid-sandbox","--disable-dev-shm-usage"]
-  });
-  return browser;
+  if(browser?.connected) return browser;
+  if(shell) try{ return browser = await puppeteer.launch({ ...ARGS, headless:"shell" }); }
+  catch(e){ shell = false; console.log("RENDER SHELL:", e.message.split("\n")[0]); }
+  return browser = await puppeteer.launch({ ...ARGS, headless:true });
+}
+// Завислий браузер не відповідає на close(), тому зупиняємо сам процес
+function stop(){
+  const b = browser;
+  browser = null;
+  b?.process()?.kill("SIGKILL");
 }
 
 async function shoot(html){
-  const b = await getBrowser();
-  const p = await b.newPage();
-  try{
-    // верстка 1080x1080, на виході 1350x1350: Telegram однаково стискає фото до 1280
-    await p.setViewport({ width:1080, height:1080, deviceScaleFactor:1.25 });
+  const p = await (await getBrowser()).newPage();
+  // верстка 1080x1080, на виході 1350x1350: Telegram однаково стискає фото до 1280
+  await p.setViewport({ width:1080, height:1080, deviceScaleFactor:1.25 });
+  await p.setContent(html, { waitUntil:"load", timeout:LIMIT });
+  await p.waitForFunction("window.__ready", { timeout:LIMIT });
+  const png = Buffer.from(await p.screenshot({ type:"png" }));
+  await p.close();
+  return png;
+}
+async function draw(html){
+  for(let n=1;;n++){
+    let timer;
     try{
-      await p.setContent(html, { waitUntil:"networkidle0", timeout:20000 });
+      return await Promise.race([shoot(html), new Promise((_, no)=>{ timer = setTimeout(()=>no(new Error("браузер не відповів")), LIMIT); })]);
     }catch(e){
-      // шрифт не відповів: малюємо з тим, що завантажилось
-      console.log("RENDER WAIT:", e.message);
-    }
-    await p.evaluate(async ()=>{
-      for(let i=0;i<50 && !window.__ready;i++) await new Promise(r=>setTimeout(r, 100));
-    });
-    await new Promise(r => setTimeout(r, 200));
-    return Buffer.from(await p.screenshot({ type:"png" }));
-  }finally{
-    await p.close().catch(()=>{});
+      console.log(`RENDER ${n}/${TRIES}:`, e.message);
+      stop();
+      if(n === TRIES) throw new Error("Картка не намалювалася, спробуйте ще раз");
+    }finally{ clearTimeout(timer); }
   }
 }
 
-function render(html){
-  const job = queue.then(()=>shoot(html));
-  queue = job.catch(()=>{});
-  return job;
+// Черга. later: приклади карток, вони чекають, доки намалюється потрібне людині
+const waiting = [], idle = [];
+let working = false;
+async function run(){
+  if(working) return;
+  working = true;
+  clearTimeout(resting);
+  for(let job; job = waiting.shift() || idle.shift();) await draw(job.html).then(job.done, job.fail);
+  working = false;
+  resting = setTimeout(stop, REST);
+  resting.unref();
+}
+function render(html, later = false){
+  return new Promise((done, fail)=>{ (later ? idle : waiting).push({ html, done, fail }); run(); });
 }
 
-module.exports = { render, page, esc, strip, twoTone, read };
+module.exports = { render, page, esc, strip, twoTone, read, LOOK };

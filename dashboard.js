@@ -12,12 +12,15 @@ const photo = require("./news-photo");
 const A = require("./assets");
 const cards = require("./cards");
 const { FORMS, GROUPS } = cards;
+const { LOOK } = require("./render");
+const AI = require("./news-ai");
 const { small } = photo;
 
 const env = process.env;
 const DIR = autopost.DIR, MEDIA = path.join(DIR, "media"), FILE = path.join(DIR, "dash.json");
 const MAX_MB = Number(env.MAX_VIDEO_MB) || 500;
 const MIN = 60e3, HOUR = 3600e3;
+const FOREVER = { "Cache-Control":"private, max-age=31536000, immutable" };   // адреса картинки змінюється разом із карткою
 const LATE = 2 * HOUR;            // якщо сервер лежав довше, запізніле саме не публікуємо
 const PLATFORMS = ["telegram", "youtube", "tiktok", "twitch"];
 let bot;
@@ -287,18 +290,23 @@ function mine(){
   return p?.posts && { name:p.name, url:p.url, followers:p.followers, ...S.summary(p.posts.filter(x=>!x.forwarded && x.date > from), from) };
 }
 // Зменшені приклади карток для плиток. Малюються один раз і лежать на диску, доки не зміниться вигляд карток
-const LOOK = crypto.createHash("md5").update(["cards.js", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d*-template\.html$/.test(f)).sort()].map(f=>fs.readFileSync(path.join(__dirname, f), "utf8")).join("")).digest("hex").slice(0, 8);
 const drawing = {};
-async function example(key){
+async function example(key, later){
   const dir = path.join(DIR, "examples"), file = path.join(dir, `${key}-${LOOK}.jpg`);
   if(fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 7 * S.DAY) return fs.readFileSync(file);
   return drawing[key] ||= (async ()=>{
-    const { data } = await small(await cards.sample(key), 400);
+    const lost = A.lost(), { data } = await small(await cards.sample(key, later), 400);
+    if(A.lost() > lost) return data;
     fs.mkdirSync(dir, { recursive:true });
     for(const f of fs.readdirSync(dir)) if(f.startsWith(key + "-")) fs.rmSync(path.join(dir, f), { force:true });
     fs.writeFileSync(file, data);
     return data;
   })().finally(()=>{ delete drawing[key]; });
+}
+// Малюємо наперед, щоб сторінка відкривалася вже з готовими картинками
+async function warm(){
+  for(const d of autopost.list().filter(d=>d.status === "new").slice(0, 20)) await autopost.thumb(d.id).catch(()=>{});
+  for(const key of Object.keys(FORMS)) await example(key, true).catch(()=>{});
 }
 let known = { players:[], teams:[], maps:[] };
 function view(){
@@ -309,11 +317,12 @@ function view(){
     drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
     me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
-    can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
+    can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
 }
 
+const found = new Map();         // результати пошуку фото: сайт присилає лише номер, а не адресу
 const POST = {
   "refresh":async (b)=>{ (b.what === "niche" ? niche() : stats()).catch(e=>console.log("DASH:", e.message)); },
   "news-check":async ()=>{ const n = await autopost.check(); return { made:Math.max(0, n) }; },
@@ -340,7 +349,7 @@ const POST = {
   },
   "draft-preview":async (b)=>{
     const r = await autopost.preview(b.id ? String(b.id) : "", fields(b));
-    return { image:"data:image/png;base64," + r.png.toString("base64"), caption:r.caption };
+    return { image:"data:image/webp;base64," + r.image.toString("base64"), caption:r.caption };
   },
   "draft-rewrite":async (b)=>{
     const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
@@ -348,13 +357,23 @@ const POST = {
   },
   "draft-restore":(b)=>autopost.restore(String(b.id)),
   "photo-search":async (b)=>{
-    const query = text(b.query, 80);
+    const query = text(b.query, 80), free = !!b.free;
     if(!query) throw new Bad("Напишіть, що шукати");
-    return { photos:await photo.search(query) };
+    let list = await photo.search(query, { free });
+    // Мало збігів або запит українською: Claude підказує, як це підписують англійською
+    if(AI.hasKey() && (list.length < 6 || /[а-яіїєґ]/i.test(query))){
+      const more = await AI.queries(query).catch(e=>{ console.log("PHOTO WORDS:", e.message); return []; });
+      list = photo.mix([list, ...await Promise.all(more.map(q=>photo.search(q, { free, paid:false }).catch(()=>[])))]);
+    }
+    console.log(`PHOTO SEARCH: ${query} -> ${list.length}`);
+    for(const p of list) found.set(p.id, p);
+    while(found.size > 500) found.delete(found.keys().next().value);
+    return { photos:list.map(({ id, title, width, height, thumb, source, page, free })=>({ id, title, width, height, thumb, source, page, free })) };
   },
   "photo-take":async (b)=>{
-    if(!Number.isInteger(b.id)) throw new Bad("Оберіть фото");
-    const f = await photo.take(b.id, MEDIA);
+    const p = found.get(String(b.id));
+    if(!p) throw new Bad("Пошук застарів, знайдіть фото ще раз");
+    const f = await photo.take(p, MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
   "draft-publish":(b)=>autopost.publish(String(b.id)),
@@ -448,10 +467,10 @@ async function route(req, res){
     return go("?ok=1");
   }
   if(req.method === "GET" && p === "/api/state") return ok(view());
-  const pic = p.match(/^\/api\/draft\/(\d+)\.png$/);
-  if(req.method === "GET" && pic){ const png = await autopost.image(pic[1]); if(!png) throw new Bad("Немає", 404); return send(200, png, "image/png"); }
+  const pic = p.match(/^\/api\/draft\/(\d+)\.(?:webp|png)$/);
+  if(req.method === "GET" && pic){ const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
   const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
-  if(req.method === "GET" && ex){ if(!Object.hasOwn(FORMS, ex)) throw new Bad("Немає", 404); return send(200, await example(ex), "image/jpeg", { "Cache-Control":"private, max-age=604800" }); }
+  if(req.method === "GET" && ex){ if(!Object.hasOwn(FORMS, ex)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
   const act = p.replace("/api/", "");
   if(req.method === "POST" && Object.hasOwn(POST, act)) return ok(await POST[act](await json(req)));
@@ -489,11 +508,12 @@ function start(b){
   every(HOUR, stats);
   every(12 * HOUR, niche);
   every(5 * MIN, ()=>collect("twitch"));
+  setTimeout(warm, 8000);
   every(20e3, ()=>once("tick", tick));
   every(HOUR, ()=>{
     for(const [id, m] of uploads) if(Date.now() - m.at > 6 * HOUR){ uploads.delete(id); }
     for(const [s, v] of states) if(Date.now() - v.at > 15 * MIN) states.delete(s);
-    sweep();
+    sweep(); autopost.sweepCards();
   });
   return server;
 }
