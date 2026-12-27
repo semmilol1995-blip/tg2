@@ -79,9 +79,9 @@ function body(w){
   return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
 }
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
-async function compose(item, force){
+async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
-  const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : recent(), force });
+  const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : known, force });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
     tpl:w.card === "quote" && w.author ? "news1" : w.card === "fact" ? "news3" : "news9", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), translated:true };
   if(out.verdict !== "news") return out;
@@ -268,13 +268,15 @@ async function latest(n){
   try{
     const used = new Set(Object.values(state.drafts).filter(d=>d.status !== "filtered" && d.status !== "skipped").map(d=>d.item.id));
     const feeds = await Promise.all(N.sources({ ...cfg(), steam:false, telegram:[] }).map(s=>s.get().catch(e=>{ console.log("SOURCE", s.name, e.message); return []; })));
-    const items = feeds.flat().filter(i=>!used.has(i.id)).sort((a, b)=>b.date - a.date).slice(0, n * 2);   // запас на відсіяні
+    const items = feeds.flat().filter(i=>!used.has(i.id)).sort((a, b)=>b.date - a.date).slice(0, n * 4);   // запас на відсіяні
+    const titles = [];             // повтором вважаємо лише ту саму подію в цій добірці
     for(const item of items){
       if(made >= n || spent() >= AI_PER_DAY) break;
       const id = String(state.next++);
       try{
-        const { verdict, reason, ...v } = await compose(item);
-        if(verdict !== "news") continue;
+        const { verdict, reason, ...v } = await compose(item, false, titles);
+        if(verdict !== "news"){ console.log("LATEST SKIP:", verdict, item.title, "|", reason); continue; }
+        titles.push(v.title);
         state.drafts[id] = { item, status:"new", madeAt:Date.now(), showSource:true, ...v };
         await sendDraft(id);
         state.seen.push(item.id);
@@ -290,9 +292,9 @@ async function latest(n){
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
 async function refresh(){
-  if(state.look === 4 || !AI.hasKey()) return;
+  if(state.look === 5 || !AI.hasKey()) return;
   const first = !state.look;
-  state.look = 4; save();
+  state.look = 5; save();
   if(!first) return void await latest(LATEST);
   const old = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.publishAt && !d.photo && d.item.id !== "site" && !/^steam:/.test(d.item.id)).slice(-LATEST);
   for(const [id, d] of old){
