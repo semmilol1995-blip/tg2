@@ -419,6 +419,7 @@ const POST = {
   },
   "map-remove":(b)=>{ A.removeMap(text(b.name, 30)); return maps(); },
   "squads":()=>refreshKnown(),
+  "rosters":async ()=>{ const fresh = await A.refreshRosters(); return { fresh, base:await refreshKnown() }; },
   "team-save":(b)=>squad(Q.saveTeam, b),
   "team-remove":(b)=>squad((now)=>Q.removeTeam(now, String(b.id)), {}),
   "player-save":(b)=>squad(Q.savePlayer, b),
@@ -564,6 +565,10 @@ function start(b){
   server.listen(Number(env.PORT) || 3000, ()=>console.log("Дашборд працює, порт", server.address().port));
 
   const every = (ms, fn)=>setInterval(()=>Promise.resolve().then(fn).catch(e=>console.log("DASH:", e.message)), ms);
+  // Рейтинг Valve перевіряємо двічі на день, після перезапуску не частіше
+  const rosters = async ()=>{ if(Date.now() - (Q.valve()?.checked || 0) > 11 * HOUR && await A.refreshRosters()) await refreshKnown(); };
+  setTimeout(()=>rosters().catch(e=>console.log("VALVE:", e.message)), 20e3);
+  every(HOUR, rosters);
   setTimeout(()=>{ stats(); if(!db.niche?.tg || Date.now() - db.niche.at > 12 * HOUR) niche().catch(e=>console.log("NICHE:", e.message)); }, 3000);
   every(HOUR, stats);
   every(12 * HOUR, niche);

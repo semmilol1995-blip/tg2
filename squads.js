@@ -15,7 +15,8 @@ const short = (s)=>{
   return Object.hasOwn(SAME, n) ? SAME[n] : n;
 };
 
-/* teams[id]: { name, tag, logo, dark, players, coach, hidden, rev }, id це short() першої назви
+/* teams[id]: { name, tag, logo, dark, players, hand, coach, hidden, rev }, id це short() першої назви. hand: склад власник змінив сам
+   valve: { day, checked, rows, diff } останній рейтинг Valve, див. valve.js
    players[id]: { nick, name, photo, hidden, rev }, id це norm() першого ніка. Записано лише те, що змінив власник */
 let db = { teams:{}, players:{} };
 try{ db = { ...db, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -37,8 +38,24 @@ function team(name){
   return l.find(t=>short(t.name) === k) || l.find(t=>t.tag && norm(t.tag) === norm(name)) || null;
 }
 
-/* База з репозиторію й правки разом. repo: { key: [{ name, img }] }, clubs: [{ id, name }] усі команди з логотипами */
-function merge(repo, clubs, tags){
+// Однакові ніки різних людей: нік -> команди, де грає не той, чиє фото в базі
+const NAMESAKES = { story:["saw"] };
+const same = (a, b)=>a.length === b.length && a.every((x, i)=>x === b[i]);
+// Склад команди власник змінив сам. У старих записах цього не позначено, тож порівнюємо з базою
+function byHand(t, base){
+  if("hand" in t) return t.hand;
+  const l = t.players || [], gone = base.filter(x=>!l.includes(x)), others = Object.values(db.teams).filter(o=>o !== t);
+  return !same(l, base.filter(x=>l.includes(x))) || gone.some(x=>!others.some(o=>o.players?.includes(x) || o.coach === x));
+}
+// Новий склад у старому порядку: хто лишився, стоїть де стояв, новачки займають вільні місця
+function arrange(old, five){
+  const fresh = five.filter(x=>!old.includes(x));
+  return [...old.map(x=>five.includes(x) ? x : fresh.shift()).filter(Boolean), ...fresh];
+}
+
+/* База з репозиторію, рейтинг Valve і правки власника разом, кожне наступне головніше.
+   repo: { key: [{ name, img }] }, clubs: [{ id, name }] усі команди з логотипами. list: рейтинг, за замовчуванням збережений */
+function merge(repo, clubs, tags, list = db.valve){
   const players = new Map(), teams = new Map(clubs.map(c=>[c.id, { id:c.id, name:c.name, tag:Object.hasOwn(tags, c.id) ? tags[c.id] : "", hasLogo:c.hasLogo, players:[], coach:"" }]));
   for(const key in repo) for(const p of repo[key]){
     const id = norm(p?.name);
@@ -46,16 +63,44 @@ function merge(repo, clubs, tags){
     players.set(id, { id, nick:p.name, name:"", img:p.img });
     teams.get(short(key))?.players.push(id);
   }
+  for(const t of teams.values()) t.core = t.players.length > 0;
   for(const [id, p] of Object.entries(db.players)) if(p.hidden) players.delete(id); else players.set(id, { img:"", ...players.get(id), id, nick:p.nick, name:p.name, ...(p.photo && { photo:p.photo }) });
+  const taken = new Set();         // кого власник поставив сам, того рейтинг нікуди не переводить
   for(const [id, t] of Object.entries(db.teams)){
     if(t.hidden){ teams.delete(id); continue; }
-    const was = teams.get(id) || { players:[], coach:"", hasLogo:false };
-    teams.set(id, { ...was, id, name:t.name, tag:t.tag, hasLogo:was.hasLogo || !!t.logo, logo:t.logo || "", players:t.players || was.players, coach:t.coach || "", own:!clubs.some(c=>c.id === id) });
+    const was = teams.get(id) || { players:[], coach:"", hasLogo:false }, hand = byHand(t, was.players), own = !clubs.some(c=>c.id === id);
+    teams.set(id, { ...was, id, name:t.name, tag:t.tag, hasLogo:was.hasLogo || !!t.logo, logo:t.logo || "", players:hand ? t.players || [] : was.players, coach:t.coach || "", hand, own, core:was.core || own });
+    for(const x of [...(hand ? t.players || [] : []), t.coach]) if(x) taken.add(x);
   }
-  for(const t of teams.values()){ t.players = t.players.filter(id=>players.has(id)); if(!players.has(t.coach)) t.coach = ""; }
+  // Рейтинг: рядки йдуть за місцем. Якщо гравець стоїть у двох командах, він у вищій
+  const nicks = new Map([...players.values()].map(p=>[norm(p.nick), p.id])), done = new Set();
+  for(const r of list?.rows || []){
+    const key = short(r.team), t = teams.get(key) || [...teams.values()].find(t=>short(t.name) === key);
+    if(!t || done.has(t.id)) continue;
+    done.add(t.id);
+    const five = [];
+    for(const nick of r.five){
+      const n = norm(nick), twin = NAMESAKES[n]?.includes(t.id), id = twin ? n + t.id : players.has(n) ? n : nicks.get(n) || n;
+      if(!n || db.players[id]?.hidden || five.includes(id)) continue;
+      if(!players.has(id)) players.set(id, { id, nick, name:"", img:"" });
+      five.push(id);
+    }
+    t.rank = r.rank;
+    if(t.hand){ t.valve = five.filter(x=>x !== t.coach); continue; }
+    const free = five.filter(x=>!taken.has(x));
+    if(free.length < 3) continue;   // застарілий рядок: майже всі вже грають деінде
+    t.players = arrange(t.players, free);
+    t.listed = true;
+    for(const x of free) taken.add(x);
+  }
+  // Кого забрали в іншу команду, того немає в попередній
+  for(const t of teams.values()){
+    t.players = t.players.filter(id=>players.has(id) && (t.hand || t.listed || !taken.has(id)));
+    if(t.valve) t.valve = t.valve.filter(id=>players.has(id));
+    if(!players.has(t.coach)) t.coach = "";
+  }
   return { players, teams };
 }
-
 const word = (v, max)=>String(v ?? "").replace(/[|,\n\s]+/g, " ").trim().slice(0, max);
 const touch = (o)=>{ o.rev = (o.rev || 0) + 1; return o; };
 const wipe = (file)=>{ if(file) fs.rmSync(path.join(DIR, file), { force:true }); };
@@ -123,7 +168,7 @@ const savePlayer = (now, b, upload)=>line(async ()=>{
   const nick = word(b.nick, 24), name = word(b.name, 60), old = b.id && now.players.get(b.id);
   if(b.id && !old) throw new Error("Гравця вже немає у списку");
   if(!norm(nick)) throw new Error("Впишіть нік латиницею");
-  const id = old ? old.id : norm(nick), twin = [...now.players.values()].find(p=>p.id !== old?.id && (norm(p.nick) === norm(nick) || p.id === norm(nick)));
+  const id = old ? old.id : norm(nick), twin = norm(old?.nick) !== norm(nick) && [...now.players.values()].find(p=>p.id !== old?.id && (norm(p.nick) === norm(nick) || p.id === norm(nick)));
   if(twin) throw new Error(`Гравець ${twin.nick} вже є у списку`);
   const shot = upload && await portrait(upload), rec = { ...db.players[id], nick, name, hidden:false };
   if(!old && !shot) delete rec.photo;
@@ -134,16 +179,15 @@ const savePlayer = (now, b, upload)=>line(async ()=>{
   save();
   return { id, note:shot?.note || "" };
 });
+const valveHas = (nick)=>!!db.valve?.rows.some(r=>r.five.some(x=>norm(x) === norm(nick)));
 const removePlayer = (now, id)=>line(async ()=>{
   const p = now.players.get(id);
   if(!p) throw new Error("Гравця вже немає у списку");
   wipe(p.photo);
-  if(p.img) db.players[id] = touch({ nick:p.nick, name:p.name, hidden:true, rev:db.players[id]?.rev }); else delete db.players[id];
+  if(p.img || valveHas(p.nick)) db.players[id] = touch({ nick:p.nick, name:p.name, hidden:true, rev:db.players[id]?.rev }); else delete db.players[id];
   for(const t of Object.values(db.teams)){ if(t.players?.includes(id)){ t.players = t.players.filter(x=>x !== id); touch(t); } if(t.coach === id){ t.coach = ""; touch(t); } }
   save();
 });
-// Запис команди, у який можна вносити зміни: спершу бере те, що є в базі
-const record = (t)=>db.teams[t.id] ||= { name:t.name, tag:t.tag, players:[...t.players], coach:t.coach };
 const saveTeam = (now, b, upload)=>line(async ()=>{
   const name = word(b.name, 30), tag = word(b.tag, 12), old = b.id && now.teams.get(b.id);
   if(b.id && !old) throw new Error("Команди вже немає у списку");
@@ -152,15 +196,20 @@ const saveTeam = (now, b, upload)=>line(async ()=>{
   if(twin) throw new Error(`Команда ${twin.name} вже є у списку`);
   const list = (Array.isArray(b.players) ? b.players : []).map(String).filter((x, i, l)=>now.players.has(x) && l.indexOf(x) === i).slice(0, 12), coach = now.players.has(b.coach) ? b.coach : "";
   if(coach && list.includes(coach)) throw new Error("Тренер уже стоїть серед гравців. Приберіть його з ростера");
-  const mark = upload && await logo(upload), rec = { ...db.teams[id], name, tag, players:list, coach, hidden:false };
+  const mark = upload && await logo(upload), rec = { ...db.teams[id], name, tag, coach, hidden:false };
+  // Склад стає ручним, лише коли його справді змінили. auto: власник повернув склад із рейтингу
+  rec.hand = !b.auto && (!!old?.hand || !same(list, old?.players || []));
+  if(rec.hand) rec.players = list; else delete rec.players;
   if(!old && !mark) delete rec.logo;
   if(upload !== undefined){ const was = rec.logo; rec.logo = mark ? store(id, mark.data) : ""; rec.dark = !!mark?.dark; wipe(was); }
   db.teams[id] = touch(rec);
   // Людина грає лише в одній команді: з попередньої вона виходить
   for(const t of now.teams.values()) if(t.id !== id && [...list, coach].some(x=>x && (t.players.includes(x) || t.coach === x))){
-    const r = touch(record(t));
-    r.players = (r.players || t.players).filter(x=>!list.includes(x) && x !== coach);
-    if(r.coach === coach || list.includes(r.coach)) r.coach = "";
+    const r = db.teams[t.id];
+    if(!r) continue;               // склад із бази чи рейтингу перерахується сам
+    if(t.hand){ r.hand = true; r.players = t.players.filter(x=>!list.includes(x) && x !== coach); }
+    if(r.coach && (r.coach === coach || list.includes(r.coach))) r.coach = "";
+    touch(r);
   }
   save();
   return { id, note:mark?.note || "" };
@@ -173,10 +222,18 @@ const removeTeam = (now, id)=>line(async ()=>{
   save();
 });
 
+// Новий рейтинг. was і next: база до й після, щоб показати, хто куди перейшов
+const diff = (was, next)=>[...next.teams.values()].map(t=>{
+  const old = was.teams.get(t.id)?.players || [], nick = (b)=>(id)=>b.players.get(id).nick;
+  return { team:t.name, in:t.players.filter(x=>!old.includes(x)).map(nick(next)), out:old.filter(x=>!t.players.includes(x)).map(nick(was)) };
+}).filter(d=>d.in.length || d.out.length);
+const setValve = (list, changes)=>line(async ()=>{ db.valve = { ...list, checked:Date.now(), diff:changes }; save(); });
+const checked = ()=>line(async ()=>{ if(db.valve){ db.valve.checked = Date.now(); save(); } });
+
 // Відбиток правок, які стосуються тексту картки: змінили лого чи склад, і картка малюється заново. Без правок ""
 function stamp(text){
   const s = norm(text), hit = (id, ...names)=>[id, ...names.map(norm)].some(n=>n && s.includes(n));
   return [...Object.entries(db.teams).filter(([id, t])=>hit(id, t.name, t.tag)), ...Object.entries(db.players).filter(([id, p])=>hit(id, p.nick))].map(([id, x])=>id + x.rev).join();
 }
 
-module.exports = { norm, short, team, merge, at, stamp, version:()=>version, savePlayer, removePlayer, saveTeam, removeTeam };
+module.exports = { valve:()=>db.valve, setValve, checked, diff, norm, short, team, merge, at, stamp, version:()=>version, savePlayer, removePlayer, saveTeam, removeTeam };
