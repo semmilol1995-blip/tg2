@@ -69,6 +69,9 @@ async function around(visual, text, nick){
   return { ghost:`<div class="ghost fit" data-w="1000">${up(p.name)}</div>`, emblem:emblem(p.team), badge:A.hasLogo(p.team) ? `<img class="badge" src="${A.getLogo(p.team)}">` : "" };
 }
 
+// Панель вето вузька: яку частину фото мапи (у відсотках зліва) показати, щоб мапу було впізнати
+const FOCUS = { ancient:54, anubis:60, cache:28, dust2:58, inferno:40, mirage:59, nuke:41, overpass:50, train:56, vertigo:48 };
+
 const BUILD = {
 
   async news10(lines, image){
@@ -96,7 +99,8 @@ const BUILD = {
     if(!rows.length) throw new InputError("❌ Додай мапи, наприклад: inferno ban navi");
     if(rows.length > 7) throw new InputError("❌ На картку вміщується до 7 мап");
 
-    let maps = "";
+    let maps = "", played = 0;
+    const single = !rows.some(l=>/\spick(\s|$)/.test(l));     // bo1: мапа одна, номер не потрібен
     for(const line of rows){
       const [name, type, ...rest] = line.split(/\s+/);
       const img = await needMap(name);
@@ -104,12 +108,13 @@ const BUILD = {
       if(type !== "decider"){
         if(type !== "ban" && type !== "pick") throw new InputError(`❌ У рядку «${line}» має бути ban, pick або decider`);
         const s = side(rest.join(" "), team1, team2, line);
-        cls = type === "ban" ? "ban" : "pick" + s;
+        cls = type;
         logo = `<img class="tl" src="${A.getLogo(s === 1 ? team1 : team2)}">`;
       }
-      maps += `<div class="map ${cls}"><img class="pic" src="${img}"><div class="in"></div>${logo}<div class="h nm">${up(name)}</div><div class="ty">${up(type)}</div></div>`;
+      const no = cls === "ban" || single ? "" : `<div class="num2 no">${++played}</div>`;
+      maps += `<div class="map ${cls}"><img class="pic" style="--x:${FOCUS[A.norm(name)] ?? 50}%" src="${img}"><div class="in"></div>${logo}<div class="oswald nm fit">${up(name)}</div>${no}<div class="ty">${up(type)}</div></div>`;
     }
-    return { TEAM1:up(team1), TEAM2:up(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
+    return { TEAM1:up(team1), TEAM2:up(team2), LOGO1:A.getLogo(team1), LOGO2:A.getLogo(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
   },
 
   async news7(lines, image){
