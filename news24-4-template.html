@@ -4,28 +4,29 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-/* луна: число повторюється контуром, герой ліворуч, текст праворуч */
-.scene{background:linear-gradient(115deg,#9b45f5 0,#5320b0 41%,#160a2b 41.1%,#0b0514)}
-.scene::before{background:linear-gradient(115deg,transparent 12%,#ffffff24 12.1% 17%,transparent 17.1% 20%,#ffffff17 20.1% 22%,transparent 22.1% 78%,#ffffff12 78.1% 84%,transparent 84.1%)}
+/* корінець: слово вздовж лівого краю, текст ліворуч, герой праворуч */
+.scene{left:130px;background:linear-gradient(104deg,#1c0a3a 0,#0b0514 51%,#5320b0 51.1%,#9b45f5)}
+.scene::before{background:linear-gradient(104deg,transparent 62%,#ffffff24 62.1% 68%,transparent 68.1% 71%,#ffffff17 71.1% 73%,transparent 73.1%)}
 .scene::after{display:none}
-.cut{left:235px;top:210px;height:1030px}
-.logo{left:80px;top:330px;width:360px;height:360px}
-.photo{left:0;top:0;width:600px;height:1080px;object-position:50% 20%;clip-path:polygon(0 0,100% 0,70% 100%,0 100%)}
-.low{inset:0;background:radial-gradient(ellipse 58% 34% at 84% 80%,#0b0514 40%,transparent),linear-gradient(transparent 80%,#0b0514e6 96%)}
-.echo{right:60px;top:56px;width:560px;text-align:right}
-.echo div{font-size:210px;line-height:1.02;letter-spacing:-2px}
-.echo div:not(.on){color:transparent;-webkit-text-stroke:4px #c58bff}
-.echo div:first-child{opacity:.7}.echo div:last-child{opacity:.7}
-.text{right:60px;bottom:120px;width:500px;height:240px;display:flex;align-items:center;justify-content:flex-end}
-.text>div{width:500px;text-align:right;font-weight:900;font-size:52px;line-height:1.14;letter-spacing:-1px;text-transform:uppercase}
+.cut{left:862px;top:190px;height:1010px}
+.logo{left:690px;top:330px;width:330px;height:330px}
+.photo{left:480px;top:0;width:600px;height:1080px;object-position:50% 20%;clip-path:polygon(51% 0,100% 0,100% 100%,7% 100%)}
+.low{inset:0;background:linear-gradient(transparent 78%,#0b0514e6 95%)}
+.spine{left:0;top:0;width:130px;height:1080px;overflow:hidden}
+.spine::before{content:"";position:absolute;inset:0;background:linear-gradient(118deg,transparent 40%,#8b3df040 40.2% 62%,transparent 62.2% 70%,#8b3df026 70.2% 78%,transparent 78.2%)}
+.spine span{position:absolute;left:65px;top:540px;transform:translate(-50%,-50%) rotate(-90deg);font-size:136px;letter-spacing:6px;color:#160a2b}
+.text{left:175px;top:80px;width:400px;height:860px;display:flex;align-items:center}
+.text>div{width:400px;font-size:84px;line-height:1.16}
+.text .w,.text .p{filter:drop-shadow(0 2px 12px #0b0514)}
+.base{left:175px}
 </style>
 </head>
 <body>
 <div class="scene"></div>
 {{VISUAL}}
 <div class="abs low"></div>
-<div class="abs echo"><div class="num2 fit" data-w="540"><span>{{NUMBER}}</span></div><div class="num2 fit on" data-w="540"><span class="w">{{NUMBER}}</span></div><div class="num2 fit" data-w="540"><span>{{NUMBER}}</span></div></div>
-<div class="abs text"><div class="fitbox" data-h="240" data-min="24">{{TEXT}}</div></div>
+<div class="abs white spine"><span class="num2">ФАКТ</span></div>
+<div class="abs text"><div class="oswald fitbox" data-h="840" data-min="32">{{TEXT}}</div></div>
 {{BASE}}
 {{GRAIN}}
 </body>
