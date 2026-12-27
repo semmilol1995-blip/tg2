@@ -130,7 +130,7 @@ function cardOf(d){
   const { key, lines } = C.modern(d.tpl, String(d.lines || "").split("\n"));
   return { key:Object.hasOwn(C.FORMS, key) ? key : "news16", lines };
 }
-/* Дизайни новини, цитати й факту чергуються. state.looks[тип]: від найдавнішого до щойно взятого, state.lastLook[тип]: той, що вийшов останнім */
+/* Дизайни новини, цитати, факту й результату матчу чергуються. state.looks[тип]: від найдавнішого до щойно взятого, state.lastLook[тип]: той, що вийшов останнім */
 const looksOf = (key)=>C.FORMS[key]?.looks?.length || 0;
 const lookOf = (d)=>looksOf(cardOf(d).key) && (d.look || 1);
 function nextLook(key){
