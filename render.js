@@ -84,7 +84,8 @@ const LOOK = crypto.createHash("md5").update(["cards.js", "render.js", "theme.cs
 
 const LIMIT = 10000, TRIES = 3;       // звичайна картка малюється за 1-3 секунди
 const REST = 5 * 60 * 1000;           // без роботи браузер закривається й не займає пам'ять
-const ARGS = { args:["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], protocolTimeout:LIMIT };
+const ARGS = { args:["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], protocolTimeout:LIMIT,
+  handleSIGINT:false, handleSIGTERM:false, handleSIGHUP:false };      // інакше puppeteer перехоплює сигнал і бот не зупиняється
 let browser = null, resting = null, shell = true;
 
 async function getBrowser(){
