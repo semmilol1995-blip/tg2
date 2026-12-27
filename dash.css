@@ -133,15 +133,44 @@ details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;c
 /* вікно й вхід */
 dialog{width:min(560px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));border:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--side);color:var(--text);overflow-y:auto}
 dialog::backdrop{background:#05020acc}
-.editor,.fields,.show{display:grid;gap:16px;align-content:start}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.foot{display:grid;gap:10px}
+.foot [hidden]{display:none}
+#sheet-ask:not([hidden]){display:grid;gap:10px}
+.fields,.show{display:grid;gap:16px;align-content:start}
+/* редактор: шапка й кнопки на місці, гортається лише відкрита вкладка */
+dialog.wide{padding:0;width:100%;height:100dvh;max-height:none;border:0;border-radius:0;overflow:hidden}
+.wide form{height:100%;grid-template-rows:auto minmax(0,1fr) auto;gap:0}
+.wide .top{padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.wide .foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.wide .foot .btn{flex:1 1 auto}
+.editor{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.tabs{width:auto;margin:0 16px 12px}
+.tabs button{flex:1 1 0;justify-content:center;padding:6px 8px}
+.tabs button[aria-selected=true]{background:#fff;color:#1a0833}
+.tabs [hidden]{display:none}
+.editor>[data-panel]{display:none;overflow-y:auto;overscroll-behavior:contain;padding:4px 16px 20px}
+.editor>[data-panel].on{display:grid}
+.box{border:1px solid var(--line);border-radius:11px;padding:0 14px}
+.box[open]{padding-bottom:14px}
+.box>*+*{margin-top:12px}
+.box summary{justify-content:space-between;color:var(--text);font-size:15px;font-weight:500;list-style:none}
+.box summary::-webkit-details-marker{display:none}
+.box summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 4px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.box[open]>summary::after{margin:4px 4px 0;transform:rotate(225deg)}
+.box summary+*{margin-top:4px}
+.now{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.file{position:relative;margin:0}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.file:focus-within{outline:2px solid var(--link);outline-offset:2px}
 .show img{width:100%;aspect-ratio:1;border-radius:11px;background:var(--up);transition:opacity .2s}
 #n-caption{white-space:pre-line;overflow-wrap:anywhere}
 .tg blockquote,#n-caption blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--main);border-radius:6px;background:var(--up)}
-.marks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.marks{display:grid;grid-template-columns:repeat(4,auto);gap:8px;margin-bottom:8px}
 .fields [hidden],.show [hidden]{display:none}
 .fields fieldset{display:grid;gap:10px}
-.fields details img{width:100%;border-radius:11px;margin-bottom:10px}
-.fields details p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:10px}
+.fields details img{width:100%;border-radius:11px}
+.fields details p{white-space:pre-line;overflow-wrap:anywhere}
 .find{display:flex;gap:8px}
 .found{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .found p{grid-column:1/-1}
@@ -158,9 +187,17 @@ progress{width:100%;height:8px;accent-color:var(--main)}
   .kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .posts,.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   dialog{margin:auto;border-radius:16px;padding:24px}
-  dialog.wide{width:min(1040px,calc(100% - 32px))}
-  .editor{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
-  .show{position:sticky;top:0}
+  dialog.wide{width:min(1040px,calc(100% - 32px));height:min(860px,92dvh);border:1px solid var(--line);border-radius:16px}
+  .wide .top{padding:16px 24px 12px}
+  .wide .foot{padding:14px 24px}
+  .wide .foot .btns{justify-content:flex-end}
+  .wide .foot .btn{flex:none}
+  .editor{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
+  .editor>.show{display:grid;grid-row:1/3;padding:4px 12px 20px 24px}
+  .editor>.tabs,.editor>.fields{grid-column:2}
+  .tabs{margin:4px 24px 12px 12px}
+  .editor>.fields{padding:4px 24px 20px 12px}
+  #t-look{display:none}
   .btn,.icon{min-height:42px}
 }
 @media(min-width:1000px){
