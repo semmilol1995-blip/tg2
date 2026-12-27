@@ -8,11 +8,9 @@
 .top{left:60px;top:44px;width:960px;height:132px;display:grid;grid-template-columns:104px minmax(0,1fr) 104px;gap:22px;align-items:center}
 .top img{width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 4px 14px #0b0514b3)}
 .title{line-height:132px;font-size:104px;text-align:center}
-.sub{top:196px;height:52px;display:flex;justify-content:center;align-items:center;gap:20px}
-.sub .chip{font-size:25px;padding:13px 30px}
-.sub .cup{font-weight:800;font-size:28px;color:#dcc6ff}
+.sub{top:190px;line-height:40px;font-weight:800;font-size:32px;color:#dcc6ff}
 /* сім високих панелей в один ряд стоять на підлозі. Розміри всередині рахуються від ширини панелі */
-.maps{left:60px;top:284px;width:960px;height:650px;display:flex;justify-content:center;gap:9px;-webkit-box-reflect:below 5px linear-gradient(transparent 96.6%,#0007)}
+.maps{left:60px;top:262px;width:960px;height:672px;display:flex;justify-content:center;gap:9px;-webkit-box-reflect:below 5px linear-gradient(transparent 96.6%,#0007)}
 .map{position:relative;flex:1;max-width:320px;overflow:hidden;container-type:inline-size;background:#150a24;box-shadow:inset 0 0 0 1px #c58bff40}
 .map .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--x,50%) 50%}
 .map .pic{filter:saturate(1.12) brightness(1.08)}
@@ -22,7 +20,6 @@
 .map .nm{position:absolute;left:5%;right:5%;top:22px;text-align:center;font-size:min(23.5cqw,64px);line-height:min(28cqw,72px);white-space:nowrap}
 .map.ban .nm{color:#c9bbe0}
 .map .tl{position:absolute;left:50%;top:50%;width:min(72cqw,170px);height:min(72cqw,170px);transform:translate(-50%,-50%);object-fit:contain;filter:drop-shadow(0 0 3px #0b0514b3) drop-shadow(0 5px 16px #0b0514)}
-.map .no{position:absolute;left:0;right:0;bottom:92px;text-align:center;font-size:min(56cqw,120px);text-shadow:0 4px 18px #0b0514}
 .map .ty{position:absolute;left:0;right:0;bottom:0;height:72px;display:grid;place-items:center;font-weight:900;font-size:min(18cqw,34px);background:#1d0e38;color:#b9a3dc;border-top:1px solid #c58bff40}
 .map.pick .ty{background:linear-gradient(100deg,#b76bff,#e3c8ff);color:#12061f;border:0}
 .map.decider .ty{background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b;border:0}
@@ -31,7 +28,7 @@
 <body>
 <div class="scene"></div>
 <div class="abs top"><img src="{{LOGO1}}"><div class="oswald title fit" data-w="708"><span class="w">{{TEAM1}}</span> <span class="p">VS</span> <span class="w">{{TEAM2}}</span></div><img src="{{LOGO2}}"></div>
-<div class="head2 sub"><span class="chip">Вето мап</span><span class="cup fit" data-w="700">{{TOURNAMENT}}</span></div>
+<div class="head2 sub fit" data-w="960">{{TOURNAMENT}}</div>
 <div class="abs maps">{{MAPS}}</div>
 {{BASE}}
 {{GRAIN}}

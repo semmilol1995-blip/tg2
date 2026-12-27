@@ -99,8 +99,7 @@ const BUILD = {
     if(!rows.length) throw new InputError("❌ Додай мапи, наприклад: inferno ban navi");
     if(rows.length > 7) throw new InputError("❌ На картку вміщується до 7 мап");
 
-    let maps = "", played = 0;
-    const single = !rows.some(l=>/\spick(\s|$)/.test(l));     // bo1: мапа одна, номер не потрібен
+    let maps = "";
     for(const line of rows){
       const [name, type, ...rest] = line.split(/\s+/);
       const img = await needMap(name);
@@ -111,8 +110,7 @@ const BUILD = {
         cls = type;
         logo = `<img class="tl" src="${A.getLogo(s === 1 ? team1 : team2)}">`;
       }
-      const no = cls === "ban" || single ? "" : `<div class="num2 no">${++played}</div>`;
-      maps += `<div class="map ${cls}"><img class="pic" style="--x:${FOCUS[A.norm(name)] ?? 50}%" src="${img}"><div class="in"></div>${logo}<div class="oswald nm fit">${up(name)}</div>${no}<div class="ty">${up(type)}</div></div>`;
+      maps += `<div class="map ${cls}"><img class="pic" style="--x:${FOCUS[A.norm(name)] ?? 50}%" src="${img}"><div class="in"></div>${logo}<div class="oswald nm fit">${up(name)}</div><div class="ty">${up(type)}</div></div>`;
     }
     return { TEAM1:up(team1), TEAM2:up(team2), LOGO1:A.getLogo(team1), LOGO2:A.getLogo(team2), TOURNAMENT:[tournament, format].map(up).filter(Boolean).join(", "), MAPS:maps };
   },
