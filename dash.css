@@ -133,6 +133,18 @@ details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;c
 /* вікно й вхід */
 dialog{width:min(560px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));border:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--side);color:var(--text);overflow-y:auto}
 dialog::backdrop{background:#05020acc}
+.editor,.fields,.show{display:grid;gap:16px;align-content:start}
+.show img{width:100%;aspect-ratio:1;border-radius:11px;background:var(--up);transition:opacity .2s}
+#n-caption{white-space:pre-line;overflow-wrap:anywhere}
+.fields [hidden],.show [hidden]{display:none}
+.fields fieldset{display:grid;gap:10px}
+.fields details img{width:100%;border-radius:11px;margin-bottom:10px}
+.fields details p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:10px}
+.find{display:flex;gap:8px}
+.found{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.found p{grid-column:1/-1}
+.found button{padding:0;border:1px solid var(--line);border-radius:8px;background:var(--up);overflow:hidden;cursor:pointer}
+.found img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
 progress{width:100%;height:8px;accent-color:var(--main)}
 #toast{position:fixed;z-index:20;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:11px 16px;border-radius:11px;background:#fff;color:#1a0833;font-weight:500}
 #toast:empty{display:none}
@@ -144,6 +156,9 @@ progress{width:100%;height:8px;accent-color:var(--main)}
   .kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .posts,.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   dialog{margin:auto;border-radius:16px;padding:24px}
+  dialog.wide{width:min(1040px,calc(100% - 32px))}
+  .editor{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
+  .show{position:sticky;top:0}
   .btn,.icon{min-height:42px}
 }
 @media(min-width:1000px){

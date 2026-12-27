@@ -8,6 +8,9 @@ const { pipeline } = require("stream/promises");
 const S = require("./dash-sources");
 const { advice, topics } = require("./dash-advice");
 const autopost = require("./autopost");
+const photo = require("./news-photo");
+const A = require("./assets");
+const { FORMS } = require("./cards");
 
 const env = process.env;
 const DIR = autopost.DIR, MEDIA = path.join(DIR, "media"), FILE = path.join(DIR, "dash.json");
@@ -22,6 +25,8 @@ let db = {
   secret:crypto.randomBytes(32).toString("hex"), tokens:{}, platforms:{}, history:{}, streams:[], niche:null, plan:null, videos:{}, next:1,
   settings:{ days:30, queries:["CS2 українською", "КС2 новини", "Counter-Strike 2 огляд матчу"], youtube:[], telegram:[] }
 };
+// Джерела новин і кінцівка дописів. Поки власник не задав свій список, Telegram-канали ті самі, що в конкурентах
+const news = ()=>({ steam:true, hltv:true, dust2:true, links:autopost.LINKS, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
 function load(){
   try{ db = { ...db, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
   catch(e){ if(e.code !== "ENOENT"){ fs.copyFileSync(FILE, FILE + ".bad"); console.log("DASH LOAD:", e.message); } }
@@ -246,17 +251,39 @@ function when(v){
 }
 const list = (v, max, clean)=>[...new Set((Array.isArray(v) ? v : []).map(x=>clean(String(x).trim())).filter(Boolean))].slice(0, max);
 const uploads = new Map();        // id -> файл, який ще не прив'язано до публікації
+const channels = (v)=>list(v, 15, s=>(s.replace(/^.*t\.me\/(s\/)?/, "").match(/^@?(\w{4,32})/) || [])[1] || "");
+function keepUpload(f){
+  const id = crypto.randomBytes(12).toString("hex");
+  uploads.set(id, { ...f, name:path.basename(f.file), at:Date.now() });
+  return id;
+}
+// Поля редактора новин. media: немає — фото лишається, "" — прибрати, id — замінити
+function fields(b){
+  const v = { tpl:Object.hasOwn(FORMS, b.tpl) ? b.tpl : "news9", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), text:text(b.text, 700), author:text(b.author, 40), hero:text(b.hero, 40),
+    emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(b.lines, 1000), showSource:b.showSource !== false };
+  if(!v.title) throw new Bad("Напишіть заголовок");
+  if(b.media === "") v.photo = null;
+  else if(b.media){
+    const m = uploads.get(b.media);
+    if(!m || !/^image\/(png|jpeg|webp)$/.test(m.mime)) throw new Bad("Додайте фото PNG, JPEG або WebP");
+    v.photo = m;
+  }
+  return v;
+}
 
 function mine(){
   const p = db.platforms.telegram, from = Date.now() - db.settings.days * S.DAY;
   return p?.posts && { name:p.name, url:p.url, followers:p.followers, ...S.summary(p.posts.filter(x=>!x.forwarded && x.date > from), from) };
 }
+let known = { players:[], teams:[], maps:[] };
 function view(){
+  const drafts = autopost.list(), noise = drafts.filter(d=>d.status === "filtered");
   return {
     now:Date.now(), platforms:Object.fromEntries(PLATFORMS.map(k=>[k, { ...db.platforms[k], need:missing[k](), history:db.history[k] || {} }])),
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
-    drafts:autopost.list().slice(0, 60), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:db.settings, busy:Object.keys(running), maxMb:MAX_MB,
+    drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
+      .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
+    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -267,22 +294,42 @@ const POST = {
   "news-check":async ()=>{ const n = await autopost.check(); return { made:Math.max(0, n) }; },
   "plan":()=>once("plan", plan),
   "settings":async (b)=>{
-    db.settings = { days:[7, 30, 90].includes(+b.days) ? +b.days : 30,
+    db.settings = { ...db.settings, days:[7, 30, 90].includes(+b.days) ? +b.days : 30,
       queries:list(b.queries, 5, s=>s.slice(0, 80)),
       youtube:list(b.youtube, 15, s=>(s.match(/UC[\w-]{22}/) || s.match(/@([\p{L}\d._-]+)/u) || s.match(/^([\p{L}\d._-]+)$/u) || []).slice(-1)[0] || ""),
-      telegram:list(b.telegram, 15, s=>(s.replace(/^.*t\.me\/(s\/)?/, "").match(/^@?(\w{4,32})/) || [])[1] || "") };
+      telegram:channels(b.telegram) };
     save(); niche().catch(e=>console.log("DASH:", e.message));
   },
   "disconnect":async (b)=>{ if(!APPS[b.app]) throw new Bad("Невідомий акаунт"); delete db.tokens[b.app]; save(); },
+  "news-settings":async (b)=>{
+    const links = (Array.isArray(b.links) ? b.links : []).slice(0, 4).map(l=>({ text:text(l?.text, 40), url:text(l?.url, 200) })).filter(l=>l.text || l.url);
+    for(const l of links) if(!l.text || !/^https:\/\/\S+$/.test(l.url)) throw new Bad("Кожне посилання має назву й адресу, що починається з https://");
+    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, telegram:channels(b.telegram), links };
+    save();
+  },
   "draft":async (b)=>{
-    const v = { tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), text:text(b.text, 700) };
-    if(!v.title) throw new Bad("Напишіть заголовок");
-    if(b.media){
-      const m = uploads.get(b.media);
-      if(!m || !/^image\/(png|jpeg|webp)$/.test(m.mime)) throw new Bad("Додайте фото PNG, JPEG або WebP");
-      uploads.delete(b.media); Object.assign(v, { photoFile:m.file, photoMime:m.mime });
-    }
-    return { id:await autopost.put(b.id ? String(b.id) : "", v) };
+    const v = fields(b), id = await autopost.put(b.id ? String(b.id) : "", v);
+    if(v.photo) uploads.delete(b.media);
+    return { id };
+  },
+  "draft-preview":async (b)=>{
+    const r = await autopost.preview(b.id ? String(b.id) : "", fields(b));
+    return { image:"data:image/png;base64," + r.png.toString("base64"), caption:r.caption };
+  },
+  "draft-rewrite":async (b)=>{
+    const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
+    return { ...r, ...(f && { media:keepUpload(f), credit:f.credit }) };
+  },
+  "draft-restore":(b)=>autopost.restore(String(b.id)),
+  "photo-search":async (b)=>{
+    const query = text(b.query, 80);
+    if(!query) throw new Bad("Напишіть, що шукати");
+    return { photos:await photo.search(query) };
+  },
+  "photo-take":async (b)=>{
+    if(!Number.isInteger(b.id)) throw new Bad("Оберіть фото");
+    const f = await photo.take(b.id, MEDIA);
+    return { media:keepUpload(f), credit:f.credit };
   },
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
@@ -398,6 +445,8 @@ function start(b){
   if(!env.DASH_PASSWORD) return console.log("Дашборд вимкнено: задай DASH_PASSWORD");
   if(env.DASH_PASSWORD.length < 10) return console.log("Дашборд вимкнено: DASH_PASSWORD має бути від 10 символів");
   load(); save(); sweep();
+  autopost.configure(news);
+  A.names().then(n=>{ known = n; }).catch(e=>console.log("DASH:", e.message));
   const server = http.createServer((req, res)=>route(req, res).catch(e=>{
     if(!(e instanceof Bad)) console.log("DASH HTTP:", e.message);
     if(res.headersSent) return res.destroy();
