@@ -195,7 +195,7 @@ function tidy(b){
   if(!name) throw new Error("Впишіть назву турніру");
   const ids = new Set(blocks.map(x=>x.id)), seen = new Set();
   const matches = rows(b.matches, 300).filter(m=>key(m?.id) && !seen.has(m.id) && seen.add(m.id) && (!m.block || ids.has(m.block))).map(m=>({ ...core.match(m.id, m.block || "", {}), group:word(m.group, 2), side:/^[ultfr]$/.test(m.side) ? m.side : "", col:Math.min(20, Math.max(0, m.col | 0)),
-    stage:word(m.stage), day:day(m.day), time:/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time) ? m.time : "", a:word(m.a), b:word(m.b), bo:[1, 3, 5].includes(+m.bo) ? +m.bo : 3, x:score(m.x), y:score(m.y), fa:feed(m.fa), fb:feed(m.fb) }));
+    stage:word(m.stage), day:day(m.day), time:/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time) ? m.time : "", a:word(m.a), b:word(m.b), bo:[1, 3, 5].includes(+m.bo) ? +m.bo : 3, x:score(m.x), y:score(m.y), fa:feed(m.fa), fb:feed(m.fb), pa:!!m.pa, pb:!!m.pb }));
   return { name, start:day(b.start), end:day(b.end), teams:[...new Set(rows(b.teams, 64).map(t=>word(t)).filter(Boolean))], blocks, matches };
 }
 const feed = (f)=>f && key(f.m) ? { m:f.m, win:!!f.win } : null;

@@ -1,7 +1,7 @@
 // Правила турніру: сітки, групи, хто куди проходить. Один файл для сервера (events.js) і сторінки (dash-cups.js)
 {
 const NAMES = { 1:"Фінал", 2:"Півфінал", 4:"Чвертьфінал", 8:"1/8 фіналу", 16:"1/16 фіналу" };
-const match = (id, block, more)=>({ id, block, group:"", side:"", col:0, stage:"", day:"", time:"", a:"", b:"", bo:3, x:"", y:"", fa:null, fb:null, ...more });
+const match = (id, block, more)=>({ id, block, group:"", side:"", col:0, stage:"", day:"", time:"", a:"", b:"", bo:3, x:"", y:"", fa:null, fb:null, pa:false, pb:false, ...more });
 // Звідки прийде команда: переможець (win) або той, хто програв
 const from = (m, win = true)=>({ m:m.id, win });
 
@@ -55,21 +55,67 @@ function build(b){
 const seed = (l, teams = [])=>{ l.filter(m=>m.side === "u" && m.col === 0).forEach((m, i)=>{ m.a = teams[i * 2] || ""; m.b = teams[i * 2 + 1] || ""; }); return l; };
 
 const played = (m)=>m.x !== "" && m.y !== "" && +m.x !== +m.y;
-// Матчі з командами, які вже відомі з попередніх результатів. ta, tb: команди, won: 1, 2 або 0
+/* Матчі з командами, які вже відомі з попередніх результатів. ta, tb: команди, won: 1, 2 або 0
+   pa, pb: команду вписано вручну, результат попереднього матчу її не замінює */
 function resolve(matches){
   const by = new Map(matches.map(m=>[m.id, m])), ready = new Map();
   const get = (m, seen = [])=>{
     if(ready.has(m.id)) return ready.get(m.id);
-    const side = (f, own)=>{
+    const side = (f, own, pinned)=>{
+      if(pinned && own) return own;
       const src = f && !seen.includes(f.m) && by.get(f.m), s = src && get(src, [...seen, m.id]);
       if(!s?.won) return own;
       return (s.won === 1) === f.win ? s.ta : s.tb;
     };
-    const ta = side(m.fa, m.a), tb = side(m.fb, m.b), r = { ...m, ta, tb, won:played(m) && ta && tb ? +m.x > +m.y ? 1 : 2 : 0 };
+    const ta = side(m.fa, m.a, m.pa), tb = side(m.fb, m.b, m.pb), r = { ...m, ta, tb, won:played(m) && ta && tb ? +m.x > +m.y ? 1 : 2 : 0 };
     ready.set(m.id, r);
     return r;
   };
   return matches.map(m=>get(m));
+}
+// Команди етапу так, як вони стоять зараз: пари першого раунду могли змінити у вікні матчу
+function seeds(b, matches){
+  const list = matches.filter(m=>m.block === b.id), first = (l)=>l.filter(m=>m.side === "u" && m.col === 0).flatMap(m=>[m.a, m.b]);
+  if(b.type !== "groups") return first(list);
+  return b.groups.map(g=>{
+    const l = list.filter(m=>m.group === g.name);
+    if(b.mode === "double") return first(l);
+    const now = [...new Set(l.flatMap(m=>[m.a, m.b]))].filter(Boolean);
+    return now.length === g.teams.length ? [...g.teams.filter(t=>now.includes(t)), ...now.filter(t=>!g.teams.includes(t))] : [...g.teams];
+  });
+}
+/* Етап b складено заново замість старого з тим самим id. Де грають ті самі команди, лишаються час, формат і рахунок;
+   де змінилася лише команда, лишаються час і формат. lost: скільки рахунків зникне */
+function rebuild(b, matches){
+  const old = resolve(matches).filter(m=>m.block === b.id), next = build(b), used = new Set();
+  const slots = (l)=>{ const n = {}, out = new Map(); for(const m of l){ const k = b.type === "groups" || m.group ? m.id : m.stage; n[k] = (n[k] || 0) + 1; out.set(m, `${k}#${n[k]}`); } return out; };
+  const was = slots(old), now = slots(next), at = new Map(old.map(m=>[was.get(m), m]));
+  const names = (l)=>new Set(l.flatMap(m=>[!m.fa && m.a, !m.fb && m.b]).filter(Boolean)), before = names(old), after = names(next);
+  // Вписані вручну команди лишаються, якщо їх не прибрали з етапу
+  for(const m of next){
+    const o = at.get(now.get(m)), stay = (t)=>t && (after.has(t) || !before.has(t));
+    if(o && m.fa && stay(o.a)){ m.a = o.a; m.pa = o.pa; }
+    if(o && m.fb && stay(o.b)){ m.b = o.b; m.pb = o.pb; }
+  }
+  const kept = new Set();
+  let lost = old.filter(m=>m.won).length;
+  // Попередні матчі стоять у списку раніше, тому команди наступних уже відомі
+  for(const m of next){
+    const { ta, tb } = resolve(next).find(x=>x.id === m.id);
+    if(!ta || !tb) continue;
+    const same = old.filter(o=>!used.has(o) && (o.ta === ta && o.tb === tb || o.ta === tb && o.tb === ta));
+    const o = same.find(o=>was.get(o) === now.get(m)) || same.find(o=>o.side === m.side) || same[0];
+    if(!o) continue;
+    used.add(o); kept.add(m);
+    const flip = o.ta !== ta;
+    Object.assign(m, { day:o.day, time:o.time, bo:o.bo, x:flip ? o.y : o.x, y:flip ? o.x : o.y });
+    if(o.won) lost--;
+  }
+  for(const m of next){
+    const o = !kept.has(m) && at.get(now.get(m));
+    if(o && !used.has(o)) Object.assign(m, { day:o.day, time:o.time, bo:o.bo });
+  }
+  return { matches:next, lost };
 }
 // Таблиця групи: перемоги, поразки, різниця мап
 function standings(list, teams){
@@ -86,6 +132,6 @@ function byDay(matches){
   for(const m of resolve(matches).filter(m=>m.day && m.time).sort((a, b)=>a.day + a.time < b.day + b.time ? -1 : a.day + a.time > b.day + b.time ? 1 : 0)) (out[m.day] ||= []).push(m);
   return out;
 }
-const core = { build, resolve, standings, byDay, match };
+const core = { build, rebuild, seeds, resolve, standings, byDay, match };
 if(typeof module === "object") module.exports = core; else window.cupCore = core;
 }

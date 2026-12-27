@@ -40,7 +40,7 @@ async function save(change, c = cup()){
 const side = (t, score, won, lost)=>`<div class="side ${won ? "up" : ""} ${lost || !t ? "off" : ""}">${t ? logo(t) : "<i></i>"}<span>${esc(t || "TBD")}</span><em>${esc(score)}</em></div>`;
 const sides = (m)=>`<div class="sides">${side(m.ta, m.won ? m.x : "", m.won === 1, m.won === 2)}${side(m.tb, m.won ? m.y : "", m.won === 2, m.won === 1)}</div>`;
 const row = (m, date)=>`<button class="rowline" type="button" data-cup-match="${esc(m.id)}"><time>${date && m.day ? show(m.day, { day:"2-digit", month:"2-digit" }) : m.time || "–"}</time>${sides(m)}<small class="soft">${esc(m.stage)}${m.stage ? "<br>" : ""}bo${m.bo}</small></button>`;
-const node = (m)=>`<div class="slot"><button class="node" type="button" data-cup-match="${esc(m.id)}">${sides(m)}<small class="soft">${m.day ? `${show(m.day, { day:"numeric", month:"short" })}, ${m.time || "час?"}` : "Час не вказано"}, bo${m.bo}</small></button></div>`;
+const node = (m)=>`<div class="slot"><button class="node" type="button" data-cup-match="${esc(m.id)}">${sides(m)}<small class="soft">${m.day ? `${show(m.day, { day:"numeric", month:"short" })}, ${m.time || "час?"}` : "Час не вказано"}, bo${m.bo}${m.pa || m.pb ? ", вручну" : ""}</small></button></div>`;
 // Стовпці сітки. Якщо в наступному вдвічі менше матчів, пари з'єднуються
 function tree(list){
   const cols = [];
@@ -55,7 +55,7 @@ function bracket(all){
 }
 function block(b, all){
   const list = all.filter(m=>m.block === b.id), names = { single:"Плейоф", double:"Плейоф, дві поразки", groups:"Групи" };
-  const head = (t)=>`<div class="head"><h2>${esc(t)}</h2><button class="btn" type="button" data-cup-do="cut" data-v="${esc(b.id)}">Прибрати</button></div>`;
+  const head = (t)=>`<div class="head"><h2>${esc(t)}</h2><div class="btns"><button class="btn" type="button" data-cup-do="redo" data-v="${esc(b.id)}">Змінити</button><button class="btn" type="button" data-cup-do="cut" data-v="${esc(b.id)}">Прибрати</button></div></div>`;
   if(b.type !== "groups") return `<section class="panel">${head(b.name || names[b.type])}${bracket(list)}</section>`;
   return `<section class="panel">${head(b.name || names.groups)}<div class="days">${b.groups.map(g=>{ const l = list.filter(m=>m.group === g.name), t = K.standings(l, [...new Set([...g.teams, ...l.flatMap(m=>[m.ta, m.tb])])].filter(Boolean));
     return `<div><h4>Група ${esc(g.name)}</h4><table class="mini board"><tr><th>Команда</th><th class="num">В–П</th><th class="num">Мапи</th></tr>${t.map((r, i)=>`<tr class="${i < 2 && r.win ? "in" : ""}"><td>${logo(r.team)}${esc(r.team)}</td><td class="num">${r.win}–${r.lose}</td><td class="num">${r.diff > 0 ? "+" : ""}${r.diff}</td></tr>`).join("")}</table>
@@ -116,11 +116,13 @@ function edit(c){
   chooser($("#c-teams"), teams, known);
 }
 function editMatch(c, mid){
-  const m = mid && K.resolve(c.matches).find(x=>x.id === mid), pick = [m?.ta || "", m?.tb || ""], fixed = m ? [m.fa && m.ta !== m.a, m.fb && m.tb !== m.b] : [];
+  const m = mid && K.resolve(c.matches).find(x=>x.id === mid), was = [m?.ta || "", m?.tb || ""], pick = [...was], fed = [m?.fa, m?.fb];
+  // Хто стоїть тут за результатами попередніх матчів, без вписаного вручну
+  const bare = m && K.resolve(c.matches.map(x=>x.id === mid ? { ...x, a:"", b:"", pa:false, pb:false } : x)).find(x=>x.id === mid), auto = [bare?.ta || "", bare?.tb || ""];
   const last = [...c.matches].filter(x=>x.day).sort((a, b)=>a.day + a.time < b.day + b.time ? -1 : 1).pop();
   let at = pick[0] && !pick[1] ? 1 : 0, bo = m?.bo || 3;
   const wait = (f)=>{ const s = c.matches.find(x=>x.id === f?.m); return s ? `${f.win ? "Переможець" : "Хто програє"}: ${s.stage}` : ""; };
-  app.open(m ? m.stage || "Матч" : "Новий матч", `<div class="fields"><div id="m-duo" class="duo"></div><div id="m-teams"></div>
+  app.open(m ? m.stage || "Матч" : "Новий матч", `<div class="fields"><div><div id="m-duo" class="duo"></div><small class="soft" id="m-hint" style="display:block;margin-top:8px" hidden></small></div><div id="m-teams"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="m-day">Дата</label><input id="m-day" type="date" value="${m?.day || (m ? "" : last?.day || c.start || iso(new Date()))}"></div><div><label for="m-time">Час за Києвом</label><input id="m-time" type="time" value="${m?.time || ""}"></div></div>
     <div><label>Формат</label><div class="seg" id="m-bo"></div></div>
     ${m?.block ? "" : `<div><label for="m-st">Стадія <small>за бажанням</small></label><input id="m-st" maxlength="40" value="${esc(m?.stage || "")}" placeholder="Півфінал" autocomplete="off"></div>`}
@@ -128,74 +130,121 @@ function editMatch(c, mid){
     ${m && !m.block ? `<button class="btn" type="button" id="m-cut">Прибрати матч</button>` : ""}</div>`, async ()=>{
       const v = { day:$("#m-day").value, time:$("#m-time").value, bo, ...($("#m-st") && { stage:$("#m-st").value }), ...(m && { x:$("#m-x").value.trim(), y:$("#m-y").value.trim() }) };
       if((v.x || v.y) && (v.x === v.y || !v.x || !v.y)) throw new Error("Рахунок має показувати переможця, наприклад 2 і 1");
+      if(pick[0] && pick[0] === pick[1]) throw new Error("Команда не може грати сама з собою");
       if(v.x && !(pick[0] && pick[1])) throw new Error("Спершу виберіть обидві команди");
       if(!m && !pick[0] && !pick[1] && !v.time) throw new Error("Виберіть команди або час");
       await save(x=>{
         let t = m && x.matches.find(y=>y.id === mid);
         if(!t) x.matches.push(t = K.match("m" + uid(), "", {}));
         Object.assign(t, v);
-        if(!fixed[0]) t.a = pick[0];
-        if(!fixed[1]) t.b = pick[1];
+        [["a", "pa"], ["b", "pb"]].forEach(([k, pin], i)=>{
+          if(fed[i] && pick[i] === was[i]) return;
+          t[k] = fed[i] && pick[i] === auto[i] ? "" : pick[i];
+          t[pin] = !!(fed[i] && t[k]);
+        });
         for(const p of pick) if(p && !x.teams.includes(p)) x.teams.push(p);
       });
     }, "Зберегти");
   const paint = ()=>{
-    $("#m-duo").innerHTML = [0, 1].map(i=>`<button type="button" class="team" data-side="${i}" aria-pressed="${i === at && !fixed[i]}" ${fixed[i] ? "disabled" : ""}>${pick[i] ? `${logo(pick[i])}<span>${esc(pick[i])}</span>` : `<i>+</i><span class="soft">${esc(wait(i ? m?.fb : m?.fa) || "Команда")}</span>`}</button>`).join("<i>VS</i>");
+    $("#m-duo").innerHTML = [0, 1].map(i=>`<button type="button" class="team" data-side="${i}" aria-pressed="${i === at}">${pick[i] ? `${logo(pick[i])}<span>${esc(pick[i])}</span>` : `<i>+</i><span class="soft">${esc(wait(i ? m?.fb : m?.fa) || "Команда")}</span>`}</button>`).join("<i>VS</i>");
+    const own = [0, 1].filter(i=>fed[i] && pick[i] && pick[i] !== auto[i]);
+    $("#m-hint").hidden = !own.length;
+    $("#m-hint").textContent = own.length ? `${own.map(i=>pick[i]).join(" і ")}: вписано вручну, результат попереднього матчу цього не змінить. Щоб повернути як у сітці, виберіть команду вгорі й торкніться ще раз.` : "";
     $("#m-bo").innerHTML = [1, 3, 5].map(n=>`<button type="button" data-bo="${n}" aria-pressed="${n === bo}">BO${n}</button>`).join("");
   };
-  if(fixed[0] && !fixed[1]) at = 1;
-  $("#m-duo").onclick = (e)=>{ const b = e.target.closest("[data-side]"); if(b){ const i = +b.dataset.side; if(i === at) pick[i] = ""; at = i; paint(); } };
+  $("#m-duo").onclick = (e)=>{ const b = e.target.closest("[data-side]"); if(b){ const i = +b.dataset.side; if(i === at) pick[i] = fed[i] ? auto[i] : ""; at = i; paint(); } };
   $("#m-bo").onclick = (e)=>{ const b = e.target.closest("[data-bo]"); if(b){ bo = +b.dataset.bo; paint(); } };
-  if(!(fixed[0] && fixed[1])){
+  {
     const box = $("#m-teams"), options = ()=>[...new Set([...c.teams, ...(c.teams.length ? [] : known())])];
     const none = [];
-    chooser(box, none, ()=>$("input", box)?.value ? [...new Set([...c.teams, ...known()])] : options(), ()=>{ const t = none.pop(); if(!t || fixed[at]) return; pick[at] = t; if(!pick[1 - at] && !fixed[1 - at]) at = 1 - at; paint(); $("[data-on]", box).innerHTML = ""; });
+    chooser(box, none, ()=>$("input", box)?.value ? [...new Set([...c.teams, ...known()])] : options(), ()=>{ const t = none.pop(); if(!t) return; pick[at] = t; if(!pick[1 - at]) at = 1 - at; paint(); $("[data-on]", box).innerHTML = ""; });
   }
   if($("#m-cut")) $("#m-cut").onclick = async ()=>{ try{ await save(x=>{ x.matches = x.matches.filter(y=>y.id !== mid); }); sheet.close(); }catch(e){ toast(e.message); } };
   paint();
 }
 const seg = (name, list, cur)=>`<div class="seg" data-seg="${name}">${list.map(([v, n])=>`<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${n}</button>`).join("")}</div>`;
-// Порядок команд: торкніться двох, щоб поміняти їх місцями
-function order(box, list, draw_){
-  let first = -1;
-  const paint = ()=>{ box.innerHTML = draw_(list, (t, i)=>`<button class="chip-team" type="button" data-i="${i}" aria-pressed="${i === first}">${t ? logo(t) : ""}${esc(t || "TBD")}</button>`); };
-  box.onclick = (e)=>{ const b = e.target.closest("[data-i]"); if(!b) return; const i = +b.dataset.i; if(first < 0) first = i; else{ [list[first], list[i]] = [list[i], list[first]]; first = -1; } paint(); };
-  paint();
+/* Розставити команди. rows: групи або пари, останній рядок: команди, які не грають у цьому етапі.
+   Торкнулися двох: помінялися місцями. to: рядки, куди вибрану команду можна просто перенести */
+function arrange(box, rows, html, changed, to = ()=>false){
+  let first = null;
+  const chip = (g, i)=>{ const t = rows[g][i]; return `<button class="chip-team" type="button" data-at="${g}:${i}" aria-pressed="${!!first && first[0] === g && first[1] === i}">${t ? logo(t) : ""}${esc(t || "TBD")}</button>`; };
+  const line = (g)=>`<div class="clubs" style="margin-top:6px">${rows[g].map((_, i)=>chip(g, i)).join("")}${first && first[0] !== g && to(g) ? `<button class="chip-team" type="button" data-to="${g}">+ Сюди</button>` : ""}</div>`;
+  const paint = ()=>{ box.innerHTML = html(chip, line); };
+  box.onclick = (e)=>{
+    const b = e.target.closest("button"), d = b?.dataset;
+    if(d?.at){
+      const [g, i] = d.at.split(":").map(Number);
+      if(!first){ first = [g, i]; return paint(); }
+      const [h, j] = first;
+      [rows[g][i], rows[h][j]] = [rows[h][j], rows[g][i]];
+    }else if(d?.to && first) rows[d.to].push(...rows[first[0]].splice(first[1], 1));
+    else return;
+    first = null; changed(); paint();
+  };
+  return ()=>{ first = null; changed(); paint(); };
 }
-function playoff(c){
-  const all = K.resolve(c.matches), v = { type:"single", size:[4, 8, 16].find(n=>n >= Math.min(c.teams.length || 8, 16)) || 8, third:0 };
+// Пошук команди, якої ще немає в турнірі: вона стає в останній рядок
+const extra = (box, rows, repaint)=>{ const one = []; chooser(box, one, ()=>$("input", box)?.value.trim() ? known().filter(t=>!rows.flat().includes(t)) : [], ()=>{ const t = one.pop(); $("[data-on]", box).innerHTML = ""; if(t && !rows.flat().includes(t)){ rows[rows.length - 1].unshift(t); repaint(); } }); };
+// Етап b зберігається: новий додається, змінений стає на місце старого
+const put = (b, placed)=>save(x=>{
+  const i = x.blocks.findIndex(y=>y.id === b.id);
+  if(i < 0){ x.blocks.push(b); x.matches.push(...K.build(b)); }
+  else{ const { matches } = K.rebuild(b, x.matches); x.blocks[i] = b; x.matches = [...x.matches.filter(m=>m.block !== b.id), ...matches]; }
+  for(const t of placed) if(t && !x.teams.includes(t)) x.teams.push(t);
+});
+// Що буде з уже вписаними рахунками, якщо зберегти етап таким
+function warn(c, old, b){
+  const el = $("#s-lost"), had = old && K.resolve(c.matches).some(m=>m.block === old.id && m.won), n = had ? K.rebuild(b, c.matches).lost : 0;
+  el.hidden = !had;
+  el.textContent = n ? `Після зміни зникне ${n} ${plural(n, "рахунок", "рахунки", "рахунків")}: ці пари більше не грають. Решта лишиться.` : "Усі вписані рахунки лишаться.";
+}
+const LOST = `<p class="soft" id="s-lost" hidden></p>`;
+function playoff(c, old){
+  const all = K.resolve(c.matches), v = { type:"single", size:[4, 8, 16].find(n=>n >= Math.min(c.teams.length || 8, 16)) || 8 };
   // Після груп у плейоф ідуть двоє найкращих: перше місце однієї групи проти другого місця іншої
   const groups = c.blocks.filter(b=>b.type === "groups").flatMap(b=>b.groups.map(g=>K.standings(all.filter(m=>m.block === b.id && m.group === g.name), g.teams).slice(0, 2)));
   if(groups.length > 1) v.size = [4, 8, 16].find(n=>n >= groups.length * 2) || 16;
   const complete = groups.length > 1 && c.blocks.filter(b=>b.type === "groups").every(b=>all.filter(m=>m.block === b.id).every(m=>m.won));
-  const start = complete ? groups.flatMap((g, i)=>[g[0], (groups[i ^ 1] || g)[1]]).map(r=>r?.team || "") : groups.length ? [] : c.teams;
-  let list = [];
-  app.open("Плейоф", `<div class="fields"><div><label>Скільки команд</label>${seg("size", [[4, 4], [8, 8], [16, 16]], v.size)}</div><div><label>Правила</label>${seg("type", [["single", "Одна поразка"], ["double", "Дві поразки"]], v.type)}</div>
-    <label class="check" data-third><input type="checkbox" id="p-third"><span>Матч за 3-тє місце</span></label><div><label>Пари першого раунду</label><small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями. Команди, яких ще не знаєте, лишіть як TBD.</small><div id="p-pairs"></div></div></div>`, async ()=>{
-      const b = { id:"b" + uid(), type:v.type, size:v.size, name:"", teams:list, third:v.type === "single" && $("#p-third").checked };
-      await save(x=>{ x.matches.push(...K.build(b)); x.blocks.push(b); });
-    }, "Створити сітку");
-  const paint = ()=>{ list = Array.from({ length:v.size }, (_, i)=>start[i] || ""); order($("#p-pairs"), list, (l, chip)=>l.map((t, i)=>i % 2 ? "" : `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${chip(t, i)}<small>VS</small>${chip(l[i + 1], i + 1)}</div>`).join("")); $("[data-third]", sheet).hidden = v.type !== "single"; };
-  segs(v, paint); paint();
+  let start = complete ? groups.flatMap((g, i)=>[g[0], (groups[i ^ 1] || g)[1]]).map(r=>r?.team || "") : groups.length ? [] : c.teams;
+  if(old){ start = K.seeds(old, c.matches); v.type = old.type; v.size = start.length; }
+  const third = old && c.matches.some(m=>m.block === old.id && m.side === "t"), id_ = old?.id || "b" + uid(), rows = [[], []];
+  const make = ()=>({ id:id_, type:v.type, size:v.size, name:old?.name || "", teams:rows[0], third:v.type === "single" && $("#p-third").checked });
+  app.open(old ? "Змінити плейоф" : "Плейоф", `<div class="fields"><div><label>Скільки команд</label>${seg("size", [...new Set([v.size, 4, 8, 16])].sort((a, b)=>a - b).map(n=>[n, n]), v.size)}</div><div><label>Правила</label>${seg("type", [["single", "Одна поразка"], ["double", "Дві поразки"]], v.type)}</div>
+    <label class="check" data-third><input type="checkbox" id="p-third" ${third ? "checked" : ""}><span>Матч за 3-тє місце</span></label><div><label>Пари першого раунду</label><small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями. Команди, яких ще не знаєте, лишіть як TBD.</small><div id="p-pairs"></div><div id="p-more"></div></div>${LOST}</div>`, ()=>put(make(), rows[0]), old ? "Зберегти" : "Створити сітку");
+  // Унизу завжди є один TBD, щоб можна було звільнити місце
+  const changed = ()=>{ rows[1] = [...rows[1].filter(Boolean), ""]; $("[data-third]", sheet).hidden = v.type !== "single"; warn(c, old, make()); };
+  const paint = arrange($("#p-pairs"), rows, (chip, line)=>`${rows[0].map((_, i)=>i % 2 ? "" : `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${chip(0, i)}<small>VS</small>${chip(0, i + 1)}</div>`).join("")}<div style="margin-top:14px"><b>Не в сітці</b>${line(1)}</div>`, changed);
+  const size = ()=>{
+    const l = rows[0].length ? rows.flat() : start;
+    if(rows[0].length !== v.size){
+      rows[0] = Array.from({ length:v.size }, (_, i)=>l[i] || "");
+      rows[1] = [...new Set([...l, ...c.teams])].filter(t=>t && !rows[0].includes(t));
+    }
+    paint();
+  };
+  segs(v, size); size(); extra($("#p-more"), rows, paint);
 }
 function segs(v, paint){
   sheet.querySelectorAll("[data-seg]").forEach(s=>{ s.onclick = (e)=>{ const b = e.target.closest("[data-v]"); if(!b) return; const k = s.dataset.seg; v[k] = typeof v[k] === "number" ? +b.dataset.v : b.dataset.v; s.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", x === b)); paint(); }; });
 }
-function groups(c){
-  if(c.teams.length < 3) throw new Error("Спершу додайте команди турніру");
-  const v = { n:Math.min(8, Math.max(1, Math.round(c.teams.length / 4))), mode:"round" }, list = [...c.teams];
-  const sizes = [1, 2, 4, 8].filter(n=>c.teams.length / n >= 3);
-  if(!sizes.includes(v.n)) v.n = sizes[sizes.length - 1];
-  const parts = ()=>Array.from({ length:v.n }, (_, g)=>list.map((t, i)=>[t, i]).filter(([, i])=>i % v.n === g));
-  app.open("Груповий етап", `<div class="fields"><div><label>Скільки груп</label>${seg("n", sizes.map(n=>[n, n]), v.n)}</div><div><label>Як грають у групі</label>${seg("mode", [["round", "Кожен з кожним"], ["double", "Дві поразки"]], v.mode)}</div>
-    <div><small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями.</small><div id="g-list"></div></div></div>`, async ()=>{
-      const g = parts().map((l, i)=>({ name:"ABCDEFGH"[i], teams:l.map(([t])=>t) }));
-      if(v.mode === "double" && g.some(x=>x.teams.length !== 4)) throw new Error("Для двох поразок у кожній групі має бути 4 команди");
-      const b = { id:"b" + uid(), type:"groups", mode:v.mode, name:"", groups:g };
-      await save(x=>{ x.matches.push(...K.build(b)); x.blocks.push(b); });
-    }, "Створити групи");
-  const paint = ()=>order($("#g-list"), list, (l, chip)=>`<div style="display:grid;gap:12px">${parts().map((p, i)=>`<div><b>Група ${"ABCDEFGH"[i]}</b><div class="clubs" style="margin-top:6px">${p.map(([t, j])=>chip(t, j)).join("")}</div></div>`).join("")}</div>`);
-  segs(v, paint); paint();
+function groups(c, old){
+  if(!old && c.teams.length < 3) throw new Error("Спершу додайте команди турніру");
+  const now = old && K.seeds(old, c.matches), v = { n:old ? now.length : Math.min(8, Math.max(1, Math.round(c.teams.length / 4))), mode:old?.mode || "round" };
+  const sizes = [1, 2, 4, 8].filter(n=>c.teams.length / n >= 3 || n === now?.length);
+  if(!sizes.includes(v.n)) if(old) sizes.push(v.n); else v.n = sizes[sizes.length - 1];
+  const id_ = old?.id || "b" + uid(), spread = (l)=>Array.from({ length:v.n }, (_, g)=>l.filter((_, i)=>i % v.n === g));
+  const rows = old ? [...now, c.teams.filter(t=>!now.flat().includes(t))] : [...spread(c.teams), []];
+  const make = ()=>({ id:id_, type:"groups", mode:v.mode, name:old?.name || "", groups:rows.slice(0, -1).map((l, i)=>({ name:"ABCDEFGH"[i], teams:l.filter(Boolean) })) });
+  app.open(old ? "Змінити групи" : "Груповий етап", `<div class="fields"><div><label>Скільки груп</label>${seg("n", sizes.map(n=>[n, n]), v.n)}</div><div><label>Як грають у групі</label>${seg("mode", [["round", "Кожен з кожним"], ["double", "Дві поразки"]], v.mode)}</div>
+    <div><small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями, або команди й «Сюди», щоб перенести її в іншу групу.</small><div id="g-list"></div><div id="g-more"></div></div>${LOST}</div>`, async ()=>{
+      const b = make();
+      if(v.mode === "double" && b.groups.some(x=>x.teams.length !== 4)) throw new Error("Для двох поразок у кожній групі має бути 4 команди");
+      if(b.groups.some(x=>x.teams.length < 2 || x.teams.length > 12)) throw new Error("У групі має бути від 2 до 12 команд");
+      await put(b, b.groups.flatMap(x=>x.teams));
+    }, old ? "Зберегти" : "Створити групи");
+  const paint = arrange($("#g-list"), rows, (chip, line)=>`<div style="display:grid;gap:12px">${rows.map((_, g)=>`<div><b>${g < rows.length - 1 ? `Група ${"ABCDEFGH"[g]}` : "Не грають у групах"}</b>${line(g)}</div>`).join("")}</div>`, ()=>{ if(old) warn(c, old, make()); }, ()=>true);
+  segs(v, ()=>{ if(v.n !== rows.length - 1){ const pool = rows[rows.length - 1], l = [], all = rows.slice(0, -1); for(let i = 0; all.some(g=>i < g.length); i++) for(const g of all) if(g[i]) l.push(g[i]); rows.splice(0, rows.length, ...spread(l), pool); } paint(); });
+  paint(); extra($("#g-more"), rows, paint);
 }
 function paste(c){
   app.open("Список матчів з HLTV", `<div class="fields"><div><label for="v-text">Список матчів</label><textarea id="v-text" rows="7" placeholder="Скопіюйте матчі з HLTV і вставте сюди" required></textarea></div>
@@ -214,6 +263,7 @@ function sure(title, text, label, fn){ app.open(title, `<p>${text}</p>`, fn, lab
 const DO = {
   "new":()=>edit(null), edit:()=>edit(cup()), back:()=>{ id = ""; draw(); scrollTo(0, 0); }, match:()=>editMatch(cup()), paste:()=>paste(cup()), groups:()=>groups(cup()), playoff:()=>playoff(cup()),
   remove:()=>{ const c = cup(); sure("Прибрати турнір?", `«${esc(c.name)}» зникне разом із матчами й чернетками розкладу, які ще не вийшли.`, "Прибрати", async ()=>{ await api.act("cup-remove", { id:c.id }); store.cups = store.cups.filter(x=>x.id !== c.id); id = ""; draw(); }); },
+  redo:(v)=>{ const c = cup(), b = c.blocks.find(x=>x.id === v); (b.type === "groups" ? groups : playoff)(c, b); },
   cut:(v)=>sure("Прибрати етап?", "Його матчі й результати теж зникнуть.", "Прибрати", ()=>save(x=>{ x.blocks = x.blocks.filter(b=>b.id !== v); x.matches = x.matches.filter(m=>m.block !== v); }))
 };
 document.addEventListener("click", (e)=>{
