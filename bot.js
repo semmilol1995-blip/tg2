@@ -30,7 +30,7 @@ const MENU = [
   { "📈 Статистика":["news20"], "🔥 MVP":["news4"] },
   { "🏅 Топ-3, 4, 5":["news19"], "📜 Список":["news22"] },
   { "🗳 Голосування":["news21"], "🏆 Чемпіони":["news11"] },
-  { "📊 Результат матчу":["news7"] },
+  { "📊 Результат матчу":["news7"], "🎟 Афіша матчу":["news25"] },
   { "📅 Розклад":["news8", EX.schedule], "🏁 Результати":["news8", EX.results] },
   { "🧠 VETO BO1":["news6", EX.bo1], "🧠 VETO BO3":["news6"], "🧠 VETO BO5":["news6", EX.bo5] }
 ];
@@ -90,7 +90,7 @@ bot.on("message", async (msg)=>{
     if(NEED_PHOTO.includes(key) && !msg.photo) throw new InputError("Додай фото 📸");
 
     const image = msg.photo && !NO_PHOTO.includes(key) ? await photoBase64(msg) : "";
-    const look = autopost.takeLook(key), png = await buildCard(key, lines, image, { look });
+    const look = await autopost.takeLook(key, lines), png = await buildCard(key, lines, image, { look });
     const options = autopost.canPublish(msg) ? autopost.publishButton(look ? `${key}_${look}` : undefined) : MAIN_MENU;
     await bot.sendPhoto(msg.chat.id, png, options, { filename:"news.png", contentType:"image/png" });
   }catch(e){

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* «Матч дня»: величезний заголовок на фіолетовій смузі, гравець попереду, час і команди внизу */
+.band{left:0;top:0;width:1080px;height:432px;background:linear-gradient(100deg,#8b3df0,#c58bff)}
+.band::before{content:"";position:absolute;inset:0;background:linear-gradient(122deg,transparent 14%,#ffffff2b 14.1% 21%,transparent 21.1% 24%,#ffffff1c 24.1% 26%,transparent 26.1% 70%,#ffffff26 70.1% 79%,transparent 79.1% 82%,#ffffff1a 82.1% 84%,transparent 84.1%)}
+.info{left:60px;top:34px;width:960px;height:44px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:32px;color:#160a2b;white-space:nowrap}
+.info b{font-weight:900}.info i{display:inline-block;width:9px;height:9px;margin:0 20px 5px;background:#160a2b;transform:skewX(-14deg)}
+.info i:has(+b:empty){display:none}
+/* літери зливаються з темним низом */
+.big{left:0;top:96px;width:1080px;height:340px;overflow:hidden}
+.big svg{position:absolute;left:0;top:0;width:1080px;height:340px}
+.cut{left:540px;top:236px;height:980px;-webkit-mask-image:linear-gradient(#000 48%,transparent 74%);filter:drop-shadow(0 0 8px #0d071880) contrast(1.05)}
+.glow{inset:0;background:radial-gradient(ellipse 46% 34% at 50% 62%,#6a2ee0b3,transparent)}
+.low{left:0;right:0;bottom:0;height:420px;background:linear-gradient(transparent,#0d0718f2 52%,#0d0718)}
+.duo{left:60px;top:782px;width:960px;height:176px;display:grid;grid-template-columns:minmax(0,1fr) 316px minmax(0,1fr);align-items:center}
+.team{display:flex;align-items:center;gap:20px;min-width:0}.team.b{flex-direction:row-reverse;text-align:right}
+.team img{width:104px;height:104px;object-fit:contain;flex:none}
+.team div{font-size:36px;line-height:1.02;min-width:0;flex:1}
+.clock{text-align:center;font-size:118px}.clock .chip{display:block;width:max-content;margin:14px auto 0;font-size:25px;padding:11px 28px 11px 26px;font-family:Inter}
+.nosolo .big1{display:block}.big1{display:none;position:absolute;top:478px;width:290px;height:290px;object-fit:contain}
+.nosolo .l{left:150px}.nosolo .r{right:150px}.nosolo .team img{display:none}.nosolo .team{justify-content:center;text-align:center}.nosolo .team div{font-size:42px}
+.nosolo .x{display:block}.x{display:none;left:0;right:0;top:586px;text-align:center;font-size:76px;color:#c58bff}
+</style>
+</head>
+<body class="{{SOLO}}">
+<div class="calm"></div>
+<div class="abs band"></div>
+<div class="abs info"><span class="fit" data-w="960">{{CUP}}<i></i><b>{{STAGE}}</b></span></div>
+<div class="abs big"><svg viewBox="0 0 1080 340"><text x="12" y="336" textLength="1056" lengthAdjust="spacingAndGlyphs" font-family="Oswald" font-weight="700" font-size="414" fill="#0d0718">МАТЧ ДНЯ</text></svg></div>
+<div class="abs glow"></div>
+{{HERO}}
+<div class="abs low"></div>
+<img class="big1 l" src="{{LOGO1}}"><div class="abs num2 x">VS</div><img class="big1 r" src="{{LOGO2}}">
+<div class="abs duo"><div class="team a"><img src="{{LOGO1}}"><div class="h fitbox" data-h="112" data-min="16">{{TEAM1}}</div></div><div class="num2 clock"><span class="w">{{TIME}}</span><span class="chip">{{DAY}} | {{FORMAT}}</span></div><div class="team b"><img src="{{LOGO2}}"><div class="h fitbox" data-h="112" data-min="16">{{TEAM2}}</div></div></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

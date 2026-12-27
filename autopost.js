@@ -143,9 +143,15 @@ function giveLook(d){
   d.look = useLook(key, nextLook(key));
   d.ownLook = false;
 }
+// Де дизайн залежить від змісту, його радить картка, решта чергується
+async function chooseLook(d){
+  const { key, lines } = cardOf(d);
+  if(!C.ADVISE[key]) return giveLook(d);
+  Object.assign(d, { look:await C.ADVISE[key](lines), ownLook:false });
+}
 // Картка вийшла: чернетки з таким самим дизайном беруть інший, щоб два однакові не стояли поруч. Вибране власником не чіпаємо
 function shown(key, look){
-  if(!look) return;
+  if(!look || C.ADVISE[key]) return;
   state.lastLook[key] = look; useLook(key, look);
   const same = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.ownLook && cardOf(d).key === key && lookOf(d) === look);
   for(const [, d] of same) giveLook(d);
@@ -302,7 +308,7 @@ async function check(){
         state.drafts[id] = { item, status:verdict === "news" ? "new" : "filtered", madeAt:Date.now(), showSource:!telegram, ...fields };
         if(item.title) titles.add(item.title.toLowerCase());
         if(verdict !== "news"){ state.seen.push(item.id); save(); continue; }
-        giveLook(state.drafts[id]);
+        await chooseLook(state.drafts[id]);
         try{
           await sendDraft(id);
           state.seen.push(item.id);
@@ -339,7 +345,7 @@ async function latest(n){
         if(verdict !== "news"){ console.log("LATEST SKIP:", verdict, item.title, "|", reason); continue; }
         known.push(brief(v));
         state.drafts[id] = { item, status:"new", madeAt:Date.now(), showSource:true, ...v };
-        giveLook(state.drafts[id]);
+        await chooseLook(state.drafts[id]);
         await sendDraft(id);
         state.seen.push(item.id);
         made++;
@@ -365,7 +371,7 @@ async function refresh(){
       if(d.status !== "new") continue;
       await clearButtons(d);
       Object.assign(d, v, { messages:[] });
-      giveLook(d);
+      await chooseLook(d);
       await sendDraft(id);
     }catch(e){ console.log("REFRESH:", e.message); }
     save();
@@ -539,11 +545,12 @@ const editable = (id)=>{
   return d;
 };
 // Поля з сайту поверх чернетки. photo: undefined лишає фото, null прибирає, об'єкт замінює
-// look: номер дизайну, який вибрав власник; 0 лишає той, що є, а для нового типу бере наступний за чергою
-function merge(d, { photo, look, ...v }){
-  const out = { ...d, ...v }, { key } = cardOf(out);
+// look: номер дизайну, який вибрав власник; 0 лишає той, що є, а для нового типу бере наступний за чергою або порадою
+async function merge(d, { photo, look, ...v }){
+  const out = { ...d, ...v }, { key } = cardOf(out), fresh = cardOf(d).key !== key || !d.madeAt;
   if(look && look <= looksOf(key)) Object.assign(out, { look, ownLook:true });
-  else if(cardOf(d).key !== key || !d.madeAt) Object.assign(out, { look:nextLook(key), ownLook:false });
+  else if(C.ADVISE[key]){ if(fresh || !d.ownLook) await chooseLook(out); }
+  else if(fresh) Object.assign(out, { look:nextLook(key), ownLook:false });
   if(out.item.id === "site") out.item = { ...out.item, title:v.title };
   if(photo !== undefined){
     for(const k of ["photo", "photoFile", "photoMime", "credit"]) delete out[k];
@@ -553,12 +560,12 @@ function merge(d, { photo, look, ...v }){
 }
 const blank = (title)=>({ item:{ id:"site", source:"", url:"", title }, status:"new", translated:true });
 async function preview(id, v){
-  const d = merge(id && state.drafts[id] || blank(v.title), v);
-  return { image:await light(await card(d)), caption:caption(d) };
+  const d = await merge(id && state.drafts[id] || blank(v.title), v);
+  return { image:await light(await card(d)), caption:caption(d), look:lookOf(d) };
 }
 // Та сама чернетка оновлюється в Telegram, старі кнопки прибираємо
 async function put(id, v){
-  const next = merge(id ? editable(id) : blank(v.title), v), lost = A.lost(), png = await card(next);   // помилка в даних зупинить збереження
+  const next = await merge(id ? editable(id) : blank(v.title), v), lost = A.lost(), png = await card(next);   // помилка в даних зупинить збереження
   if(id) Object.assign(editable(id), next);
   else state.drafts[id = String(state.next++)] = Object.assign(next, { madeAt:Date.now() });
   const d = state.drafts[id];
@@ -591,7 +598,7 @@ async function restore(id){
   const v = await compose(d.item, true);
   Object.assign(d, v, { status:"new", madeAt:Date.now() });
   delete d.verdict; delete d.reason;
-  giveLook(d);
+  await chooseLook(d);
   await sendDraft(id).catch(e=>console.log("DRAFT:", e.message));
   save();
 }
@@ -635,9 +642,9 @@ const photos = ()=>Object.values(state.drafts).filter(d=>d.photoFile && d.status
 /* ---------- ДЛЯ bot.js ---------- */
 const publishButton = (card = "0")=>({ reply_markup:{ inline_keyboard:[[{ text:"📢 Опублікувати в канал", callback_data:`card:${card}` }]] } });
 // Наступний дизайн для картки, зробленої командою в боті
-const takeLook = (key)=>{ const n = useLook(key, nextLook(key)); if(n) save(); return n; };
+const takeLook = async (key, lines)=>{ if(C.ADVISE[key]) return C.ADVISE[key](lines); const n = useLook(key, nextLook(key)); if(n) save(); return n; };
 // Які дизайни на черзі: редактор показує їх для нової новини
-const nextLooks = ()=>Object.fromEntries(Object.keys(C.FORMS).filter(looksOf).map(k=>[k, nextLook(k)]));
+const nextLooks = ()=>Object.fromEntries(Object.keys(C.FORMS).filter(k=>looksOf(k) && !C.ADVISE[k]).map(k=>[k, nextLook(k)]));
 const canPublish = (msg)=>!!CHANNEL && isAdmin(msg.from?.id) && msg.chat.type === "private";
 
 function start(b, helpers){

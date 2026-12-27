@@ -383,8 +383,9 @@ function newsForm(d, type){
   const row = (id, kinds, html)=>`<div id="${id}" data-kinds="${kinds}">${html}</div>`;
   const claude = (name)=>`<button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? name : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>`;
   const panel = (k, html)=>`<div class="fields" id="p-${k}" role="tabpanel" aria-labelledby="t-${k}" data-panel="${k}">${html}</div>`;
-  let own = 0;                     // дизайн, який вибрав власник, 0: за чергою
-  const lookNow = ()=>own || (d?.tpl === v("#n-tpl") ? d.look : S.looks?.[v("#n-tpl")]) || 1;
+  let own = 0;                     // дизайн, який вибрав власник, 0: за чергою або порадою бота
+  let tip = {};                    // дизайн, з яким сервер намалював картку
+  const lookNow = ()=>own || (tip.tpl === v("#n-tpl") ? tip.look : 0) || (d?.tpl === v("#n-tpl") ? d.look : S.looks?.[v("#n-tpl")]) || 1;
   let start = "";                  // яким усе було при відкритті
   open(d ? "Редагувати новину" : "Нова новина", `<div class="editor"><div class="pick tabs" role="tablist">${Object.entries({ look:"Вигляд", text:"Текст", card:"Картка", photo:"Фото" }).map(([k, n])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" data-tab="${k}">${n}</button>`).join("")}</div>
     <div class="show" id="p-look" role="tabpanel" aria-labelledby="t-look" data-panel="look"><div class="shot"><img id="n-card" alt="Картка новини" hidden><span class="badge run" id="n-example">Приклад</span></div><p class="err" id="n-err"></p><p id="n-caption"></p></div>
@@ -395,7 +396,7 @@ function newsForm(d, type){
       <details class="box"><summary>Додатково</summary><div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
         ${d?.sourceUrl ? `<label class="check"><input type="checkbox" id="n-source" ${d.showSource ? "checked" : ""}><span>Посилання на джерело<small>${esc(d.source)}</small></span></label>` : ""}</details>`)}
     ${panel("card", `<div class="types"><div class="head"><h3>Тип картки</h3><div id="n-groups"></div></div><div id="n-types"></div><p class="soft" id="n-advice" hidden></p><input type="hidden" id="n-tpl" value="${esc(d?.tpl || type || "news16")}"></div>
-      <div class="types" id="n-design" hidden><h3>Дизайн</h3><div id="n-looks"></div><small>Бот сам чергує дизайни. Якщо вибрати тут, він лишить ваш.</small></div>
+      <div class="types" id="n-design" hidden><h3>Дизайн</h3><div id="n-looks"></div><small id="n-lookhint"></small></div>
       ${row("r-lines", "lines", `<div class="fields" id="n-fields"></div>`)}
       <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
       ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
@@ -452,6 +453,8 @@ function newsForm(d, type){
       const r = await api.act("draft-preview", body());
       if(me !== turn || !img.isConnected) return;
       img.src = r.image; img.hidden = false; $("#n-example").hidden = true; err.textContent = ""; $("#n-caption").innerHTML = r.caption;
+      tip = { tpl:v("#n-tpl"), look:r.look };
+      if($(`#n-looks [data-look="${lookNow()}"]`)?.ariaPressed === "false") drawLooks();
       sheet.querySelectorAll("#n-caption a").forEach(a=>{ a.target = "_blank"; a.rel = "noopener"; });
     }catch(x){ if(me === turn && img.isConnected) err.textContent = x.message; }
     if(me === turn) img.style.opacity = 1;
@@ -482,9 +485,14 @@ function newsForm(d, type){
     $("#n-types").innerHTML = tiles(g, v("#n-tpl"));
     const t = $("#n-types [aria-pressed=true]");
     if(t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 40;
-    const looks = forms[v("#n-tpl")].looks;
+    drawLooks();
+  };
+  const drawLooks = ()=>{
+    const { looks, advise } = forms[v("#n-tpl")];
     $("#n-design").hidden = !looks;
-    if(looks) $("#n-looks").innerHTML = lookTiles(v("#n-tpl"), lookNow());
+    if(!looks) return;
+    $("#n-looks").innerHTML = lookTiles(v("#n-tpl"), lookNow());
+    $("#n-lookhint").textContent = advise ? "Бот радить дизайн під матч. Якщо вибрати тут, він лишить ваш." : "Бот сам чергує дизайни. Якщо вибрати тут, він лишить ваш.";
   };
   // Заголовок, текст і фото лишаються, змінюються лише картка та її поля
   const setType = (k, lines)=>{

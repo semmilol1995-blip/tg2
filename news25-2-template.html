@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* віч-на-віч: два великі портрети на панелях, під ними назви команд на світлому */
+.pane{top:0;width:446px;height:696px;overflow:hidden}
+.p1{left:60px;background:linear-gradient(#8b3df0,#3a1a78)}.p2{right:60px;background:linear-gradient(#b06bff,#5320b0)}
+.pane::before{content:"";position:absolute;inset:0;background:linear-gradient(122deg,transparent 16%,#ffffff2e 16.2% 30%,transparent 30.2% 36%,#ffffff1f 36.2% 40%,transparent 40.2% 66%,#ffffff24 66.2% 80%,transparent 80.2%)}
+.pane img{position:absolute;left:50%;transform:translateX(-50%);object-fit:contain}
+.faces .pane img{top:14px;width:380px;height:300px}
+.nofaces .pane img{top:170px;width:330px;height:330px}
+.face{top:0;height:696px;width:540px;overflow:hidden}.f1{left:0;width:680px}.f2{left:400px;width:680px}
+.face .cut{top:84px;height:1190px;filter:contrast(1.05) drop-shadow(0 0 22px #160a2b99)}
+.f1 .cut{left:283px}.f2 .cut{left:397px}
+.shade{left:0;right:0;top:424px;height:272px;background:linear-gradient(transparent,#0d0718d9)}
+.tags{left:60px;top:612px;width:960px;display:flex;gap:14px}
+.tags div{flex:1 1 auto;height:64px;padding:0 24px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:31px;white-space:nowrap;color:#160a2b;background:linear-gradient(100deg,#fff,#dcc6ff);clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+.tags div:empty{display:none}.tags .t{font:700 44px/1 Oswald;color:#fff;background:linear-gradient(100deg,#8b3df0,#a855f7)}
+.slab{left:0;right:0;top:696px;bottom:0;background:linear-gradient(122deg,transparent 20%,#8b3df014 20.1% 28%,transparent 28.1% 32%,#8b3df00f 32.1% 35%,transparent 35.1% 70%,#8b3df017 70.1% 80%,transparent 80.1%),linear-gradient(160deg,#fff,#dcc6ff)}
+.name{left:60px;width:960px;height:100px;display:flex;align-items:center;justify-content:center;color:#160a2b;font-size:110px;letter-spacing:-3px;white-space:nowrap}
+.n1{top:752px}.n2{top:876px}
+.vs{left:0;right:0;top:853px;height:22px;display:flex;align-items:center;justify-content:center;gap:18px;font-weight:900;font-size:22px;letter-spacing:4px;color:#8b3df0}
+.vs::before,.vs::after{content:"";width:150px;height:2px;background:#8b3df066}
+.cup{left:0;top:696px;width:1080px;height:52px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;letter-spacing:.5px;color:#fff;background:#160a2b}
+.base{color:#160a2b}.base path{fill:#160a2b}.base b{color:#5320b0}.bars{background:repeating-linear-gradient(122deg,#8b3df0 0 8px,transparent 8px 17px)}
+</style>
+</head>
+<body class="{{WITH}}">
+<div class="calm"></div>
+<div class="abs pane p1"><img src="{{LOGO1}}"></div><div class="abs pane p2"><img src="{{LOGO2}}"></div>
+<div class="abs face f1">{{HERO1}}</div><div class="abs face f2">{{HERO2}}</div>
+<div class="abs shade"></div>
+<div class="abs tags"><div class="t">{{TIME}}</div><div class="fit" data-w="400">{{STAGE}}</div><div>{{DAY}} | {{FORMAT}}</div></div>
+<div class="abs slab"></div>
+<div class="abs h name n1"><span class="fit" data-w="960">{{TEAM1}}</span></div>
+<div class="abs vs">VERSUS</div>
+<div class="abs h name n2"><span class="fit" data-w="960">{{TEAM2}}</span></div>
+<div class="abs cup"><span class="fit" data-w="940">{{CUP}}</span></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

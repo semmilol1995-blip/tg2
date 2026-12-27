@@ -16,7 +16,7 @@ body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'I
 .logo{position:absolute;object-fit:contain;filter:drop-shadow(0 0 50px #c58bff80)}
 .photo{position:absolute;object-fit:cover}
 /* автор фото: цього вимагають вільні ліцензії */
-.credit{position:absolute;right:26px;bottom:16px;max-width:900px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;font-size:17px;color:#ffffffb3;z-index:45}
+.credit{position:absolute;right:26px;top:14px;max-width:900px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;font-size:17px;color:#fff;background:#0b0514a6;padding:4px 12px;z-index:45}
 
 /* ---------- СЦЕНА: світло, велике слово за героєм, смугаста мітка ---------- */
 .scene{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse 62% 46% at 50% 34%,#9b45f5,#5320b0 46%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
@@ -29,6 +29,7 @@ body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'I
 /* скошена рубрика й смугаста мітка каналу */
 .chip{display:inline-block;padding:15px 34px 15px 30px;font-weight:900;font-size:30px;line-height:1;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap;color:#12061f;background:linear-gradient(100deg,#b76bff,#e3c8ff);clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
 .bars{display:inline-block;width:74px;height:26px;background:repeating-linear-gradient(122deg,#c58bff 0 8px,transparent 8px 17px)}
+/* середина низу (x 400-780, y 985-1060) на всіх картках порожня: там лого партнерів каналу */
 .base{position:absolute;left:60px;right:60px;bottom:40px;height:34px;display:flex;align-items:center;justify-content:space-between;z-index:40;font-weight:800;font-size:23px}
 .base span{display:flex;align-items:center;gap:11px}
 .base svg{width:27px;height:27px}
@@ -40,3 +41,5 @@ body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'I
 .num2{font-family:'Oswald',sans-serif;font-weight:700;line-height:1}
 .white{background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b}
 img[src$="#dark"]:not(.emblem){filter:drop-shadow(1.5px 0 0 #fffc) drop-shadow(-1.5px 0 0 #fffc) drop-shadow(0 1.5px 0 #fffc) drop-shadow(0 -1.5px 0 #fffc)!important}
+/* спокійне темне тло: ті самі смуги, але ледь помітні */
+.calm{position:absolute;inset:0;background:linear-gradient(122deg,transparent 18%,#c58bff12 18.1%,#c58bff05 25%,transparent 25.1% 29%,#c58bff0d 29.1% 31%,transparent 31.1% 66%,#c58bff10 66.1%,#c58bff04 76%,transparent 76.1% 79%,#c58bff0d 79.1% 81%,transparent 81.1%),radial-gradient(ellipse 90% 60% at 50% 0,#3a1a78,transparent 75%),#0d0718}
