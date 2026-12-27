@@ -9,12 +9,15 @@
 .logo{left:620px;top:110px;width:360px;height:360px}
 .photo{left:300px;top:0;width:780px;height:640px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%)}
 .floor{height:720px;background:linear-gradient(transparent,#0b0514f2 22%,#0b0514)}
-.top{left:60px;top:90px}
+.top{left:60px;top:64px}
 .title{font-size:134px;line-height:1.06;margin-bottom:26px}
-.list{left:60px;bottom:112px;width:960px;display:flex;flex-direction:column;gap:12px}
+.list{left:60px;bottom:112px;max-height:560px;width:960px;display:flex;flex-direction:column;gap:12px}
 .line{display:flex;align-items:center;gap:26px;min-height:98px;padding:14px 28px 14px 0;background:linear-gradient(90deg,#2a1550f2,#160a2be6);border-left:6px solid #b76bff}
 .line .num2{width:92px;text-align:center;font-size:56px;color:#c58bff;flex:none}
-.line p{font-weight:800;font-size:33px;line-height:1.18}
+.line p{font-weight:800;font-size:33px;line-height:1.18;flex:1}
+/* список не заходить на заголовок і дату: що більше новин, то нижчі рядки */
+.n2 .line{height:150px}.n2 .line p{font-size:40px}.n3 .line{height:130px}
+.n4 .line,.n5 .line{min-height:0;padding-top:4px;padding-bottom:4px}.n4 .line{height:114px}.n5 .line{height:92px}
 </style>
 </head>
 <body>
@@ -22,7 +25,7 @@
 {{VISUAL}}
 <div class="floor"></div>
 <div class="abs top"><div class="oswald title"><span class="w">Дайджест</span><br><span class="w">новин</span></div><div class="chip">{{DATE}}</div></div>
-<div class="abs list">{{ROWS}}</div>
+<div class="abs list n{{COUNT}}">{{ROWS}}</div>
 {{BASE}}
 {{GRAIN}}
 </body>

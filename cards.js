@@ -142,7 +142,7 @@ const BUILD = {
     const rows = lines.slice(1).map(l=>l.trim().toLowerCase().replace(/\s+/g," ")).filter(Boolean);
     const isSchedule = rows.some(l=>/\svs\s/.test(l));
     if(!rows.length) throw new InputError("❌ Додай хоча б один матч");
-    if(rows.length > 12) throw new InputError("❌ На картку вміщується до 12 матчів");
+    if(rows.length > 8) throw new InputError("❌ На картку вміщується до 8 матчів");
 
     const cards = rows.map(line=>{
       const m = isSchedule
@@ -160,7 +160,7 @@ const BUILD = {
     return {
       DATE:new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" }),
       TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
-      TOURNAMENT:up(lines[0]), MATCHES:cards.join("\n"), SIZE:rows.length <= 5 ? "big" : rows.length > 8 ? "two" : "", HALF:Math.ceil(rows.length / 2)
+      TOURNAMENT:up(lines[0]), MATCHES:cards.join("\n"), SIZE:rows.length <= 2 ? "big few" : rows.length <= 5 ? "big" : rows.length > 8 ? "two" : "", HALF:Math.ceil(rows.length / 2)
     };
   },
 
@@ -182,7 +182,7 @@ const BUILD = {
     if(!text){ text = label; label = "НОВИНА"; }
     if(!text) throw new InputError("❌ Додай текст новини");
     const v = visual || await needVisual({ image, text }), a = await around(v, lines.join(" "), hero);
-    return { LABEL:up(strip(label)), TEXT:twoTone(text), VISUAL:v, BEHIND:a.ghost, BADGE:a.badge };
+    return { LABEL:up(strip(label)), TEXT:twoTone(text), VISUAL:v, BEHIND:a.ghost.replace('data-w="1000"', 'data-w="880"'), BADGE:a.badge };
   },
 
   async news17(lines, image, visual, hero){
@@ -215,8 +215,9 @@ const BUILD = {
   async news20(lines){
     const name = (lines[0] || "").trim(), rows = rowsOf(lines, 2);
     if(!name || rows.length < 2 || rows.length > 6) throw new InputError("❌ Потрібно: гравець або команда, підзаголовок, далі від 2 до 6 рядків «число підпис»");
-    const boxes = rows.map(r=>{ const [n, label] = pair(r); return `<div class="box"><span class="num2 fit" data-w="230">${esc(n)}</span><b>${esc(label)}</b></div>`; }).join("");
-    const p = await A.findPlayer(name), shared = { SUBTITLE:up(lines[1]), BOXES:boxes };
+    const p = await A.findPlayer(name);
+    const boxes = rows.map(r=>{ const [n, label] = pair(r); return `<div class="box"><span class="num2 fit" data-w="230">${esc(n)}</span><b class="fit" data-w="${p ? 214 : 250}">${esc(label)}</b></div>`; }).join("");
+    const shared = { SUBTITLE:up(lines[1]), BOXES:boxes, COLS:rows.length === 4 ? 2 : Math.min(rows.length, 3) };
     if(p) return { ...shared, MODE:"solo", TITLE:`<span class="w">${up(p.name)}</span>`, TITLE_W:960, VISUAL:emblem(p.team) + await cutOf(p) };
     const five = await A.teamPlayers(name);
     if(!five) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
@@ -233,7 +234,7 @@ const BUILD = {
       const [nick, label] = pair(row), p = await needPlayer(nick);
       return `<div class="one"><div class="cell">${emblem(p.team)}${await cutOf(p)}</div><div class="white"><span class="fit" data-w="${Math.floor(960 / cols) - 40}">${up(label || p.name)}</span></div></div>`;
     }));
-    return { TITLE:twoTone(lines[0]), SUBTITLE:up(lines[1]), CARDS:cards.join(""), SIZES:`--n:${cols};--more:${rows.length <= 3 ? 420 : 170}px` };
+    return { TITLE:twoTone(lines[0]), SUBTITLE:up(lines[1]), CARDS:cards.join(""), SIZES:`--n:${cols};--more:${rows.length <= 3 ? 420 : 170}px;--h:${rows.length <= 3 ? 680 : 312}px` };
   },
 
   async news22(lines, image){
@@ -247,7 +248,7 @@ const BUILD = {
   async news23(lines, image){
     const hero = (lines[1] || "").trim(), rows = rowsOf(lines, 2);
     if(!lines[0]?.trim() || rows.length < 2 || rows.length > 5) throw new InputError("❌ Потрібно: дата, герой, далі від 2 до 5 коротких новин");
-    return { DATE:up(lines[0]), VISUAL:await needVisual({ image, hero }), ROWS:rows.map((r, i)=>`<div class="line"><span class="num2">${i + 1}</span><p>${twoTone(r)}</p></div>`).join("") };
+    return { DATE:up(lines[0]), VISUAL:await needVisual({ image, hero }), ROWS:rows.map((r, i)=>`<div class="line"><span class="num2">${i + 1}</span><p class="fitbox" data-h="${[0, 0, 120, 102, 104, 82][rows.length]}">${twoTone(r)}</p></div>`).join(""), COUNT:rows.length };
   },
 
   async news24(lines, image, visual, hero){
@@ -307,7 +308,7 @@ const FORMS = {
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
   news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Результати: «nrg 2:0 b8».",
-    example:"BLAST Open Lisbon\nnavi vs faze 13:00 bo3\nfaze vs tyloo 15:30 bo3", fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
+    example:"BLAST Open Lisbon\nnavi vs faze 13:00 bo3\nfaze vs tyloo 15:30 bo3", fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:8 } },
   news6:{ name:"Вето мап", group:"match", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
     fields:[F("Команди"), F("Турнір"), FORMAT], rows:{ label:"Мапи", cols:["Мапа, дія, команда"], min:1, max:7 } },

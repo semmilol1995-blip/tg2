@@ -21,8 +21,8 @@
 .vs{left:402px;top:424px;display:flex;flex-direction:column;gap:22px}
 .vs div{display:flex;align-items:center;gap:16px;font-size:38px;height:76px}.vs img{width:70px;height:70px;object-fit:contain}
 .vs span{width:172px;line-height:1.05}
-.vs .lose{opacity:.55}
-.sub{left:60px;top:676px;font-weight:800;font-size:25px;color:#dcc6ff;white-space:nowrap}
+.vs .lose span{opacity:.6}
+.sub{left:60px;bottom:368px;width:590px;font-weight:800;font-size:25px;line-height:1.2;color:#dcc6ff}
 .maps{left:60px;top:724px;width:560px;height:244px;display:flex;flex-direction:column;gap:8px}
 .map{flex:1;display:flex;align-items:center;gap:18px;padding:0 22px}
 .map .pic{display:none}.map .in{background:linear-gradient(100deg,#2a1550,#160a2b)}
@@ -45,7 +45,7 @@
 <div class="abs chip">Перемога</div>
 <div class="abs num2 score {{FORMAT_CLASS}} fit" data-s="{{SCORE1}}" data-w="322"><span class="w">{{SCORE1}}:{{SCORE2}}</span></div>
 <div class="abs vs {{FORMAT_CLASS}}"><div class="h {{CLASS1}}"><img src="{{TEAM1_LOGO}}"><span class="fitbox" data-h="64" data-min="14">{{TEAM1}}</span></div><div class="h {{CLASS2}}"><img src="{{TEAM2_LOGO}}"><span class="fitbox" data-h="64" data-min="14">{{TEAM2}}</span></div></div>
-<div class="abs sub fit" data-w="600">{{SUB}}</div>
+<div class="abs sub fitbox" data-h="62" data-min="18">{{SUB}}</div>
 <div class="abs maps {{FORMAT_CLASS}}">{{MAPS}}</div>
 {{BASE}}
 {{GRAIN}}

@@ -61,7 +61,7 @@ const glue = (s)=>s.replace(/(^|\s)(\S{1,2}) (?=\S)/g, "$1$2\u00a0");
 const span = (cls, s)=>s.trim() ? `<span class="${cls}">${esc(glue(s.trim()))}</span>` : "";
 
 function twoTone(s){
-  const text = String(s || "").replace(/\s+/g, " ").trim();
+  const text = String(s || "").replace(/\s+/g, " ").trim().replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0");   // 1 250 000 не ділимо між рядками
   if(/\*[^*]+\*/.test(text))
     return text.split(/(\*[^*]+\*)/).map(p=>/^\*.+\*$/.test(p) ? span("p", p.slice(1, -1)) : span("w", p.replace(/\*/g, ""))).filter(Boolean).join(" ").replace(/ (<span class="[wp]">[?!.,:;])/g, "$1");
   const words = strip(text).split(" ");

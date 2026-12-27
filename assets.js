@@ -9,7 +9,12 @@ const RAW = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/";
 const TTL = 5 * 60 * 1000;
 
 const norm = (s)=>String(s || "").toLowerCase().replace(/[^a-z0-9]/g,"");
-const short = (s)=>norm(String(s || "").toLowerCase().replace(/^(the|team)\s+/,""));
+// Повна назва й скорочення це одна команда: PARIVISION і pv, Natus Vincere і navi. Ключ: як пишуть, значення: ім'я файла в logos
+const SAME = { parivision:"pv", natusvincere:"navi", betboom:"bb", virtuspro:"vp", ninjasinpyjamas:"nip", gaimingladiators:"gg", thunderdownunder:"thd", fq:"flyquest", eye:"eyeballers", aur:"aurora", vit:"vitality", flc:"falcons", gl:"gamerlegion", ic:"innercircle", m8:"gentlemates", passion:"passionua" };
+const short = (s)=>{
+  const n = norm(String(s || "").toLowerCase().replace(/^(the|team)\s+/,"").replace(/(\S)\s+(team|esports?|gaming|clan)$/,"$1"));
+  return Object.hasOwn(SAME, n) ? SAME[n] : n;
+};
 
 const MIME = { ".png":"image/png", ".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".webp":"image/webp" };
 
@@ -37,7 +42,9 @@ const dataUri = (file)=>file
   : "";
 
 const hasLogo = (team)=>!!(LOGOS[norm(team)] || LOGOS[short(team)]);
-const getLogo = (team)=>dataUri(LOGOS[norm(team)] || LOGOS[short(team)] || LOGOS.default);
+// темні логотипи губляться на темному фоні: позначка #dark дає їм світлий контур (theme.css)
+const DARK = new Set(["hotu", "thd", "passionua", "wildcard"]);
+const getLogo = (team)=>dataUri(LOGOS[norm(team)] || LOGOS[short(team)] || LOGOS.default) + (hasLogo(team) && (DARK.has(norm(team)) || DARK.has(short(team))) ? "#dark" : "");
 const mapCache = {};
 async function getMap(name){
   const key = norm(name);
