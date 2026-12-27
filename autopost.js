@@ -581,9 +581,8 @@ async function put(id, v){
   return id;
 }
 // Чернетка з турніру (events.js): створюється й оновлюється без повідомлення в чат. Уже надіслану лише перемальовуємо.
-// Напис «Source: PandaScore» вимагають правила PandaScore, стаття 6.4
 async function quiet(id, v){
-  const fresh = !id, d = fresh ? { ...blank(v.title), madeAt:Date.now(), tag:"РОЗКЛАД", text:"Source: PandaScore", showSource:false } : editable(id), was = cardOf(d).key;
+  const fresh = !id, d = fresh ? { ...blank(v.title), madeAt:Date.now(), tag:"РОЗКЛАД", text:"", showSource:false } : editable(id), was = cardOf(d).key;
   Object.assign(d, v);
   if(fresh || !d.ownLook || cardOf(d).key !== was) await chooseLook(d);
   if(fresh) state.drafts[id = String(state.next++)] = d;

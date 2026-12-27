@@ -383,9 +383,8 @@ const POST = {
     const f = await photo.link(text(b.url, 1500), MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
-  "events":async ()=>({ ready:events.ready(), events:events.list() }),
-  "event-add":(b)=>events.add(text(b.url, 300), b.serie),
-  "event-refresh":(b)=>events.refresh(String(b.id)),
+  "events":async ()=>({ events:events.list() }),
+  "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone),
   "event-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
@@ -504,7 +503,7 @@ function start(b){
   if(env.DASH_PASSWORD.length < 10) return console.log("Дашборд вимкнено: DASH_PASSWORD має бути від 10 символів");
   load(); save(); sweep();
   autopost.configure(news);
-  events.start(b);
+  events.start();
   A.names().then(n=>{ known = n; }).catch(e=>console.log("DASH:", e.message));
   const server = http.createServer((req, res)=>route(req, res).catch(e=>{
     if(!(e instanceof Bad)) console.log("DASH HTTP:", e.message);
