@@ -20,6 +20,7 @@ const ICON = { home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('
   advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
   setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>') };
 
+let fresh = false;                // чекаємо, поки бот підготує свіжі новини
 let S = null, net = "telegram", days = 30, feed = "", queue = "wait", drawn = "";
 
 /* ---------- ЗВ'ЯЗОК ---------- */
@@ -55,6 +56,7 @@ async function refresh(force){
   let next = 60e3;
   try{
     S = await api.state();
+    if(fresh && !S.busy.includes("latest")){ fresh = false; toast(S.latest); }
     const typing = tab() === "setup" && $("form[data-dirty]", $("#app"));
     if(force || !typing) render(force);
     if(S.busy.length || S.videos.some(v=>Object.values(v.targets).some(t=>t.status === "working"))) next = 4000;
@@ -243,7 +245,7 @@ const VIEW = {
     const isNews = (x)=>"raw" in x;
     const lists = { wait:w.filter(d=>!d.publishAt), plan:plan.sort((a, b)=>a.publishAt - b.publishAt), video:S.videos.filter(v=>!v.publishAt), done:S.drafts.filter(d=>["published", "unsure"].includes(d.status)), noise };
     const l = lists[queue], names = { wait:`Чекають (${lists.wait.length})`, plan:`Заплановані (${lists.plan.length})`, video:`Відео (${lists.video.length})`, done:"Опубліковані", noise:`Відсіяні (${noise.length})` };
-    return { body:`<div class="btns"><button class="btn main" data-do="new-news">Нова новина</button><button class="btn main" data-do="new-video">Нове відео</button><button class="btn" data-do="check">Перевірити джерела</button></div>
+    return { body:`<div class="btns"><button class="btn main" data-do="new-news">Нова новина</button><button class="btn main" data-do="new-video">Нове відео</button><button class="btn" data-do="latest" ${S.can.claude && !S.busy.includes("latest") ? "" : "disabled"}>${S.busy.includes("latest") ? "Готую новини…" : "Свіжі новини"}</button><button class="btn" data-do="check">Перевірити джерела</button></div>
       <section>${pick("queue", names, queue)}<div style="height:14px"></div>${!l.length ? `<div class="panel">` + empty({ wait:"Черга порожня", plan:"Нічого не заплановано", video:"Відео ще немає", done:"Публікацій ще немає", noise:"Нічого не відсіяно" }[queue], { wait:"Бот сам приносить новини з джерел у налаштуваннях. Можна створити й свою.", plan:"Натисніть «Запланувати» на новині або оберіть час для відео.", video:"Одне відео можна надіслати одразу в YouTube, TikTok і Telegram.", done:"Тут буде все, що вийшло в канал.", noise:"Тут будуть реклама й повтори з Telegram-каналів та сайтів." }[queue]) + `</div>`
         : queue === "done" ? `<div class="panel">${table(["Назва", "Канал", "Дата", "", "Статус"], l.map(d=>`<tr><td>${esc(d.title)}${d.error ? `<br><small class="err">${esc(d.error)}</small>` : ""}</td><td>${label("telegram")}</td><td>${d.publishedAt ? full(d.publishedAt) : ""}</td><td></td><td>${d.status === "published" ? badge("ok", "Опубліковано") : badge("no", "Невідомо")}</td></tr>`))}</div>`
         : queue === "noise" ? `<div class="panel"><ul class="list">${l.map(d=>`<li><h3>${esc(d.title)}</h3><button class="btn" data-do="restore" data-v="${d.id}">Взяти</button><div class="meta wide"><a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a><span>${esc(d.reason)}</span></div></li>`).join("")}</ul></div>`
@@ -435,6 +437,7 @@ const DO = {
   reload:()=>refresh(true), net:(v)=>{ net = v; render(true); }, days:(v)=>{ days = +v; render(true); }, feed:(v)=>{ feed = v; render(true); }, queue:(v)=>{ queue = v; render(true); },
   refresh:()=>go("refresh", { what:"stats" }, "Оновлюю статистику"), niche:()=>go("refresh", { what:"niche" }, "Аналізую нішу"),
   plan:async ()=>{ toast("Claude складає план, це до хвилини"); await go("plan", {}, "План готовий"); },
+  latest:async ()=>{ await api.act("news-latest"); fresh = true; queue = "wait"; toast("Готую до 4 свіжих новин з HLTV і dust2.us. Вони з'являтимуться тут по одній."); await refresh(true); },
   check:async ()=>{ toast("Перевіряю джерела, це може тривати кілька хвилин"); const r = await api.act("news-check"); toast(r.made ? `Нових чернеток: ${r.made}` : "Нових новин немає"); refresh(true); },
   watch:(v)=>go("settings", { ...S.settings, youtube:[...S.settings.youtube, v] }, "Канал додано"),
   disconnect:(v)=>ask("Від'єднати акаунт?", "Статистика перестане оновлюватися. Зібрані дані залишаться.", "Від'єднати", ()=>api.act("disconnect", { app:v })),
