@@ -119,8 +119,9 @@ async function playerPhoto(p){
 // П'ятеро гравців команди в порядку base.json: центр, зліва, справа, краї
 async function teamPlayers(team){
   const base = await loadBase("base.json"), base2 = await loadBase("base2.json");
-  const key = Object.keys(base).find(k => norm(k) === norm(team) || short(k) === short(team));
-  if(!key) return null;
+  const keyIn = (b)=>Object.keys(b).find(k => norm(k) === norm(team) || short(k) === short(team)), key = keyIn(base);
+  // команди немає в base.json (FlyQuest, Red Canids): беремо її склад із base2.json
+  if(!key) return base2[keyIn(base2)]?.filter(p => p && p.img).slice(0, 5) || null;
   const all = Object.values(base2).flat().filter(p => p && p.img);
   const id = (u)=>String(u).split("?")[0];
   return base[key].slice(0, 5).map(url => all.find(p => id(p.img) === id(url)) || { name:"", img:url });
