@@ -243,10 +243,20 @@ function logged(req){
   const [until, mac] = ((req.headers.cookie || "").match(/(?:^|;\s*)dash=([^;]+)/) || ["", ""])[1].split(".");
   return +until > Date.now() && same(mac, sign(until));
 }
+// Дані запуску Mini App. Підпис: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+function fromAdmin(data){
+  if(!env.TOKEN) return false;
+  const q = new URLSearchParams(data), hash = q.get("hash") || "";
+  q.delete("hash");
+  const line = [...q].map(([k, v])=>`${k}=${v}`).sort().join("\n");
+  const mac = crypto.createHmac("sha256", crypto.createHmac("sha256", "WebAppData").update(env.TOKEN).digest()).update(line).digest("hex");
+  if(!same(hash, mac) || Math.abs(Date.now() / 1000 - Number(q.get("auth_date"))) > 3600) return false;
+  try{ return autopost.ADMINS.includes(String(JSON.parse(q.get("user")).id)); }catch(e){ return false; }
+}
 let fails = [];
 
 /* ---------- HTTP ---------- */
-const FILES = { "/":["dash.html", "text/html; charset=utf-8"], "/dash.css":["dash.css", "text/css; charset=utf-8"], "/dash-app.js":["dash-app.js", "text/javascript; charset=utf-8"],
+const FILES = { "/":["dash.html", "text/html; charset=utf-8"], "/dash.css":["dash.css", "text/css; charset=utf-8"], "/dash-app.js":["dash-app.js", "text/javascript; charset=utf-8"], "/dash-match.js":["dash-match.js", "text/javascript; charset=utf-8"], "/dash-editor.js":["dash-editor.js", "text/javascript; charset=utf-8"],
   "/dash-manifest.json":["dash-manifest.json", "application/manifest+json"], "/dash-icon.png":["dash-icon.png", "image/png"], ...Object.fromEntries(["cyrillic", "latin"].map(s=>[`/dash-inter-${s}.woff2`, [`dash-inter-${s}.woff2`, "font/woff2"]])) };
 class Bad extends Error { constructor(m, code = 400){ super(m); this.code = code; } }
 
@@ -273,12 +283,13 @@ function keepUpload(f){
 // Поля редактора новин. media: немає — фото лишається, "" — прибрати, id — замінити
 function fields(b){
   const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
-  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), lead:text(b.lead, 300), text:text(b.text, 900), author:text(b.author, 40), hero:text(b.hero, 40),
+  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 1200)), author:text(b.author, 40), hero:text(b.hero, 40),
     emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
-  else if(b.media){
-    const m = uploads.get(b.media);
+  else if(b.media && b.media !== "telegram"){
+    // щойно завантажене або те, що вже було на чернетці: так працює «Скасувати» в редакторі
+    const old = /^[\da-f]{24}\.(jpeg|png|webp)$/.exec(b.media), file = old && path.join(MEDIA, b.media), m = uploads.get(b.media) || file && fs.existsSync(file) && { file, mime:"image/" + old[1], credit:text(b.credit, 200) };
     if(!m || !/^image\/(png|jpeg|webp)$/.test(m.mime)) throw new Bad("Додайте фото PNG, JPEG або WebP");
     v.photo = m;
   }
@@ -309,7 +320,7 @@ async function warm(){
   for(const d of autopost.list().filter(d=>d.status === "new").slice(0, 20)) await autopost.thumb(d.id).catch(()=>{});
   for(const [key, f] of Object.entries(FORMS)) for(const name of [key, ...(f.looks || []).slice(1).map((_, i)=>`${key}_${i + 2}`)]) await example(name, true).catch(()=>{});
 }
-let known = { players:[], teams:[], maps:[] };
+let known = { players:[], teams:[], maps:[], clubs:[] };
 function view(){
   const drafts = autopost.list(), noise = drafts.filter(d=>d.status === "filtered");
   return {
@@ -344,13 +355,12 @@ const POST = {
     save();
   },
   "draft":async (b)=>{
-    const v = fields(b), id = await autopost.put(b.id ? String(b.id) : "", v);
-    if(v.photo) uploads.delete(b.media);
-    return { id };
+    return autopost.put(b.id ? String(b.id) : "", fields(b));
   },
-  "draft-preview":async (b)=>{
-    const r = await autopost.preview(b.id ? String(b.id) : "", fields(b));
-    return { image:"data:image/webp;base64," + r.image.toString("base64"), caption:r.caption, look:r.look };
+  "draft-revise":async (b)=>{
+    const wish = text(b.wish, 500);
+    if(!wish) throw new Bad("Напишіть, що змінити");
+    return autopost.revise(b.id ? String(b.id) : "", { title:text(b.title, 140), body:text(b.body, 1200) }, wish);
   },
   "draft-rewrite":async (b)=>{
     const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
@@ -449,6 +459,12 @@ async function route(req, res){
     const until = Date.now() + 30 * S.DAY;
     return send(200, "{}", undefined, cookie(until + "." + sign(until), 30 * 86400));
   }
+  // Дашборд, відкритий кнопкою в боті: Telegram підписує, хто саме його відкрив, тож пароль не потрібен
+  if(req.method === "POST" && p === "/api/telegram-login"){
+    if(!fromAdmin(String((await json(req)).data || ""))) throw new Bad("Увійдіть з паролем", 401);
+    const until = Date.now() + 30 * S.DAY;
+    return send(200, "{}", undefined, cookie(until + "." + sign(until), 30 * 86400));
+  }
   if(!logged(req)){ if(p.startsWith("/auth/")) return send(302, "", undefined, { Location:"/" }); throw new Bad("Увійдіть", 401); }
   if(req.method === "POST" && p === "/api/logout") return send(200, "{}", undefined, cookie("", 0));
 
@@ -475,6 +491,8 @@ async function route(req, res){
   if(req.method === "GET" && p === "/api/state") return ok(view());
   const pic = p.match(/^\/api\/draft\/(\d+)\.(?:webp|png)$/);
   if(req.method === "GET" && pic){ const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
+  const icon = p.match(/^\/api\/(logo|map)\/([^/]{1,60})\.webp$/);
+  if(req.method === "GET" && icon){ const data = await A.icon(icon[1], decodeURIComponent(icon[2])); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":"private, max-age=86400" }); }
   const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
   if(req.method === "GET" && ex){ const [key, look = "1"] = ex.split("_"); if(!Object.hasOwn(FORMS, key) || look !== "1" && !(/^[2-9]$/.test(look) && +look <= FORMS[key].looks?.length)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
@@ -498,8 +516,8 @@ function start(b){
   if(!env.DASH_PASSWORD) return console.log("Дашборд вимкнено: задай DASH_PASSWORD");
   if(env.DASH_PASSWORD.length < 10) return console.log("Дашборд вимкнено: DASH_PASSWORD має бути від 10 символів");
   load(); save(); sweep();
-  autopost.configure(news);
-  A.names().then(n=>{ known = n; }).catch(e=>console.log("DASH:", e.message));
+  autopost.configure(news, publicUrl);
+  Promise.all([A.names(), A.clubs()]).then(([n, clubs])=>{ known = { ...n, clubs }; }).catch(e=>console.log("DASH:", e.message));
   const server = http.createServer((req, res)=>route(req, res).catch(e=>{
     if(!(e instanceof Bad)) console.log("DASH HTTP:", e.message);
     if(res.headersSent) return res.destroy();
