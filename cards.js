@@ -2,21 +2,11 @@
 const { render, page, esc, strip, twoTone, read } = require("./render");
 const A = require("./assets");
 
-const NEWS_TEMPLATES = {};
-
-NEWS_TEMPLATES["news"] = "news-template.html";
-NEWS_TEMPLATES["news9"] = "news9-template.html";
-NEWS_TEMPLATES["news10"] = "news10-template.html";
-
-for (let i = 1; i <= 24; i++) {
-  NEWS_TEMPLATES[`news${i}`] = `news${i}-template.html`;
-}
-
 // Помилка у введених даних: текст бачить користувач
 class InputError extends Error {}
 
 // Картки, яким не потрібне фото
-const NO_PHOTO = ["news4","news5","news6","news8","news11","news12","news18","news19","news20","news21"];
+const NO_PHOTO = ["news4","news6","news8","news11","news18","news19","news20","news21"];
 // Картки, де фото обов'язкове. Решта можуть узяти гравця з бази
 const NEED_PHOTO = ["news10"];
 
@@ -71,33 +61,10 @@ const figure = (text)=>(text.match(/(?<![\p{L}\d.,:-])(?:\d+ (?:з|із) \d+|[$�
 
 const BUILD = {
 
-  // visual: готова картинка для сайту й автопостингу; без неї шукаємо в тексті
-  async news(lines, image, visual){
-    let label = (lines[0] || "").trim(), text = (lines[1] || "").trim();
-    if(!text){ text = label; label = "НОВИНА"; }
-    if(!text) throw new InputError("❌ Додай текст новини");
-    return { LABEL:up(strip(label)), TEXT:twoTone(text), VISUAL:visual || await needVisual({ image, text }) };
-  },
-
   async news10(lines, image){
     const label = strip(lines[0]) || "НОВИНА";
     const word = label.split(" ")[0];
     return { GHOST:up(word), CHIP:word === label ? "" : `<div class="abs chip">${up(label)}</div>`, IMAGE:image };
-  },
-
-  async news1(lines, image, visual){
-    const text = (lines[0] || "").trim(), nick = (lines[1] || "").trim();
-    if(!text) throw new InputError("❌ Додай текст цитати");
-    return { TEXT:twoTone(text), TEXT_PLAIN:esc(strip(text)), AUTHOR:esc(nick),
-      MODE:image || /class="photo"/.test(visual) ? "has-photo" : "", VISUAL:visual || await needVisual({ image, nick }) };
-  },
-
-  async news3(lines, image, visual){
-    const text = lines.join(" ").trim();
-    if(!text) throw new InputError("❌ Додай текст факту");
-    const m = await A.mentioned(text), v = visual || await needVisual({ image, text });
-    return { TEXT:twoTone(text), VISUAL:v,
-      TEAM_LOGO_IMG:m.team && !v.startsWith('<img class="logo"') ? `<img class="abs team" src="${A.getLogo(m.team)}">` : "" };
   },
 
   async news4(lines){
@@ -198,27 +165,21 @@ const BUILD = {
     };
   },
 
-  async news12(lines){
-    const rows = lines.map(l=>l.trim()).filter(Boolean);
-    if(rows.length < 5) throw new InputError("❌ Потрібно 2 рядки заголовка і 3 гравці: нік рейтинг");
-    let cards = "";
-    for(let i=0;i<3;i++){
-      const [nick, rating = ""] = rows[2+i].split(/\s+/);
-      const p = await A.findPlayer(nick);
-      if(!p) throw new InputError(`❌ Гравця «${nick}» немає в base2.json`);
-      cards += `<div class="col c${i+1}"><div class="pic"><div class="h num">${i+1}</div>${A.pic("cut", await A.playerPhoto(p))}<div class="fade"></div><img class="tl" src="${A.getLogo(p.team)}"><div class="h nick fit">${up(p.name)}</div></div><div class="rate"><span class="h">${esc(rating)}</span><b>RATING 3.0</b></div></div>`;
-    }
-    return { TITLE:twoTone(rows[0]), SUBTITLE:up(rows[1]), CARDS:cards };
-  },
-
+  // visual: готова картинка для сайту й автопостингу; без неї шукаємо в тексті
   async news16(lines, image, visual, hero){
-    const v = await BUILD.news(lines, image, visual), a = await around(v.VISUAL, lines.join(" "), hero);
-    return { ...v, BEHIND:a.ghost, BADGE:a.badge };
+    let label = (lines[0] || "").trim(), text = (lines[1] || "").trim();
+    if(!text){ text = label; label = "НОВИНА"; }
+    if(!text) throw new InputError("❌ Додай текст новини");
+    const v = visual || await needVisual({ image, text }), a = await around(v, lines.join(" "), hero);
+    return { LABEL:up(strip(label)), TEXT:twoTone(text), VISUAL:v, BEHIND:a.ghost, BADGE:a.badge };
   },
 
   async news17(lines, image, visual, hero){
-    const v = await BUILD.news1(lines, image, visual), nick = strip(lines[1]);
-    return { ...v, BEHIND:(await around(v.VISUAL, "", nick || hero)).emblem, AUTHOR_CHIP:nick ? `<div class="chip author">${esc(nick)}</div>` : "" };
+    const text = (lines[0] || "").trim(), nick = strip(lines[1]);
+    if(!text) throw new InputError("❌ Додай текст цитати");
+    const v = visual || await needVisual({ image, nick });
+    return { TEXT:twoTone(text), VISUAL:v,
+      BEHIND:(await around(v, "", nick || hero)).emblem, AUTHOR_CHIP:nick ? `<div class="chip author">${esc(nick)}</div>` : "" };
   },
 
   async news18(lines){
@@ -284,27 +245,32 @@ const BUILD = {
     if(!text) throw new InputError("❌ Додай текст факту");
     const number = one ? figure(strip(text)) || "Факт" : lines[0].trim();
     const v = visual || await needVisual({ image, text });
-    return { NUMBER:esc(number), TEXT:twoTone(text), VISUAL:v, BEHIND:(await around(v, text, hero)).emblem };
+    return { NUMBER:esc(number), CHIP:number === "Факт" ? "" : `<div class="abs chip">Факт</div>`, TEXT:twoTone(text), VISUAL:v, BEHIND:(await around(v, text, hero)).emblem };
   }
 };
-BUILD.news9 = BUILD.news;
-BUILD.news2 = BUILD.news1;
-BUILD.news5 = BUILD.news4;
-BUILD.news13 = BUILD.news14 = BUILD.news15 = BUILD.news;
+
+// Старі картки, які замінили нові. Їхні команди й збережені чернетки працюють далі
+const REPLACED = { news:"news16", news9:"news16", news13:"news16", news14:"news16", news15:"news16", news1:"news17", news2:"news17", news3:"news24", news5:"news4", news12:"news19" };
+function modern(key, lines){
+  if(!Object.hasOwn(REPLACED, key)) return { key, lines };
+  const rows = lines.map(l=>l.trim()).filter(Boolean);
+  if(key === "news3") lines = [rows.join(" ")];                                                  // у старому факті весь текст був одним заголовком
+  if(key === "news12") lines = [rows[0] || "", rows[1] || "", "Rating 3.0", "-", ...rows.slice(2, 5)];   // у топі додались назва показника й примітка
+  return { key:REPLACED[key], lines };
+}
 
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
   const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(NEWS_TEMPLATES[key], { ...vars, CREDIT:extra.credit || "" }));
+  return render(page(`${key}-template.html`, { ...vars, CREDIT:extra.credit || "" }));
 }
 
 /* Картки для редактора на сайті й прикладів у боті.
    kind: які поля показати. news: рубрика й заголовок, fact: заголовок, quote: цитата й автор, frame: рубрика й фото, lines: свої поля
    group: розділ плиток, fields і rows: поля картки lines по порядку рядків, auto: заголовок поста, якщо власник не написав свій */
-const GROUPS = { news:"Новини", stats:"Гравці й топи", match:"Матчі", old:"Класичні" };
+const GROUPS = { news:"Новини", stats:"Гравці й топи", match:"Матчі" };
 const F = (label, type = "text", more = {})=>({ label, type, ...more });
 const FORMAT = F("Формат", "text", { def:"bo3" }), PLAYER = F("Гравець", "player");
-const MVP = { kind:"lines", group:"old", auto:"MVP: {0}", example:"ropz\n1.42\n+18\n88.4", fields:[PLAYER, F("Рейтинг"), F("K-D"), F("ADR"), F("Підпис", "text", { opt:true })] };
 const FORMS = {
   news16:{ name:"Новина", group:"news", kind:"news", example:"ОФІЦІЙНО\nSpirit *прощаються із zont1x*" },
   news17:{ name:"Цитата", group:"news", kind:"quote", example:"Ми так і не показали *своє справжнє обличчя*\napEX" },
@@ -314,8 +280,10 @@ const FORMS = {
   news23:{ name:"Дайджест", group:"news", kind:"lines", auto:"Дайджест новин, {0}", hint:"*Слова в зірочках* стануть фіолетовими.",
     example:"26 грудня\nlatto\nlatto вперше у топ-20 HLTV: *17 місце*\nSpirit *прощаються із zont1x*\nHUASOPEEK офіційно *перейшов до Legacy*",
     fields:[F("Дата", "date"), F("Хто на картці", "hero")], rows:{ label:"Новини", cols:["Коротка новина"], min:2, max:5 } },
+  news10:{ name:"Фото в рамці", group:"news", kind:"frame", photo:true, example:"ОНОВЛЕННЯ" },
   news20:{ name:"Статистика", group:"stats", kind:"lines", auto:"{0}: {1}", example:"latto\n17 місце в топ-20 HLTV 2026\n1.15 Rating 3.0\n0.73 KPR\n78.0 ADR\n75.3% KAST",
     fields:[F("Гравець або команда", "hero"), F("Підзаголовок")], rows:{ label:"Показники", cols:["Число", "Підпис"], min:2, max:6 } },
+  news4:{ name:"MVP", group:"stats", kind:"lines", auto:"MVP: {0}", example:"ropz\n1.42\n+18\n88.4", fields:[PLAYER, F("Рейтинг"), F("K-D"), F("ADR"), F("Підпис", "text", { opt:true })] },
   news19:{ name:"Топ-3, 4, 5", group:"stats", kind:"lines", auto:"{0}", hint:"*Слова в зірочках* стануть фіолетовими.",
     example:"ТОП-5 *за атаку*\nРейтинг гравців на T-side у 2026 році\nRating 3.0\nСтатистика: HLTV\ndonk 1.33\nZywOo 1.32\nm0NESY 1.20\nmolodoy 1.17\nKSCERATO 1.16",
     fields:[F("Заголовок на картці"), F("Підзаголовок", "text", { opt:true }), F("Назва показника", "text", { def:"Rating 3.0" }), F("Примітка внизу", "text", { opt:true })], rows:{ label:"Гравці, від першого місця", cols:["Гравець", "Число"], type:"player", min:3, max:5 } },
@@ -325,7 +293,7 @@ const FORMS = {
   news22:{ name:"Список", group:"stats", kind:"lines", auto:"{0}", hint:"Замість гравця можна поставити «?». Його рядок у списку виділиться сам.",
     example:"17 місце HLTV *за останні роки*\nlatto\n2022 frozen\n2023 Magisk\n2024 Jimpphat\n2025 torzsi\n2026 latto",
     fields:[F("Заголовок на картці"), F("Гравець", "player", { def:"?" })], rows:{ label:"Рядки", cols:["Рік або місце", "Назва"], min:3, max:10 } },
-  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Для цієї картки потрібне фото.",
+  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
   news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Результати: «nrg 2:0 b8».",
@@ -333,23 +301,12 @@ const FORMS = {
   news6:{ name:"Вето мап", group:"match", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
     fields:[F("Команди"), F("Турнір"), FORMAT], rows:{ label:"Мапи", cols:["Мапа, дія, команда"], min:1, max:7 } },
-  news11:{ name:"Чемпіони", group:"match", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] },
-  news9:{ name:"Новина: текст зверху", group:"old", kind:"news", example:"ОФІЦІЙНО\nSpirit *прощаються із zont1x*" },
-  news:{ name:"Новина: текст ліворуч", group:"old", kind:"news", example:"ОФІЦІЙНО\nSpirit *прощаються із zont1x*" },
-  news3:{ name:"Факт", group:"old", kind:"fact", example:"latto вперше потрапив *у топ-20 HLTV*" },
-  news1:{ name:"Цитата по центру", group:"old", kind:"quote", example:"Ми так і не показали *своє справжнє обличчя*\napEX" },
-  news2:{ name:"Цитата збоку", group:"old", kind:"quote", example:"Ми так і не показали своє справжнє обличчя\napEX" },
-  news10:{ name:"Фото в рамці", group:"old", kind:"frame", photo:true, example:"РЕЗУЛЬТАТ" },
-  news4:{ name:"MVP ліворуч", ...MVP },
-  news5:{ name:"MVP праворуч", ...MVP },
-  news12:{ name:"Топ-3 MVP", group:"old", kind:"lines", auto:"{0} {1}", example:"ТОП-3 ПРЕТЕНДЕНТИ\nНА ЗВАННЯ МВП\nzywoo 1.50\nflamez 1.49\nropz 1.33",
-    fields:[F("Заголовок на картці"), F("Другий рядок")], rows:{ label:"Гравці, перший стане в центрі", cols:["Гравець", "Рейтинг"], type:"player", min:3, max:3 } }
+  news11:{ name:"Чемпіони", group:"match", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] }
 };
 
 // Приклад картки для плитки на сайті. Картки, де потрібне фото, беруть мапу
 async function sample(key){
-  const f = FORMS[key];
-  return buildCard(key, f.example.split("\n"), f.photo ? await A.getMap("mirage") : "");
+  return buildCard(key, FORMS[key].example.split("\n"), NEED_PHOTO.includes(key) ? await A.getMap("mirage") : "");
 }
 
-module.exports = { InputError, NO_PHOTO, NEED_PHOTO, BUILD, FORMS, GROUPS, buildCard, sample };
+module.exports = { InputError, NO_PHOTO, NEED_PHOTO, BUILD, FORMS, GROUPS, modern, buildCard, sample };
