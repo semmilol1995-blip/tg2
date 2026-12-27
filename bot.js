@@ -90,7 +90,7 @@ bot.on("message", async (msg)=>{
     if(NEED_PHOTO.includes(key) && !msg.photo) throw new InputError("Додай фото 📸");
 
     const image = msg.photo && !NO_PHOTO.includes(key) ? await photoBase64(msg) : "";
-    const look = autopost.takeLook(key), png = await buildCard(key, lines, image, { look });
+    const look = await autopost.takeLook(key, lines), png = await buildCard(key, lines, image, { look });
     const options = autopost.canPublish(msg) ? autopost.publishButton(look ? `${key}_${look}` : undefined) : MAIN_MENU;
     await bot.sendPhoto(msg.chat.id, png, options, { filename:"news.png", contentType:"image/png" });
   }catch(e){

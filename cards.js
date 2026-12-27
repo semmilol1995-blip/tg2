@@ -309,9 +309,20 @@ async function buildCard(key, lines, image = "", extra = {}){
   return render(page(`${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
+// Картки, де дизайн не чергується: бот радить його за змістом, а власник може змінити в редакторі
+const ADVISE = {
+  // фінал або немає портретів обох команд: «Матч дня», інакше «Два портрети»
+  async news25(lines){
+    const stage = String(lines[0] || "").split(",").slice(1).join(","), m = String(lines[1] || "").trim().toLowerCase().replace(/\s+/g, " ").match(ONE_MATCH);
+    if(!m || /(^|\s)((гранд|grand)[- ]?)?(фінал|final)(?!\p{L})/iu.test(stage)) return 1;
+    const heroes = await Promise.all([m[1], m[2]].map(heroOf));
+    return heroes.every(Boolean) ? 2 : 1;
+  }
+};
+
 /* Картки для редактора на сайті й прикладів у боті.
    kind: які поля показати. news: рубрика й заголовок, fact: заголовок, quote: цитата й автор, frame: рубрика й фото, lines: свої поля
-   looks: назви дизайнів, файли newsN-template.html, newsN-2-template.html і далі; бот чергує їх сам
+   looks: назви дизайнів, файли newsN-template.html, newsN-2-template.html і далі; бот чергує їх сам, крім тих, що в ADVISE
    group: розділ плиток, fields і rows: поля картки lines по порядку рядків, auto: заголовок поста, якщо власник не написав свій */
 const GROUPS = { news:"Новини", stats:"Гравці й топи", match:"Матчі" };
 const F = (label, type = "text", more = {})=>({ label, type, ...more });
@@ -341,7 +352,7 @@ const FORMS = {
   news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
-  news25:{ name:"Афіша матчу", group:"match", kind:"lines", looks:["Матч дня", "Два портрети"], auto:"{1}", hint:"Матч пиши так: «navi vs faze 13:00 bo3», час за Києвом. Стадію допиши до турніру через кому.",
+  news25:{ name:"Афіша матчу", group:"match", kind:"lines", looks:["Матч дня", "Два портрети"], advise:true, auto:"{1}", hint:"Матч пиши так: «navi vs faze 13:00 bo3», час за Києвом. Стадію допиши до турніру через кому.",
     example:"BLAST Open Lisbon, півфінал\nspirit vs vitality 15:00 bo3", fields:[F("Турнір, стадія"), F("Матч")] },
   news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",
     example:"BLAST Open Lisbon\nnavi vs faze 13:00 bo3\nfaze vs tyloo 15:30 bo3", fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
@@ -361,4 +372,4 @@ async function sample(name, later){
   return buildCard(key, lines, NEED_PHOTO.includes(key) ? await A.getMap("mirage") : "", { later, visual, look:+look });
 }
 
-module.exports = { InputError, NO_PHOTO, NEED_PHOTO, BUILD, FORMS, GROUPS, modern, buildCard, sample };
+module.exports = { InputError, NO_PHOTO, NEED_PHOTO, BUILD, FORMS, GROUPS, modern, ADVISE, buildCard, sample };

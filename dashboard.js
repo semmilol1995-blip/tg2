@@ -350,7 +350,7 @@ const POST = {
   },
   "draft-preview":async (b)=>{
     const r = await autopost.preview(b.id ? String(b.id) : "", fields(b));
-    return { image:"data:image/webp;base64," + r.image.toString("base64"), caption:r.caption };
+    return { image:"data:image/webp;base64," + r.image.toString("base64"), caption:r.caption, look:r.look };
   },
   "draft-rewrite":async (b)=>{
     const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
