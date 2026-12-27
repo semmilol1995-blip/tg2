@@ -4,35 +4,53 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
+.map{position:relative;overflow:hidden}
+.map .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.map .in{position:absolute;inset:0}
+.map .wl{object-fit:contain}
+.maps.bo1 .sc{display:none}
+/* лоб у лоб: гравці двох команд, рахунок між ними */
+body{background:#0b0514}
+.half{inset:0;overflow:hidden}
+.h1{clip-path:polygon(0 0,60% 0,40% 100%,0 100%)}.h2{clip-path:polygon(60% 0,100% 0,100% 100%,40% 100%)}
+.half{background:linear-gradient(160deg,#b76bff,#6a2ee0 45%,#2a1252)}
+.half.lose{background:linear-gradient(200deg,#35136f,#160a2b 60%)}
+.half::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 14%,#ffffff24 14.1% 21%,transparent 21.1% 24%,#ffffff17 24.1% 26%,transparent 26.1% 72%,#ffffff1f 72.1% 80%,transparent 80.1%)}
+.half .emblem{top:30px;width:560px;height:560px;opacity:.16}.h1 .emblem{left:-40px}.h2 .emblem{right:-40px}
+.half:not(:has(.cut)) .emblem{opacity:.4;top:90px;width:460px;height:460px}.h1:not(:has(.cut)) .emblem{left:40px}.h2:not(:has(.cut)) .emblem{right:40px}
+.half .cut{top:122px;height:880px}.h1 .cut{left:275px}.h2 .cut{left:805px}
+.half.lose .cut{filter:grayscale(.75) brightness(.62)}
+.cutline{inset:0;background:linear-gradient(#fff,#c58bff);clip-path:polygon(59.6% 0,60.4% 0,40.4% 100%,39.6% 100%)}
+.low{inset:0;background:linear-gradient(transparent 44%,#0b0514d9 68%,#0b0514 82%)}
 .photo{left:0;top:0;width:1080px;height:760px;object-position:50% 25%}
-.shade{inset:0;background:linear-gradient(#0b051499,#2a125280 30%,#0b0514f2 64%,#0b0514)}
-.chip{left:50%;top:60px;transform:translateX(-50%)}
-.sub{top:142px;font-weight:800;font-size:30px;color:#dcc6ff}
-.score{left:330px;top:232px;width:420px;text-align:center;font-size:290px}
-.tm{top:262px;width:270px;text-align:center}.t1{left:50px}.t2{right:50px}
-.tm img{width:220px;height:220px;object-fit:contain;filter:drop-shadow(0 6px 26px #0b0514)}
-.tm div{font-size:44px;margin-top:22px}
-.tm.lose img{filter:brightness(0) invert(1);opacity:.45}.tm.lose div{color:#a99bc4}
-.maps{left:60px;top:664px;width:960px;height:310px;display:flex;gap:16px}
-.map{position:relative;flex:1;overflow:hidden;background:#150a24;display:flex;flex-direction:column}
-.map .pic{position:absolute;width:100%;height:100%;object-fit:cover}
-.map .in{position:absolute;inset:0;background:linear-gradient(#2a125266,#0b0514cc)}
-.map.off{filter:grayscale(1) brightness(.5)}
-.map .sc{position:absolute;left:0;right:0;top:96px;text-align:center;font-size:92px;font-family:'Oswald',sans-serif;font-weight:700;line-height:1}
-.map .nm{position:absolute;left:0;right:0;bottom:0;height:62px;display:grid;place-items:center;font-family:'Inter',sans-serif;font-weight:900;font-size:27px;background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b}
-.map.win .nm{background:linear-gradient(100deg,#9b45f5,#c58bff);color:#12061f}
-.map .wl{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:66px;height:66px;object-fit:contain;filter:drop-shadow(0 3px 10px #0b0514)}
-.maps.bo5{gap:10px}.bo5 .nm{font-size:20px}.bo5 .sc{font-size:62px;top:112px}
-.maps.bo1 .map{flex:0 0 620px;margin:0 auto}
+.sub{top:56px;font-weight:800;font-size:28px;text-align:center}
+.sub span{display:inline-block;padding:14px 34px;background:#0b0514e6;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+.score{left:340px;top:552px;width:400px;height:220px;display:grid;place-items:center;font-size:210px;color:#160a2b;clip-path:polygon(44px 0,100% 0,calc(100% - 44px) 100%,0 100%)}
+.score span{position:relative;top:-9px}
+.tm{top:592px;width:270px;height:140px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px}.t1{left:60px}.t2{right:60px}
+.tm img{width:84px;height:84px;object-fit:contain}.tm div{font-size:46px}
+.tm.lose{opacity:.6}
+.maps{left:60px;top:812px;width:960px;display:flex;gap:14px}
+.map{flex:1;height:152px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.map .in{background:linear-gradient(90deg,#2a1252d9,#160a2bcc)}
+.map.win .in{background:linear-gradient(100deg,#8b3df0d9,#5320b0b3)}
+.map.off{filter:grayscale(1);opacity:.4}
+.map .wl{display:none}
+.map .nm,.map .sc{position:relative;line-height:1}
+.map .nm{order:2;height:auto;font:800 24px/1.1 Inter;letter-spacing:.5px;color:#e3c8ff}.map .sc{font:700 62px/1 Oswald}
+.map.off::before{content:"–";position:relative;font:700 62px/1 Oswald}
+.bo5 .sc,.bo5 .map.off::before{font-size:50px}.bo5 .nm{font-size:21px}.bo1 .nm{font-size:58px;color:#fff}
 </style>
 </head>
 <body>
-<div class="scene"></div>
+<div class="abs half h1 {{CLASS1}}">{{EMBLEM1}}{{HERO1}}</div>
+<div class="abs half h2 {{CLASS2}}">{{EMBLEM2}}{{HERO2}}</div>
+<div class="abs cutline"></div>
 {{PHOTO}}
-<div class="abs chip">Результат</div>
-<div class="head2 sub">{{SUB}}</div>
+<div class="abs low"></div>
+<div class="head2 sub"><span>{{SUB}}</span></div>
 <div class="abs tm t1 {{CLASS1}}"><img src="{{TEAM1_LOGO}}"><div class="h fit" data-w="270">{{TEAM1}}</div></div>
-<div class="abs num2 score fit" data-w="410"><span class="w">{{SCORE1}}:{{SCORE2}}</span></div>
+<div class="abs white num2 score"><span class="fit" data-w="272">{{SCORE1}}:{{SCORE2}}</span></div>
 <div class="abs tm t2 {{CLASS2}}"><img src="{{TEAM2_LOGO}}"><div class="h fit" data-w="270">{{TEAM2}}</div></div>
 <div class="abs maps {{FORMAT_CLASS}}">{{MAPS}}</div>
 {{BASE}}

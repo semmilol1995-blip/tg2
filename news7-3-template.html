@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+.map{position:relative;overflow:hidden}
+.map .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.map .in{position:absolute;inset:0}
+.map .wl{object-fit:contain}
+.maps.bo1 .sc{display:none}
+/* біле табло: дві великі плитки з рахунком, під ними мапи рядками */
+.scene{background:linear-gradient(200deg,#5320b0,#1c0a3a 45%,#0b0514)}
+.photo{left:0;top:0;width:1080px;height:1080px;opacity:.35}
+.sub{top:62px;font-weight:800;font-size:30px;color:#e3c8ff}
+.side{top:130px;width:472px;height:470px;overflow:hidden}
+.s1{left:60px}.s2{right:60px}
+.side{background:linear-gradient(160deg,#fff,#dcc6ff);color:#160a2b}
+.side.lose{background:linear-gradient(160deg,#35136f,#1c0a3a);color:#fff}
+.side::before{content:"";position:absolute;inset:0;background:linear-gradient(118deg,transparent 52%,#8b3df030 52.2% 64%,transparent 64.2% 69%,#8b3df01f 69.2% 73%,transparent 73.2%)}
+.side .lg{position:absolute;left:36px;top:36px;width:150px;height:150px;padding:22px;background:linear-gradient(160deg,#5320b0,#160a2b)}
+.side .lg img{width:100%;height:100%;object-fit:contain}
+.side.lose .lg{background:#0b051480}
+.side .h{position:absolute;left:36px;bottom:36px;font-size:56px}
+.side .num2{position:absolute;right:36px;top:14px;font-size:300px;line-height:1.1}
+.side.lose .num2{opacity:.5}
+.maps{left:60px;top:616px;width:960px;height:352px;display:flex;flex-direction:column;gap:12px}
+.map{flex:1;display:flex;align-items:center;padding:0 36px;max-height:172px}
+.map .in{background:linear-gradient(90deg,#160a2bf2 12%,#2a1252b3 60%,#160a2be6)}
+.map>div:not(.in),.map .wl{position:relative}
+.map .nm{flex:1;font:900 38px Inter}.map .sc{order:2;font:700 62px Oswald;line-height:1}
+.map .wl{order:3;width:62px;height:62px;margin-left:30px}
+.map.off{filter:grayscale(1);opacity:.45}.map.off::after{content:"не грали";position:relative;font:800 24px Inter}
+.bo5 .nm{font-size:28px}.bo5 .sc{font-size:42px}.bo5 .wl{width:44px;height:44px}
+.bo1 .map{max-height:none}.bo1 .nm{font-size:64px}.bo1 .sc{font-size:130px}.bo1 .wl{width:120px;height:120px}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{PHOTO}}
+<div class="head2 sub fit" data-w="940">{{SUB}}</div>
+<div class="abs side s1 {{CLASS1}}"><div class="lg"><img src="{{TEAM1_LOGO}}"></div><div class="num2"><span class="fit" data-w="212">{{SCORE1}}</span></div><div class="h fit" data-w="400">{{TEAM1}}</div></div>
+<div class="abs side s2 {{CLASS2}}"><div class="lg"><img src="{{TEAM2_LOGO}}"></div><div class="num2"><span class="fit" data-w="212">{{SCORE2}}</span></div><div class="h fit" data-w="400">{{TEAM2}}</div></div>
+<div class="abs maps {{FORMAT_CLASS}}">{{MAPS}}</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

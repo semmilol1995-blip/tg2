@@ -48,6 +48,10 @@ async function needPlayer(nick){
   return p;
 }
 const cutOf = async (p, cls = "cut")=>A.pic(cls, await A.playerPhoto(p));
+async function heroOf(team){
+  for(const p of await A.teamPlayers(team) || []){ const cut = await cutOf(p); if(cut) return cut; }
+  return "";
+}
 const emblem = (team)=>team && A.hasLogo(team) ? `<img class="emblem" src="${A.getLogo(team)}">` : "";
 // Що стоїть за героєм: для вирізаного гравця його нік і логотип команди, для фото нічого
 async function around(visual, text, nick){
@@ -105,7 +109,7 @@ const BUILD = {
     const format = (lines[2] || "bo3").trim().toLowerCase();
     const sc = (lines[4] || "").match(/^\s*(\d+)\s*[-:]\s*(\d+)\s*$/);
     if(!sc) throw new InputError("❌ П'ятий рядок це рахунок, наприклад: 2-0");
-    const [s1, s2] = [+sc[1], +sc[2]];
+    let [s1, s2] = [+sc[1], +sc[2]];
     const count = format === "bo1" ? 1 : format === "bo5" ? 5 : 3;
 
     let maps = "";
@@ -117,8 +121,17 @@ const BUILD = {
         (win ? `<img class="wl" src="${A.getLogo(win === 1 ? team1 : team2)}">` : "") +
         `<div class="anton nm">${up(name)}</div>${played ? `<div class="anton sc">${esc(score)}</div>` : ""}</div>`;
     }
+    // bo1: замість «1:0» показуємо рахунок самої мапи, більше число в переможця
+    const only = count === 1 && (lines.slice(5).find(l=>l.trim()) || "").match(/\s(\d+)[:-](\d+)(?=\s|$)/);
+    if(only && s1 + s2 === 1){
+      const [lo, hi] = [+only[1], +only[2]].sort((a, b)=>a - b);
+      [s1, s2] = s1 > s2 ? [hi, lo] : [lo, hi];
+    }
+    // Герой картки: перший гравець команди, чиє фото є в базі. Зі своїм фото гравців не ставимо
+    const [hero1, hero2] = image ? ["", ""] : await Promise.all([team1, team2].map(heroOf)), first = s1 >= s2;
     return {
-      PHOTO:image ? A.pic("photo", image) + `<div class="abs shade"></div>` : "", TEAM1:up(team1), TEAM2:up(team2),
+      PHOTO:A.pic("photo", image), HERO1:hero1, HERO2:hero2, HEROW:first ? hero1 : hero2, EMBLEM1:emblem(team1), EMBLEM2:emblem(team2),
+      GHOST:image ? "" : `<div class="ghost fit" data-w="1000">${up(first ? team1 : team2)}</div>`, TEAM1:up(team1), TEAM2:up(team2),
       TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
       SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
       SCORE1:s1, SCORE2:s2, CLASS1:s1 < s2 ? "lose" : "", CLASS2:s2 < s1 ? "lose" : "", MAPS:maps
@@ -290,7 +303,7 @@ const FORMS = {
   news22:{ name:"Список", group:"stats", kind:"lines", auto:"{0}", hint:"Замість гравця можна поставити «?». Його рядок у списку виділиться сам.",
     example:"17 місце HLTV *за останні роки*\nlatto\n2022 frozen\n2023 Magisk\n2024 Jimpphat\n2025 torzsi\n2026 latto",
     fields:[F("Заголовок на картці"), F("Гравець", "player", { def:"?" })], rows:{ label:"Рядки", cols:["Рік або місце", "Назва"], min:3, max:10 } },
-  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
+  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
   news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Результати: «nrg 2:0 b8».",

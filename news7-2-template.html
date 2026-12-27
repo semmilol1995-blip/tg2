@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+.map{position:relative;overflow:hidden}
+.map .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.map .in{position:absolute;inset:0}
+.map .wl{object-fit:contain}
+.maps.bo1 .sc{display:none}
+/* переможець: гравець команди, що виграла, і таблиця мап */
+.scene{background:radial-gradient(ellipse 60% 62% at 76% 40%,#9b45f5,#5320b0 48%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+.ghost{top:36px;font-size:300px}
+.cut{left:850px;top:130px;height:1110px}
+.photo{left:300px;top:0;width:780px;height:1080px;object-position:50% 20%;-webkit-mask-image:linear-gradient(90deg,transparent 4%,#000 48%)}
+.side{inset:0;background:linear-gradient(90deg,#0b0514f2 40%,#0b0514b3 56%,transparent 72%),linear-gradient(transparent 70%,#0b0514 95%);-webkit-mask-image:linear-gradient(transparent 22%,#000 36%)}
+.chip{left:60px;top:330px}
+/* рахунок і пара команд на одній середній лінії, "1" вирівняна по лівому краю */
+.score{left:52px;top:396px;height:210px;display:flex;align-items:center;font-size:250px}.score[data-s^="1"],.score[data-s^="4"]{left:58px}
+.vs{left:402px;top:424px;display:flex;flex-direction:column;gap:22px}
+.vs div{display:flex;align-items:center;gap:16px;font-size:38px;height:76px}.vs img{width:70px;height:70px;object-fit:contain}
+.vs span{width:172px;line-height:1.05}
+.vs .lose{opacity:.55}
+.sub{left:60px;top:676px;font-weight:800;font-size:25px;color:#dcc6ff;white-space:nowrap}
+.maps{left:60px;top:724px;width:560px;height:244px;display:flex;flex-direction:column;gap:8px}
+.map{flex:1;display:flex;align-items:center;gap:18px;padding:0 22px}
+.map .pic{display:none}.map .in{background:linear-gradient(100deg,#2a1550,#160a2b)}
+.map.win .in{background:linear-gradient(100deg,#8b3df0,#5320b0)}
+.map>div:not(.in),.map .wl{position:relative}
+.map .wl{width:38px;height:38px;order:2}.map .nm{flex:1;font:900 26px Inter}.map .sc{order:3;font:700 38px Oswald;line-height:1;min-width:112px;text-align:right}
+.map.off{opacity:.5}.map.off::after{content:"не грали";order:3;position:relative;font:800 22px Inter}
+.bo5 .nm{font-size:24px}.bo5 .sc{font-size:32px}.bo5 .wl{width:32px;height:32px}
+/* bo1: рахунок двозначний, тому пара команд правіше, а мапа одна й на всю висоту таблиці */
+.vs.bo1{left:424px}.vs.bo1 div{gap:14px}.vs.bo1 img{width:62px;height:62px}
+.maps.bo1 .map{padding:0 36px}.bo1 .pic{display:block}.bo1 .map.win .in,.bo1 .map .in{background:linear-gradient(100deg,#6d28d9e6 20%,#5320b0a6)}
+.maps.bo1 .nm{font-size:64px}.maps.bo1 .wl{width:112px;height:112px;filter:drop-shadow(0 4px 16px #0b051499)}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+{{GHOST}}
+{{PHOTO}}{{HEROW}}
+<div class="abs side"></div>
+<div class="abs chip">Перемога</div>
+<div class="abs num2 score {{FORMAT_CLASS}} fit" data-s="{{SCORE1}}" data-w="322"><span class="w">{{SCORE1}}:{{SCORE2}}</span></div>
+<div class="abs vs {{FORMAT_CLASS}}"><div class="h {{CLASS1}}"><img src="{{TEAM1_LOGO}}"><span class="fitbox" data-h="64" data-min="14">{{TEAM1}}</span></div><div class="h {{CLASS2}}"><img src="{{TEAM2_LOGO}}"><span class="fitbox" data-h="64" data-min="14">{{TEAM2}}</span></div></div>
+<div class="abs sub fit" data-w="600">{{SUB}}</div>
+<div class="abs maps {{FORMAT_CLASS}}">{{MAPS}}</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>
