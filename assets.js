@@ -126,16 +126,26 @@ async function mentioned(text){
   return out;
 }
 
+// Усі, кого можна поставити на картку без пошуку фото
+async function names(){
+  const base = await loadBase("base2.json");
+  return {
+    players:[...new Set(Object.values(base).flat().map(p=>p?.name).filter(Boolean))],
+    teams:Object.keys(base).filter(hasLogo).map(t=>t.replace(/-/g, " ")), maps:mapNames()
+  };
+}
+
 const pic = (cls, src)=>src ? `<img class="${cls}" src="${src}">` : "";
 
 // Своє фото -> гравець -> мапа -> логотип команди. "" якщо нічого не підійшло
-async function visual({ image = "", nick = "", text = "" }){
+// hero: гравець, команда або мапа, вказані явно; тоді текст уже не розбираємо
+async function visual({ image = "", nick = "", text = "", hero = "" }){
   if(image) return pic("photo", image);
-  const m = await mentioned(text);
-  const cut = pic("cut", await playerPhoto(await findPlayer(nick) || m.player));
+  const m = await mentioned(hero || text);
+  const cut = pic("cut", await playerPhoto(await findPlayer(hero || nick) || m.player));
   if(cut) return cut;
   if(m.map) return pic("photo", await getMap(m.map));
   return m.team ? pic("logo", getLogo(m.team)) : "";
 }
 
-module.exports = { norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, visual, pic };
+module.exports = { norm, short, hasLogo, getLogo, getMap, hasMap, mapNames, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic };

@@ -44,6 +44,7 @@ const common = ()=>({
 // page("news9-template.html", { TEXT:"..." }) збирає готову сторінку
 function page(file, vars){
   const all = { ...common(), ...vars };
+  if(vars.CREDIT) all.GRAIN = `<div class="credit">${esc(vars.CREDIT)}</div>` + all.GRAIN;
   return read(file).replace(/{{([A-Z0-9_]+)}}/g, (m, k)=>String(all[k] ?? ""));
 }
 

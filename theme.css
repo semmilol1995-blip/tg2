@@ -22,3 +22,5 @@ body{width:1080px;height:1080px;overflow:hidden;position:relative;font-family:'I
 .logo{position:absolute;object-fit:contain;filter:drop-shadow(0 0 50px #c58bff80)}
 .photo{position:absolute;object-fit:cover}
 .stripes{background:repeating-linear-gradient(122deg,#ffffff14 0 120px,transparent 120px 290px),linear-gradient(160deg,#7c3aed,#2a1252 75%)}
+/* автор фото: цього вимагають вільні ліцензії */
+.credit{position:absolute;right:26px;bottom:16px;max-width:900px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;font-size:17px;color:#ffffffb3;z-index:45}

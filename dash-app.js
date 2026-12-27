@@ -55,7 +55,7 @@ async function refresh(force){
   let next = 60e3;
   try{
     S = await api.state();
-    const typing = tab() === "setup" && $("#setup-form")?.dataset.dirty;
+    const typing = tab() === "setup" && $("form[data-dirty]", $("#app"));
     if(force || !typing) render(force);
     if(S.busy.length || S.videos.some(v=>Object.values(v.targets).some(t=>t.status === "working"))) next = 4000;
   }catch(e){
@@ -234,17 +234,19 @@ const VIEW = {
   posts(){
     const w = waiting(), live = S.videos.filter(v=>v.file), plan = [...w.filter(d=>d.publishAt), ...live.filter(v=>v.publishAt)];
     const ST = { wait:badge("", "Чекає"), working:badge("run", "Завантажується"), done:badge("ok", "Опубліковано"), draft:badge("mid", "У чернетках TikTok"), failed:badge("no", "Не вийшло"), unsure:badge("no", "Невідомо") };
-    const news = (d)=>`<article class="post"><img loading="lazy" src="${esc(api.image(d))}" alt="Картка: ${esc(d.title)}"><div><div class="meta"><span class="name" style="font-weight:500">${dot("telegram")}Telegram</span>${d.source ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a>` : ""}${d.publishAt ? `${badge("run", "Вийде " + full(d.publishAt))}` : ""}</div><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p>${d.error ? `<p class="err">${esc(d.error)}</p>` : ""}
+    const news = (d)=>`<article class="post"><img loading="lazy" src="${esc(api.image(d))}" alt="Картка: ${esc(d.title)}"><div><div class="meta"><span class="name" style="font-weight:500">${dot("telegram")}Telegram</span>${d.source ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a>` : ""}${d.publishAt ? `${badge("run", "Вийде " + full(d.publishAt))}` : ""}${d.translated ? "" : badge("mid", "Без перекладу")}</div><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p>${d.error ? `<p class="err">${esc(d.error)}</p>` : ""}
       <div class="btns"><button class="btn main" data-do="pub" data-v="${d.id}">Опублікувати</button><button class="btn" data-do="when" data-v="${d.id}">${d.publishAt ? "Змінити час" : "Запланувати"}</button><button class="btn" data-do="edit" data-v="${d.id}">Редагувати</button><button class="btn" data-do="skip" data-v="${d.id}">Пропустити</button></div></div></article>`;
     const video = (v)=>`<article class="post"><div><div class="meta"><span>Відео, ${(v.size / 1048576).toFixed(1).replace(".", ",")} МБ</span>${v.publishAt ? `${badge("run", "Вийде " + full(v.publishAt))}` : `<span>${full(v.created)}</span>`}</div><h3>${esc(v.title)}</h3>${v.text ? `<p>${esc(v.text.slice(0, 200))}</p>` : ""}
       <ul class="state">${Object.entries(v.targets).map(([k, t])=>`<li><span class="name">${dot(k)}${NETS[k]}</span><span>${link(t.url) ? `<a href="${link(t.url)}" target="_blank" rel="noopener">${ST[t.status]}</a>` : ST[t.status]}</span>${t.error ? `<small class="err" style="grid-column:1/-1">${esc(t.error)}</small>` : ""}${t.status === "draft" ? `<small style="grid-column:1/-1">Відкрийте сповіщення в TikTok і натисніть «Опублікувати» там.</small>` : ""}${v.file && ["failed", "unsure"].includes(t.status) ? `<button class="btn" style="grid-column:1/-1" data-do="retry" data-v="${v.id}" data-t="${k}">Спробувати ще раз</button>` : ""}</li>`).join("")}</ul>
       <div class="btns">${v.publishAt ? `<button class="btn main" data-do="video-now" data-v="${v.id}">Опублікувати зараз</button>` : ""}<button class="btn" data-do="video-delete" data-v="${v.id}">${v.publishAt ? "Скасувати" : "Прибрати зі списку"}</button></div></div></article>`;
+    const noise = S.drafts.filter(d=>d.status === "filtered");
     const isNews = (x)=>"raw" in x;
-    const lists = { wait:w.filter(d=>!d.publishAt), plan:plan.sort((a, b)=>a.publishAt - b.publishAt), video:S.videos.filter(v=>!v.publishAt), done:S.drafts.filter(d=>["published", "unsure"].includes(d.status)) };
-    const l = lists[queue], names = { wait:`Чекають (${lists.wait.length})`, plan:`Заплановані (${lists.plan.length})`, video:`Відео (${lists.video.length})`, done:"Опубліковані" };
+    const lists = { wait:w.filter(d=>!d.publishAt), plan:plan.sort((a, b)=>a.publishAt - b.publishAt), video:S.videos.filter(v=>!v.publishAt), done:S.drafts.filter(d=>["published", "unsure"].includes(d.status)), noise };
+    const l = lists[queue], names = { wait:`Чекають (${lists.wait.length})`, plan:`Заплановані (${lists.plan.length})`, video:`Відео (${lists.video.length})`, done:"Опубліковані", noise:`Відсіяні (${noise.length})` };
     return { body:`<div class="btns"><button class="btn main" data-do="new-news">Нова новина</button><button class="btn main" data-do="new-video">Нове відео</button><button class="btn" data-do="check">Перевірити джерела</button></div>
-      <section>${pick("queue", names, queue)}<div style="height:14px"></div>${!l.length ? `<div class="panel">` + empty({ wait:"Черга порожня", plan:"Нічого не заплановано", video:"Відео ще немає", done:"Публікацій ще немає" }[queue], { wait:"Бот сам приносить новини зі Steam і HLTV. Можна створити й свою.", plan:"Натисніть «Запланувати» на новині або оберіть час для відео.", video:"Одне відео можна надіслати одразу в YouTube, TikTok і Telegram.", done:"Тут буде все, що вийшло в канал." }[queue]) + `</div>`
+      <section>${pick("queue", names, queue)}<div style="height:14px"></div>${!l.length ? `<div class="panel">` + empty({ wait:"Черга порожня", plan:"Нічого не заплановано", video:"Відео ще немає", done:"Публікацій ще немає", noise:"Нічого не відсіяно" }[queue], { wait:"Бот сам приносить новини з джерел у налаштуваннях. Можна створити й свою.", plan:"Натисніть «Запланувати» на новині або оберіть час для відео.", video:"Одне відео можна надіслати одразу в YouTube, TikTok і Telegram.", done:"Тут буде все, що вийшло в канал.", noise:"Тут будуть реклама й повтори з Telegram-каналів та сайтів." }[queue]) + `</div>`
         : queue === "done" ? `<div class="panel">${table(["Назва", "Канал", "Дата", "", "Статус"], l.map(d=>`<tr><td>${esc(d.title)}${d.error ? `<br><small class="err">${esc(d.error)}</small>` : ""}</td><td>${label("telegram")}</td><td>${d.publishedAt ? full(d.publishedAt) : ""}</td><td></td><td>${d.status === "published" ? badge("ok", "Опубліковано") : badge("no", "Невідомо")}</td></tr>`))}</div>`
+        : queue === "noise" ? `<div class="panel"><ul class="list">${l.map(d=>`<li><h3>${esc(d.title)}</h3><button class="btn" data-do="restore" data-v="${d.id}">Взяти</button><div class="meta wide"><a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a><span>${esc(d.reason)}</span></div></li>`).join("")}</ul></div>`
         : `<div class="posts">${l.map(x=>isNews(x) ? news(x) : video(x)).join("")}</div>`}</section>` };
   },
 
@@ -262,6 +264,11 @@ const VIEW = {
         ${t("s-youtube", "Канали YouTube", S.settings.youtube, "Посилання або @нік, по одному в рядку, до 15.")}${t("s-telegram", "Канали Telegram", S.settings.telegram, "Лише публічні канали, до 15.")}${t("s-queries", "Що шукати на YouTube", S.settings.queries, "До 5 запитів. За ними дашборд знаходить найпопулярніші відео ніші.")}
         <div><label for="s-days">Період</label><select id="s-days">${[7, 30, 90].map(d=>`<option value="${d}" ${d === S.settings.days ? "selected" : ""}>${d} днів</option>`).join("")}</select></div>
         <button class="btn main">Зберегти й оновити нішу</button></form></section>
+      <section class="panel"><div class="head"><div><h2>Новини</h2><p class="soft">${S.can.claude ? `Claude цього місяця: ${num(S.claude.calls)} ${plural(S.claude.calls, "звернення", "звернення", "звернень")}${S.claude.usd === null ? "" : `, приблизно $${S.claude.usd.toFixed(2).replace(".", ",")}`}. Сьогодні ${S.claude.today} із ${S.claude.limit}.` : "Щоб брати новини з Telegram і перекладати, додайте ANTHROPIC_API_KEY у Railway."}</p></div></div><form id="news-form">
+        <fieldset><legend>Звідки брати</legend>${[["hltv", "HLTV"], ["dust2", "dust2.us"], ["steam", "Steam, оновлення гри"]].map(([k, v])=>`<label class="check"><input type="checkbox" name="${k}" ${S.settings.news[k] ? "checked" : ""}><span>${v}</span></label>`).join("")}</fieldset>
+        ${t("w-telegram", "Telegram-канали", S.settings.news.telegram, "Лише публічні, по одному в рядку, до 15. Claude прибере рекламу й повтори та перепише новину своїми словами.")}
+        ${t("w-links", "Посилання в кінці кожної новини", S.settings.news.links.map(l=>`${l.text} | ${l.url}`), "Назва, риска |, адреса. Емодзі навколо посилань бот додає сам.")}
+        <button class="btn main">Зберегти</button></form></section>
       <section class="btns"><button class="btn" data-do="logout">Вийти</button></section>` };
   }
 };
@@ -289,7 +296,8 @@ addEventListener("hashchange", ()=>{ render(true); scrollTo(0, 0); });
 
 /* ---------- ВІКНА ---------- */
 const sheet = $("#sheet");
-function open(title, html, submit, label){
+function open(title, html, submit, label, wide){
+  sheet.classList.toggle("wide", !!wide);
   sheet.innerHTML = `<form><h2 id="sheet-title">${title}</h2>${html}<p class="err" role="alert"></p><div class="btns"><button class="btn main" id="sheet-ok">${label}</button><button class="btn" type="button" id="sheet-no">Скасувати</button></div></form>`;
   $("#sheet-no").onclick = ()=>sheet.close();
   $("form", sheet).onsubmit = async (e)=>{
@@ -312,15 +320,83 @@ async function send(input){
   $("#bar").hidden = false;
   try{ return await api.upload(f, v=>{ $("#bar").value = v; }); }finally{ $("#bar").hidden = true; }
 }
+// Редактор новини: ліворуч поля, праворуч (на телефоні вгорі) картка й допис, якими їх побачать у каналі
 function newsForm(d){
-  open(d ? "Редагувати новину" : "Нова новина", `<div><label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}"></div>
-    <div><label for="n-title">Заголовок на картці</label><input id="n-title" maxlength="140" required value="${esc(d?.raw || "")}"><small>*Слова в зірочках* стануть фіолетовими. Згадайте гравця чи команду, і картка сама візьме їхнє фото.</small></div>
+  let media, credit = d?.credit || "", hasPhoto = !!d?.hasPhoto, turn = 0, busy = null;   // media: undefined лишає фото, "" прибирає
+  const forms = S.forms, all = [...S.known.players, ...S.known.teams, ...S.known.maps], v = (id)=>$(id).value.trim();
+  const opt = (k, name, cur)=>`<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(name)}</option>`;
+  const row = (id, kinds, html)=>`<div id="${id}" data-kinds="${kinds}">${html}</div>`;
+  open(d ? "Редагувати новину" : "Нова новина", `<div class="editor"><div class="show"><img id="n-card" alt="Картка новини" hidden><p class="err" id="n-err"></p><p id="n-caption"></p></div><div class="fields">
+    ${d?.original ? `<details><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}${d.seen ? `<p class="soft">На картинці: ${esc(d.seen)}</p>` : ""}<p>${esc(d.original)}</p>${link(d.sourceUrl) ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">Відкрити джерело</a>` : ""}</details>`
+      : `<details ${d ? "" : "open"}><summary>Написати з готового тексту</summary><textarea id="n-raw" maxlength="4000" aria-label="Текст для Claude" placeholder="Вставте новину будь-якою мовою"></textarea></details>`}
+    <button class="btn" type="button" id="n-ai" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? d?.original ? "Переписати через Claude" : "Написати через Claude" : "Для Claude потрібен ANTHROPIC_API_KEY"}</button>
+    <div><label for="n-tpl">Шаблон картки</label><select id="n-tpl">${Object.entries(forms).map(([k, f])=>opt(k, f.name, d?.tpl || "news9")).join("")}</select></div>
+    ${row("r-lines", "lines", `<label for="n-lines">Дані картки</label><textarea id="n-lines" maxlength="1000">${esc(d?.lines || "")}</textarea><small id="n-hint"></small>`)}
+    ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}
+    <div><label for="n-title" id="l-title">Заголовок</label><input id="n-title" maxlength="140" required value="${esc(d?.raw || "")}"><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
+    ${row("r-author", "quote", `<label for="n-author">Чия цитата</label><input id="n-author" maxlength="40" value="${esc(d?.author || "")}">`)}
     <div><label for="n-text">Текст поста</label><textarea id="n-text" maxlength="700">${esc(d?.text || "")}</textarea></div>
-    <div><label for="n-photo">Своє фото, необов'язково</label><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp"><progress id="bar" value="0" hidden></progress></div>`,
+    <div><label for="n-emoji">Емодзі на початку</label><select id="n-emoji">${opt("", "Без емодзі", d?.emoji || "")}${S.emoji.map(e=>opt(e, e, d?.emoji)).join("")}</select></div>
+    ${row("r-hero", "news fact quote", `<label for="n-hero">Хто на картці</label><input id="n-hero" maxlength="40" list="n-names" value="${esc(d?.hero || "")}" autocomplete="off"><datalist id="n-names">${all.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><small>Гравець, команда або мапа з бази. Якщо додати фото, воно буде замість них.</small>`)}
+    <fieldset data-kinds="news fact quote frame photo"><legend>Фото</legend><p class="soft" id="n-state"></p><button class="btn" type="button" id="n-off">Прибрати фото</button>
+      <div class="find"><input id="n-find" aria-label="Що шукати" placeholder="Знайти: Lanxess Arena" enterkeyhint="search"><button class="btn" type="button" id="n-go">Шукати</button></div><div class="found" id="n-found"></div>
+      <label for="n-photo">Або своє з пристрою</label><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp"><progress id="bar" value="0" hidden></progress></fieldset>
+    ${d?.sourceUrl ? `<label class="check"><input type="checkbox" id="n-source" ${d.showSource ? "checked" : ""}><span>Показувати джерело в пості<small>${esc(d.source)}</small></span></label>` : ""}</div></div>`,
   async ()=>{
-    await api.act("draft", { id:d?.id, tag:$("#n-tag").value, title:$("#n-title").value, text:$("#n-text").value, media:await send("#n-photo") });
-    queue = d?.publishAt ? "plan" : "wait"; toast("Збережено. Перевірте картку перед публікацією.");
-  }, "Зберегти чернетку");
+    await busy;                      // фото ще може завантажуватися
+    await api.act("draft", body());
+    queue = d?.publishAt ? "plan" : "wait"; toast("Збережено. Новина чекає в черзі.");
+  }, "Зберегти чернетку", true);
+
+  const body = ()=>({ id:d?.id, tpl:v("#n-tpl"), tag:v("#n-tag"), title:v("#n-title"), text:v("#n-text"), author:v("#n-author"), hero:v("#n-hero"), emoji:$("#n-emoji").value, lines:$("#n-lines").value, showSource:$("#n-source")?.checked, media });
+  const err = $("#n-err"), img = $("#n-card");
+  const layout = ()=>{
+    const f = forms[v("#n-tpl")];
+    sheet.querySelectorAll("[data-kinds]").forEach(x=>{ x.hidden = !x.dataset.kinds.split(" ").some(k=>k === f.kind || k === "photo" && f.photo); });
+    $("#l-title").textContent = { news:"Заголовок на картці й у пості", fact:"Факт", quote:"Цитата" }[f.kind] || "Заголовок поста";
+    $("#n-hint").textContent = f.hint || "";
+    $("#n-lines").placeholder = f.example || "";
+    $("#n-state").textContent = hasPhoto ? credit || "Фото додано" : "Фото не додано";
+    $("#n-off").hidden = !hasPhoto;
+  };
+  // Показуємо тільки відповідь на останню зміну
+  const show = async ()=>{
+    layout();
+    const me = ++turn;
+    if(!v("#n-title")){ img.hidden = true; err.textContent = ""; $("#n-caption").innerHTML = `<span class="soft">Тут буде картка й допис</span>`; return; }
+    img.style.opacity = .5;
+    try{
+      const r = await api.act("draft-preview", body());
+      if(me !== turn || !img.isConnected) return;
+      img.src = r.image; img.hidden = false; err.textContent = ""; $("#n-caption").innerHTML = r.caption;
+      sheet.querySelectorAll("#n-caption a").forEach(a=>{ a.target = "_blank"; a.rel = "noopener"; });
+    }catch(x){ if(me === turn && img.isConnected) err.textContent = x.message; }
+    if(me === turn) img.style.opacity = 1;
+  };
+  const setPhoto = (id, by = "")=>{ media = id; credit = by; hasPhoto = !!id; };
+  const work = async (b, wait, fn)=>{
+    const was = b.textContent;
+    b.disabled = true; b.textContent = wait; err.textContent = "";
+    try{ await (busy = fn()); }catch(x){ if(b.isConnected) err.textContent = x.message; }finally{ busy = null; b.disabled = false; b.textContent = was; }
+  };
+  sheet.querySelectorAll("input:not([type=file],#n-find),select,textarea:not(#n-raw)").forEach(x=>{ x.onchange = show; });
+  $("#n-tpl").onchange = ()=>{ const f = forms[v("#n-tpl")]; if(f.kind === "lines" && !d?.lines) $("#n-lines").value = f.example; show(); };
+  $("#n-off").onclick = ()=>{ setPhoto(""); show(); };
+  $("#n-photo").onchange = (e)=>work($("#n-off"), "Завантажую…", async ()=>{ const id = await send("#n-photo"); if(id){ setPhoto(id); show(); } });
+  const find = ()=>work($("#n-go"), "Шукаю…", async ()=>{
+    const { photos } = await api.act("photo-search", { query:v("#n-find") });
+    $("#n-found").innerHTML = photos.map(p=>`<button type="button" data-photo="${+p.id}"><img src="${link(p.thumb)}" alt="${esc(p.title)}" referrerpolicy="no-referrer"><small>${p.width}×${p.height}</small></button>`).join("") || `<p class="soft">HD-фото не знайдено. Спробуйте англійською.</p>`;
+  });
+  $("#n-go").onclick = find;
+  $("#n-find").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); find(); } };
+  $("#n-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#n-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:+b.dataset.photo }); setPhoto(r.media, r.credit); show(); }); };
+  $("#n-ai").onclick = ()=>work($("#n-ai"), "Claude пише, це до хвилини…", async ()=>{
+    const r = await api.act("draft-rewrite", { id:d?.original ? d.id : "", text:$("#n-raw") ? v("#n-raw") : "" });
+    for(const k of ["tpl", "tag", "title", "text", "author", "hero", "emoji"]) $("#n-" + k).value = r[k];
+    setPhoto(r.media || "", r.credit);
+    show();
+  });
+  show();
 }
 function videoForm(){
   const c = S.can, t = (k, name, hint)=>`<label class="check"><input type="checkbox" name="to" value="${k}" ${c[k] ? "" : "disabled"}><span>${name}<small>${c[k] ? hint : "Спершу підключіть у налаштуваннях"}</small></span></label>`;
@@ -350,7 +426,7 @@ const DO = {
   reload:()=>refresh(true), net:(v)=>{ net = v; render(true); }, days:(v)=>{ days = +v; render(true); }, feed:(v)=>{ feed = v; render(true); }, queue:(v)=>{ queue = v; render(true); },
   refresh:()=>go("refresh", { what:"stats" }, "Оновлюю статистику"), niche:()=>go("refresh", { what:"niche" }, "Аналізую нішу"),
   plan:async ()=>{ toast("Claude складає план, це до хвилини"); await go("plan", {}, "План готовий"); },
-  check:async ()=>{ toast("Перевіряю Steam і HLTV…"); const r = await api.act("news-check"); toast(r.made ? `Нових чернеток: ${r.made}` : "Нових новин немає"); refresh(true); },
+  check:async ()=>{ toast("Перевіряю джерела, це може тривати кілька хвилин"); const r = await api.act("news-check"); toast(r.made ? `Нових чернеток: ${r.made}` : "Нових новин немає"); refresh(true); },
   watch:(v)=>go("settings", { ...S.settings, youtube:[...S.settings.youtube, v] }, "Канал додано"),
   disconnect:(v)=>ask("Від'єднати акаунт?", "Статистика перестане оновлюватися. Зібрані дані залишаться.", "Від'єднати", ()=>api.act("disconnect", { app:v })),
   logout:async ()=>{ await api.act("logout"); refresh(true); },
@@ -361,6 +437,7 @@ const DO = {
       async ()=>{ await api.act("draft-schedule", { id:v, at:at("#p-at") }); queue = "plan"; toast("Заплановано"); }, "Запланувати");
     const off = $("#p-off");
     if(off) off.onclick = async ()=>{ try{ await api.act("draft-schedule", { id:v, at:0 }); sheet.close(); queue = "wait"; refresh(true); }catch(e){ $(".err[role]", sheet).textContent = e.message; } }; },
+  restore:async (v)=>{ toast("Claude готує новину"); await go("draft-restore", { id:v }, "Новина в черзі"); },
   skip:(v)=>go("draft-skip", { id:v }, "Новину пропущено"),
   retry:(v, b)=>ask("Надіслати ще раз?", "Спершу перевірте, чи відео не з'явилося там: інакше вийде двічі.", "Надіслати", ()=>api.act("video-retry", { id:v, target:b.dataset.t })),
   "video-now":(v)=>ask("Опублікувати зараз?", "Відео піде на всі вибрані майданчики.", "Опублікувати", ()=>api.act("video-now", { id:v })),
@@ -376,11 +453,17 @@ document.addEventListener("click", async (e)=>{
   try{ await DO[b.dataset.do](b.dataset.v, b); }catch(x){ toast(x.message); if(x.status === 401) login(); }
   b.disabled = false;
 });
-document.addEventListener("input", (e)=>{ const f = e.target.closest("#setup-form"); if(f) f.dataset.dirty = 1; });
+document.addEventListener("input", (e)=>{ const f = e.target.closest("#setup-form,#news-form"); if(f) f.dataset.dirty = 1; });
 document.addEventListener("submit", async (e)=>{
-  if(e.target.id !== "setup-form") return;
+  if(!["setup-form", "news-form"].includes(e.target.id)) return;
   e.preventDefault();
   const l = (id)=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
+  if(e.target.id === "news-form"){
+    const on = (k)=>$(`[name=${k}]`, e.target).checked;
+    const links = l("#w-links").map(x=>{ const [text, ...url] = x.split("|"); return { text:text.trim(), url:url.join("|").trim() }; });
+    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), telegram:l("#w-telegram"), links }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
+    return;
+  }
   try{ await api.act("settings", { youtube:l("#s-youtube"), telegram:l("#s-telegram"), queries:l("#s-queries"), days:+$("#s-days").value }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
 });
 
