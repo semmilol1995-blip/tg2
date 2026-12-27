@@ -245,7 +245,7 @@ const BUILD = {
     if(!text) throw new InputError("❌ Додай текст факту");
     const number = one ? figure(strip(text)) || "Факт" : lines[0].trim();
     const v = visual || await needVisual({ image, text });
-    return { NUMBER:esc(number), CHIP:number === "Факт" ? "" : `<div class="abs chip">Факт</div>`, TEXT:twoTone(text), VISUAL:v, BEHIND:(await around(v, text, hero)).emblem };
+    return { NUMBER:esc(number), CAP:number === "Факт" ? "" : "Факт", CHIP:number === "Факт" ? "" : `<div class="abs chip">Факт</div>`, TEXT:twoTone(text), VISUAL:v, BEHIND:(await around(v, text, hero)).emblem };
   }
 };
 
@@ -262,7 +262,7 @@ function modern(key, lines){
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
   const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(`${key}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
+  return render(page(`${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
 /* Картки для редактора на сайті й прикладів у боті.

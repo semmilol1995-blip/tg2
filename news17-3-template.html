@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* портрет у скошеній рамці, цитата по центру */
+.scene{background:radial-gradient(ellipse 80% 50% at 50% 24%,#5320b0,transparent 100%),linear-gradient(#1c0a3a,#0b0514 70%)}
+.frame{position:absolute;left:220px;top:64px;width:640px;height:540px;clip-path:polygon(110px 0,100% 0,calc(100% - 110px) 100%,0 100%);background:linear-gradient(160deg,#c58bff,#6a2ee0)}
+.frame::after{display:none}
+.frame .cut{left:320px;top:24px;height:880px}
+.frame .logo{left:170px;top:120px;width:300px;height:300px}
+.frame .photo{left:0;top:0;width:640px;height:540px;object-position:50% 20%}
+.q{position:absolute;top:270px;width:180px;fill:#b76bff}
+.q.l{left:50px}.q.r{right:50px}
+.col{left:60px;top:570px;width:960px;height:400px;display:flex;flex-direction:column;align-items:center;gap:26px}
+.author{text-transform:none;font-size:36px;padding:20px 44px 20px 40px}
+.mid{height:290px;display:flex;align-items:center}
+.text{width:960px;text-align:center;font-weight:800;font-size:82px;line-height:1.12;letter-spacing:-1.5px;text-wrap:balance}
+.col:not(:has(.author)) .mid{margin-top:60px}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<svg class="q l" viewBox="0 0 230 120"><path d="M34 0H70L46 120H0ZM104 0H140L116 120H70ZM174 0H210L186 120H140Z" transform="translate(10 0)"/></svg>
+<svg class="q r" viewBox="0 0 230 120"><path d="M34 0H70L46 120H0ZM104 0H140L116 120H70ZM174 0H210L186 120H140Z" transform="translate(10 0)"/></svg>
+<div class="cell frame">{{VISUAL}}</div>
+<div class="abs col">
+  {{AUTHOR_CHIP}}
+  <div class="mid"><div class="text fitbox" data-h="290" data-min="30">{{TEXT}}</div></div>
+</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

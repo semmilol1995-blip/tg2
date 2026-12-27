@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* світла: герой ліворуч, темний текст праворуч */
+body{background:radial-gradient(circle at 28% 40%,#fff,#eadcff 46%,#c9a4fb)}
+.rays{inset:0;background:linear-gradient(118deg,transparent 20%,#8b3df02e 20.1% 27%,transparent 27.1% 30%,#8b3df01c 30.1% 32%,transparent 32.1% 74%,#8b3df02e 74.1% 82%,transparent 82.1% 85%,#8b3df01c 85.1% 87%,transparent 87.1%)}
+.emblem{left:-60px;top:120px;width:640px;height:640px;filter:brightness(0);opacity:.06}
+.cut{left:235px;top:180px;height:1040px;filter:drop-shadow(0 0 34px #35136f66) contrast(1.05)}
+.logo{left:70px;top:330px;width:380px;height:380px;padding:60px;background:linear-gradient(160deg,#5320b0,#160a2b);clip-path:polygon(16% 0,100% 0,84% 100%,0 100%);filter:none}
+.photo{left:0;top:0;width:560px;height:1080px;object-position:50% 20%;clip-path:polygon(0 0,100% 0,78% 100%,0 100%)}
+.low{inset:0;background:linear-gradient(transparent 80%,#160a2b 97%)}
+.col{left:584px;top:80px;width:440px;height:830px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:36px}
+.q{width:190px;fill:#8b3df0}
+.text{width:440px;font-weight:800;font-size:66px;line-height:1.14;letter-spacing:-1.5px}
+.w{background:linear-gradient(#160a2b,#2a1252);-webkit-background-clip:text;background-clip:text}
+.p{background:linear-gradient(100deg,#6a1fd0,#9b45f5);-webkit-background-clip:text;background-clip:text}
+.author{text-transform:none;color:#fff;background:#160a2b;font-size:34px}
+</style>
+</head>
+<body>
+<div class="abs rays"></div>
+{{BEHIND}}
+{{VISUAL}}
+<div class="abs low"></div>
+<div class="abs col">
+  <svg class="q" viewBox="0 0 230 120"><path d="M34 0H70L46 120H0ZM104 0H140L116 120H70ZM174 0H210L186 120H140Z" transform="translate(10 0)"/></svg>
+  <div class="text fitbox" data-h="600" data-min="28">{{TEXT}}</div>
+  {{AUTHOR_CHIP}}
+</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

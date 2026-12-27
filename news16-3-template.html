@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* заголовок зверху, герой виходить за межі рамки */
+.scene{background:linear-gradient(#1c0a3a,#0b0514 60%)}
+.title{left:60px;top:64px;width:960px;height:330px;display:flex;align-items:center;justify-content:center;text-align:center}
+.title>div{width:960px;font-size:112px;line-height:1.16;text-wrap:balance}
+.frame{position:absolute;left:60px;top:500px;width:960px;height:476px;border:4px solid #c58bff}
+.frame .ghost{width:952px;top:30px;font-size:300px;opacity:.55}
+.stage{left:0;top:0;width:1080px;height:972px;overflow:hidden}
+.cut{left:540px;top:404px;height:900px}
+.logo{left:380px;top:560px;width:320px;height:320px}
+.photo{left:64px;top:504px;width:952px;height:468px;object-position:50% 22%}
+.shade{left:64px;top:760px;width:952px;height:212px;background:linear-gradient(transparent,#0b0514d9)}
+.chip{left:100px;top:466px;font-size:34px;padding:20px 40px 20px 36px}
+.badge{position:absolute;right:96px;top:530px;width:104px;height:104px;object-fit:contain;filter:drop-shadow(0 4px 14px #0b0514)}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<div class="abs title"><div class="oswald fitbox" data-h="330" data-min="44">{{TEXT}}</div></div>
+<div class="cell frame">{{BEHIND}}</div>
+<div class="abs stage">{{VISUAL}}</div>
+<div class="abs shade"></div>
+{{BADGE}}
+<div class="abs chip">{{LABEL}}</div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

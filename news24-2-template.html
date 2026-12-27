@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* число на всю ширину за героєм, текст по центру внизу */
+.num{left:0;top:56px;width:1080px;text-align:center;font-size:560px;line-height:1.1;color:#fff;filter:drop-shadow(0 0 60px #c58bff80)}
+.num .w{background:linear-gradient(#fff,#c58bff);-webkit-background-clip:text;background-clip:text}
+.cut{left:540px;top:236px;height:1010px}
+.logo{left:390px;top:430px;width:300px;height:300px}
+.photo{left:0;top:0;width:1080px;height:800px;opacity:.45}
+body:has(.photo) .num{z-index:1}
+.floor{height:470px}
+.chip{left:50%;top:700px;transform:translateX(-50%)}
+.box{left:60px;top:786px;width:960px;height:180px;display:flex;align-items:center;justify-content:center}
+.box>div{width:960px;text-align:center;font-size:60px;line-height:1.12;text-wrap:balance}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<div class="abs num2 num fit" data-w="1000"><span class="w">{{NUMBER}}</span></div>
+{{VISUAL}}
+<div class="abs floor"></div>
+{{CHIP}}
+<div class="abs box"><div class="h fitbox" data-h="180" data-min="28">{{TEXT}}</div></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+{{HEAD}}
+<style>
+/* табло: герой у рамці ліворуч, число темним на білій плитці праворуч */
+.scene{background:linear-gradient(200deg,#35136f,#0b0514 70%)}
+.hero{position:absolute;left:60px;top:70px;width:440px;height:890px}
+.hero .cut{left:220px;top:90px;height:1010px}
+.hero .logo{left:70px;top:270px;width:300px;height:300px}
+.hero .photo{left:0;top:0;width:440px;height:890px}
+.hero .emblem{left:-60px;top:80px;width:560px;height:560px}
+.white{left:520px;top:70px;width:500px;height:370px;overflow:hidden}
+.white .rays{inset:0;background:linear-gradient(118deg,transparent 52%,#8b3df030 52.2% 64%,transparent 64.2% 69%,#8b3df01f 69.2% 73%,transparent 73.2%)}
+.white .cap{left:36px;top:34px;font-weight:900;font-size:30px;letter-spacing:.5px;color:#6a1fd0;text-transform:uppercase}
+.big{left:36px;top:74px;height:290px;display:flex;align-items:center;font-size:270px;color:#160a2b}
+.panel{left:520px;top:460px;width:500px;height:500px;display:flex;align-items:center;padding:0 36px;background:linear-gradient(160deg,#6a2ee0,#2a1252);border:0}
+.panel>div{width:428px;font-weight:900;font-size:58px;line-height:1.14;letter-spacing:-1px;text-transform:uppercase}
+.p{background:linear-gradient(100deg,#d3a5ff,#efdfff);-webkit-background-clip:text;background-clip:text}
+</style>
+</head>
+<body>
+<div class="scene"></div>
+<div class="cell hero">{{BEHIND}}{{VISUAL}}</div>
+<div class="abs white"><div class="abs rays"></div><div class="abs cap">{{CAP}}</div><div class="abs num2 big"><span class="fit" data-w="428">{{NUMBER}}</span></div></div>
+<div class="abs panel"><div class="fitbox" data-h="430" data-min="26">{{TEXT}}</div></div>
+{{BASE}}
+{{GRAIN}}
+</body>
+</html>
