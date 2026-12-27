@@ -116,6 +116,14 @@ function sampleLive(live){
 const running = {};
 const once = (name, fn)=>running[name] ||= fn().finally(()=>delete running[name]);
 const stats = ()=>once("stats", ()=>Promise.all(PLATFORMS.map(collect)));
+let latestResult = "";             // чим скінчилася остання підготовка свіжих новин
+const latest = ()=>once("latest", async ()=>{
+  latestResult = "";
+  try{
+    const n = await autopost.latest(autopost.LATEST);
+    latestResult = n < 0 ? "Бот саме перевіряє джерела. Спробуйте за хвилину." : n ? `Нових чернеток: ${n}` : "Нових новин на HLTV і dust2.us немає";
+  }catch(e){ latestResult = e.message; }
+});
 const niche = ()=>once("niche", async ()=>{ db.niche = await S.niche(db.settings); save(); });
 
 /* ---------- ПЛАН ВІД CLAUDE ---------- */
@@ -283,7 +291,7 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), maxMb:MAX_MB,
+    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -292,6 +300,7 @@ function view(){
 const POST = {
   "refresh":async (b)=>{ (b.what === "niche" ? niche() : stats()).catch(e=>console.log("DASH:", e.message)); },
   "news-check":async ()=>{ const n = await autopost.check(); return { made:Math.max(0, n) }; },
+  "news-latest":async ()=>{ latest(); },     // триває хвилину-дві, сайт стежить за busy
   "plan":()=>once("plan", plan),
   "settings":async (b)=>{
     db.settings = { ...db.settings, days:[7, 30, 90].includes(+b.days) ? +b.days : 30,

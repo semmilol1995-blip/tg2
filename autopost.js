@@ -18,6 +18,7 @@ const FILE = path.join(DIR, "state.json");
 const EVERY = Math.max(5, Number(env.CHECK_MINUTES) || 10) * 60 * 1000;
 const FRESH = 48 * 3600 * 1000;   // старіші новини не беремо
 const PER_CHECK = 5;              // не більше чернеток за одну перевірку
+const LATEST = 4;                // скільки чернеток готує «Свіжі новини»
 const AI_PER_DAY = Number(env.AI_PER_DAY) || 150;   // стеля звернень за добу, щоб рахунок не здивував
 const MEDIA = path.join(DIR, "media");
 
@@ -82,7 +83,7 @@ async function compose(item, force){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
   const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : recent(), force });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
-    tpl:w.card === "quote" && w.author ? "news1" : w.card === "fact" ? "news3" : "news9", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), translated:true };
+    tpl:w.card === "quote" && w.author ? "news1" : w.card === "fact" ? "news3" : "news9", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), translated:true };
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
   if(!out.hero && w.photo_query.trim() && !valve(item)){
@@ -162,9 +163,11 @@ async function post(chat, photo, d, options, file){
   }
 }
 
+const original = (d)=>d.item.id === "site" ? "" : [d.item.title, d.item.body].filter((t, i, a)=>t && a.indexOf(t) === i).join("\n\n");
 const buttons = (id, d)=>({ inline_keyboard:[
   [{ text:"✅ Опублікувати", callback_data:`pub:${id}`, style:"success" }, { text:"🗑 Пропустити", callback_data:`skip:${id}`, style:"danger" }],
   [{ text:"✏️ Текст", callback_data:`text:${id}` }, { text:"🖼 Фото", callback_data:`photo:${id}` }],
+  ...(original(d) ? [[{ text:"🔎 Оригінал", callback_data:`orig:${id}` }]] : []),
   ...(d.item.url ? [[{ text:`🔗 ${d.item.source}`.slice(0, 60), url:d.item.url }]] : [])
 ]});
 
@@ -276,6 +279,7 @@ async function latest(n){
         await sendDraft(id);
         state.seen.push(item.id);
         made++;
+        console.log("NEWS", JSON.stringify({ id, original:original(state.drafts[id]).slice(0, 600), title:v.title, lead:v.lead, text:v.text, fixes:v.fixes }));   // звірити переклад
       }catch(e){ delete state.drafts[id]; console.log("LATEST:", e.message); }
       save();
     }
@@ -286,11 +290,11 @@ async function latest(n){
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
 async function refresh(){
-  if(state.look === 3 || !AI.hasKey()) return;
-  const first = state.look !== 2;
-  state.look = 3; save();
-  if(!first) return void await latest(5);
-  const old = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.publishAt && !d.photo && d.item.id !== "site" && !/^steam:/.test(d.item.id)).slice(-5);
+  if(state.look === 4 || !AI.hasKey()) return;
+  const first = !state.look;
+  state.look = 4; save();
+  if(!first) return void await latest(LATEST);
+  const old = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.publishAt && !d.photo && d.item.id !== "site" && !/^steam:/.test(d.item.id)).slice(-LATEST);
   for(const [id, d] of old){
     try{
       const { verdict, reason, ...v } = await compose(d.item, true);
@@ -301,7 +305,7 @@ async function refresh(){
     }catch(e){ console.log("REFRESH:", e.message); }
     save();
   }
-  if(old.length < 5) await latest(5 - old.length);
+  if(old.length < LATEST) await latest(LATEST - old.length);
 }
 
 /* ---------- КНОПКИ ---------- */
@@ -334,6 +338,10 @@ async function onButton(q){
 
   const d = state.drafts[id];
   if(!d) return say("Чернетка вже застаріла", true);
+  if(action === "orig"){
+    await bot.sendMessage(chat, `<b>Оригінал, ${esc(d.item.source)}</b>\n<blockquote>${esc(original(d).slice(0, 3000))}</blockquote>`, { parse_mode:"HTML", reply_to_message_id:q.message.message_id, disable_web_page_preview:true });
+    return say("");
+  }
   if(d.status !== "new") return say(d.status === "published" ? "Уже опубліковано" : "Уже оброблено");
 
   if(action === "pub"){
@@ -373,8 +381,8 @@ async function onMessage(msg){
     return bot.sendMessage(msg.chat.id, n < 0 ? "Перевірка вже триває" : n ? `Нових чернеток: ${n}` : "Нових новин немає");
   }
   if(text === "/latest"){
-    await bot.sendMessage(msg.chat.id, "📰 Готую 5 найсвіжіших новин, це до кількох хвилин…");
-    const n = await latest(5);
+    await bot.sendMessage(msg.chat.id, `📰 Готую ${LATEST} найсвіжіші новини, це до кількох хвилин…`);
+    const n = await latest(LATEST);
     return bot.sendMessage(msg.chat.id, n < 0 ? "Перевірка вже триває, спробуй за хвилину" : n ? `Готово: ${n}` : "Нових новин на сайтах немає");
   }
   // «/emoji Назва 🇺🇦» з преміум-емодзі: бот запам'ятає його для цієї назви
@@ -541,4 +549,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, list, image, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, put, preview, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn)=>{ settings = fn; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, publishButton, _test:{ check, caption, state:()=>state } };
