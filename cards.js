@@ -6,7 +6,7 @@ const A = require("./assets");
 class InputError extends Error {}
 
 // Картки, яким не потрібне фото
-const NO_PHOTO = ["news4","news6","news8","news11","news18","news19","news20","news21"];
+const NO_PHOTO = ["news4","news6","news8","news11","news18","news19","news20","news21","news25"];
 // Картки, де фото обов'язкове. Решта можуть узяти гравця з бази
 const NEED_PHOTO = ["news10"];
 
@@ -37,6 +37,9 @@ async function needVisual(opts){
   if(!v) throw new InputError("Додай фото 📸 або вкажи гравця з бази");
   return v;
 }
+
+const today = ()=>new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" });
+const ONE_MATCH = /^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/;   // матч у розкладі
 
 /* ---------- КАРТКИ 2.0 ---------- */
 const rowsOf = (lines, from)=>lines.slice(from).map(l=>l.trim()).filter(Boolean);
@@ -88,7 +91,7 @@ const BUILD = {
     if(!rows.length) throw new InputError("❌ Додай мапи, наприклад: inferno ban navi");
     if(rows.length > 7) throw new InputError("❌ На картку вміщується до 7 мап");
 
-    let maps = "", arena = "";
+    let maps = "";
     for(const line of rows){
       const [name, type, ...rest] = line.split(/\s+/);
       const img = await needMap(name);
@@ -112,11 +115,10 @@ const BUILD = {
     let [s1, s2] = [+sc[1], +sc[2]];
     const count = format === "bo1" ? 1 : format === "bo5" ? 5 : 3;
 
-    let maps = "", arena = "";
+    let maps = "";
     for(const line of lines.slice(5).map(l=>l.toLowerCase().trim()).filter(Boolean).slice(0, count)){
       const [name, score = "-", ...rest] = line.split(/\s+/);
       const img = await needMap(name), played = score !== "-";
-      if(played) arena = img;
       const win = played && rest.length ? side(rest.join(" "), team1, team2, line) : 0;
       maps += `<div class="map ${played ? (win ? "win" : "") : "off"}"><img class="pic" src="${img}"><div class="in"></div>` +
         (win ? `<img class="wl" src="${A.getLogo(win === 1 ? team1 : team2)}">` : "") +
@@ -135,12 +137,11 @@ const BUILD = {
       GHOST:image ? "" : `<div class="ghost fit" data-w="1000">${up(first ? team1 : team2)}</div>`, TEAM1:up(team1), TEAM2:up(team2),
       TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
       SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
-      CUP:up(lines[1]), STAGE:up(lines[3]) || "РЕЗУЛЬТАТ МАТЧУ", FORMAT:up(format), ARENA:A.pic("arena", arena),
       SCORE1:s1, SCORE2:s2, CLASS1:s1 < s2 ? "lose" : "", CLASS2:s2 < s1 ? "lose" : "", MAPS:maps
     };
   },
 
-  async news8(lines, image, visual, hero, extra = {}){
+  async news8(lines){
     const rows = lines.slice(1).map(l=>l.trim().toLowerCase().replace(/\s+/g," ")).filter(Boolean);
     const isSchedule = rows.some(l=>/\svs\s/.test(l));
     if(!rows.length) throw new InputError("❌ Додай хоча б один матч");
@@ -148,7 +149,7 @@ const BUILD = {
 
     const cards = rows.map(line=>{
       const m = isSchedule
-        ? line.match(/^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/)
+        ? line.match(ONE_MATCH)
         : line.match(/^(.+?) (\d+)[:\-](\d+) (.+)$/);
       if(!m) throw new InputError(`❌ Не розумію рядок «${line}».\nПриклад: ${isSchedule ? "navi vs faze 13:00 bo3" : "nrg 2:0 b8"}`);
       const [t1, t2, center, bo] = isSchedule
@@ -159,30 +160,36 @@ const BUILD = {
       return `<div class="row panel">${team(t1, "a", x)}<div class="mid">${center}</div>${bo ? `<div class="bo">${bo}</div>` : ""}${team(t2, "b", -x)}</div>`;
     });
 
-    const DATE = new Date().toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" });
+    const DATE = today();
     // один або два матчі: афіша з гравцями. Перший рядок «турнір, стадія»: стадія стає заголовком
     if(isSchedule && rows.length <= 2){
-      const list = rows.map(l=>l.match(/^(.+?) vs (.+?) (\d{1,2}:\d{2})(?: (bo\d))?$/)), bo = list.map(m=>(m[4] || "bo3").toUpperCase());
+      const list = rows.map(l=>l.match(ONE_MATCH)), bo = list.map(m=>(m[4] || "bo3").toUpperCase());
       const same = bo.every(b=>b === bo[0]), [, cup, stage = ""] = lines[0].match(/^(.+?)(?:\s*,\s*(.+))?$/) || [, ""];
-      const heroes = await Promise.all(list.map(m=>Promise.all([m[1], m[2]].map(heroOf))));
-      const both = heroes.flat().every(Boolean);   // гравці або в усіх команд, або ні в кого: інакше картка крива
-      if(rows.length === 1){
-        const [[h1, h2]] = heroes, [t1, t2] = [list[0][1], list[0][2]];
-        return { FILE:`match${extra.poster || 1}-template.html`, CUP:up(cup), STAGE:up(stage), TIME:list[0][3], DAY:up(DATE), FORMAT:bo[0], TEAM1:up(t1), TEAM2:up(t2), LOGO1:A.getLogo(t1), LOGO2:A.getLogo(t2),
-          HERO:h1 || h2, HERO1:both ? h1 : "", HERO2:both ? h2 : "", WITH:both ? "faces" : "nofaces", SOLO:h1 || h2 ? "solo" : "nosolo" };
-      }
-      const shows = list.map((m, i)=>{
-        const [h1, h2] = heroes[i];
-        const club = (t)=>`<div class="club"><div class="box"><img src="${A.getLogo(t)}"></div><div class="h fitbox" data-h="${rows.length === 1 ? 84 : 56}" data-min="16">${up(t)}</div></div>`;
+      const shows = await Promise.all(list.map(async (m, i)=>{
+        const [h1, h2] = await Promise.all([m[1], m[2]].map(heroOf)), both = h1 && h2;   // лише пара: один гравець проти логотипа виглядає криво
+        const club = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fitbox" data-h="${rows.length === 1 ? (both ? 76 : 108) : 62}" data-min="16">${up(t)}</div></div>`;
         return `<div class="show ${both ? "duel" : "logos"}"><div class="cell"></div>${both ? `<div class="hero l">${h1}</div><div class="hero r">${h2}</div>` : ""}` +
           `<div class="clubs">${club(m[1])}<i class="num2">VS</i>${club(m[2])}</div><div class="when"><b class="num2">${m[3]}</b>${same ? "" : `<span>${bo[i]}</span>`}</div></div>`;
-      });
-      return { DATE:DATE + (same ? ` | ${bo[0]}` : ""), TITLE:`<span class="w">${up(stage || cup)}</span>`, TOURNAMENT:stage ? up(cup) : "", MATCHES:shows.join("\n"), SIZE:rows.length === 1 ? "poster one" : "poster", CALM:"calm" };
+      }));
+      return { DATE:DATE + (same ? ` | ${bo[0]}` : ""), TITLE:`<span class="w">${up(stage || cup)}</span>`, TOURNAMENT:stage ? up(cup) : "", MATCHES:shows.join("\n"), SIZE:rows.length === 1 ? "poster one" : "poster" };
     }
 
     return {
-      CALM:"scene", DATE, TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
+      DATE, TITLE:twoTone(isSchedule ? "Розклад *матчів*" : "Результати *матчів*"),
       TOURNAMENT:up(lines[0]), MATCHES:cards.join("\n"), SIZE:(isSchedule ? "sched " : "") + (rows.length <= 2 ? "big few" : rows.length <= 5 ? "big" : rows.length > 8 ? "x12" : "")
+    };
+  },
+
+  // Афіша на один матч. Рядки ті самі, що в розкладі: «турнір, стадія» і «navi vs faze 13:00 bo3»
+  async news25(lines){
+    const [, cup, stage = ""] = String(lines[0] || "").match(/^(.+?)(?:\s*,\s*(.+))?$/) || [];
+    const m = String(lines[1] || "").trim().toLowerCase().replace(/\s+/g, " ").match(ONE_MATCH);
+    if(!cup || !m) throw new InputError("❌ Потрібно два рядки: турнір, стадія; далі матч.\nПриклад: navi vs faze 13:00 bo3");
+    const [hero1, hero2] = await Promise.all([m[1], m[2]].map(heroOf)), both = hero1 && hero2;
+    return {
+      CUP:up(cup), STAGE:up(stage), TIME:m[3], DAY:up(today()), FORMAT:up(m[4] || "bo3"), TEAM1:up(m[1]), TEAM2:up(m[2]), LOGO1:A.getLogo(m[1]), LOGO2:A.getLogo(m[2]),
+      HERO:hero1 || hero2, SOLO:hero1 || hero2 ? "solo" : "nosolo",
+      HERO1:both ? hero1 : "", HERO2:both ? hero2 : "", WITH:both ? "faces" : "nofaces"   // віч-на-віч: або обидва портрети, або обидва логотипи
     };
   },
 
@@ -284,6 +291,11 @@ const BUILD = {
 // Старі картки, які замінили нові. Їхні команди й збережені чернетки працюють далі
 const REPLACED = { news:"news16", news9:"news16", news13:"news16", news14:"news16", news15:"news16", news1:"news17", news2:"news17", news3:"news24", news5:"news4", news12:"news19" };
 function modern(key, lines){
+  // розклад на один матч це афіша
+  if(key === "news8"){
+    const [cup, ...rows] = lines, all = rows.filter(l=>l.trim());
+    if(all.length === 1 && /\svs\s/i.test(all[0])) return { key:"news25", lines:[cup, all[0]] };
+  }
   if(!Object.hasOwn(REPLACED, key)) return { key, lines };
   const rows = lines.map(l=>l.trim()).filter(Boolean);
   if(key === "news12") lines = [rows[0] || "", rows[1] || "", "Rating 3.0", "-", ...rows.slice(2, 5)];   // у топі додались назва показника й примітка
@@ -293,8 +305,8 @@ function modern(key, lines){
 // look: номер дизайну, 1 це основний файл
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
-  const vars = await BUILD[key](lines, image, extra.visual, extra.hero, extra);
-  return render(page(vars.FILE || `${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
+  const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
+  return render(page(`${key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
 /* Картки для редактора на сайті й прикладів у боті.
@@ -326,10 +338,12 @@ const FORMS = {
   news22:{ name:"Список", group:"stats", kind:"lines", auto:"{0}", hint:"Замість гравця можна поставити «?». Його рядок у списку виділиться сам.",
     example:"17 місце HLTV *за останні роки*\nlatto\n2022 frozen\n2023 Magisk\n2024 Jimpphat\n2025 torzsi\n2026 latto",
     fields:[F("Заголовок на картці"), F("Гравець", "player", { def:"?" })], rows:{ label:"Рядки", cols:["Рік або місце", "Назва"], min:3, max:10 } },
-  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи", "Фото зверху"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
+  news7:{ name:"Результат матчу", group:"match", kind:"lines", photo:true, looks:["Лоб у лоб", "Переможець", "Біле табло", "Мапи"], auto:"{0} {4}", hint:"Мапи пиши так: «dust2 16:14 aurora», а незіграну «overpass -». Фото для тла можна не додавати.",
     example:"aurora vs furia\nblast\nbo3\nround 2\n2-0\ndust2 16:14 aurora\ninferno 13:6 aurora\noverpass -",
     fields:[F("Команди"), F("Турнір"), FORMAT, F("Стадія", "text", { opt:true }), F("Рахунок")], rows:{ label:"Мапи", cols:["Мапа, рахунок, переможець"], min:1, max:5 } },
-  news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для одного або двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",
+  news25:{ name:"Афіша матчу", group:"match", kind:"lines", looks:["Матч дня", "Два портрети"], auto:"{1}", hint:"Матч пиши так: «navi vs faze 13:00 bo3», час за Києвом. Стадію допиши до турніру через кому.",
+    example:"BLAST Open Lisbon, півфінал\nspirit vs vitality 15:00 bo3", fields:[F("Турнір, стадія"), F("Матч")] },
+  news8:{ name:"Розклад або результати", group:"match", kind:"lines", auto:"{0}", hint:"Розклад: «navi vs faze 13:00 bo3». Час за Києвом. Для двох матчів допиши до турніру стадію через кому. Результати: «nrg 2:0 b8».",
     example:"BLAST Open Lisbon\nnavi vs faze 13:00 bo3\nfaze vs tyloo 15:30 bo3", fields:[F("Турнір")], rows:{ label:"Матчі", cols:["Матч"], min:1, max:12 } },
   news6:{ name:"Вето мап", group:"match", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
