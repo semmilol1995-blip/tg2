@@ -305,6 +305,7 @@ async function example(key, later){
 }
 // Малюємо наперед, щоб сторінка відкривалася вже з готовими картинками
 async function warm(){
+  photo.search("Lanxess Arena", { free:true }).catch(()=>{});       // у журналі видно, чи відповідають фотобази
   for(const d of autopost.list().filter(d=>d.status === "new").slice(0, 20)) await autopost.thumb(d.id).catch(()=>{});
   for(const key of Object.keys(FORMS)) await example(key, true).catch(()=>{});
 }
@@ -357,15 +358,16 @@ const POST = {
   },
   "draft-restore":(b)=>autopost.restore(String(b.id)),
   "photo-search":async (b)=>{
-    const query = text(b.query, 80), free = !!b.free;
-    if(!query) throw new Bad("Напишіть, що шукати");
-    let list = await photo.search(query, { free });
-    // Мало збігів або запит українською: Claude підказує, як це підписують англійською
-    if(AI.hasKey() && (list.length < 6 || /[а-яіїєґ]/i.test(query))){
-      const more = await AI.queries(query).catch(e=>{ console.log("PHOTO WORDS:", e.message); return []; });
+    const query = text(b.query, 80), news = text(b.news, 200), free = !!b.free;
+    if(!query && !(news && AI.hasKey())) throw new Bad("Напишіть, що шукати");
+    let list = query ? await photo.search(query, { free }) : [];
+    // Мало збігів або запит українською: Claude підказує, як це підписують англійською, від точного до ширшого
+    if(AI.hasKey() && (list.length < 9 || /[а-яіїєґ]/i.test(query))){
+      const more = await AI.queries(query, news).catch(e=>{ console.log("PHOTO WORDS:", e.message); return []; });
       list = photo.mix([list, ...await Promise.all(more.map(q=>photo.search(q, { free, paid:false }).catch(()=>[])))]);
+      console.log("PHOTO WORDS:", more.join(" | "));
     }
-    console.log(`PHOTO SEARCH: ${query} -> ${list.length}`);
+    console.log(`PHOTO SEARCH: ${query || news} -> ${list.length}`);
     for(const p of list) found.set(p.id, p);
     while(found.size > 500) found.delete(found.keys().next().value);
     return { photos:list.map(({ id, title, width, height, thumb, source, page, free })=>({ id, title, width, height, thumb, source, page, free })) };
@@ -374,6 +376,10 @@ const POST = {
     const p = found.get(String(b.id));
     if(!p) throw new Bad("Пошук застарів, знайдіть фото ще раз");
     const f = await photo.take(p, MEDIA);
+    return { media:keepUpload(f), credit:f.credit };
+  },
+  "photo-link":async (b)=>{
+    const f = await photo.link(text(b.url, 1500), MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
   "draft-publish":(b)=>autopost.publish(String(b.id)),

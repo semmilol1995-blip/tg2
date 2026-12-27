@@ -396,9 +396,9 @@ function newsForm(d, type){
       ${row("r-tag", "news frame", `<label for="n-tag">Рубрика</label><input id="n-tag" maxlength="20" value="${esc(d?.tag || "НОВИНА")}">`)}`)}
     ${panel("photo", `${row("r-hero", "news fact quote", `<label for="n-hero">Гравець, команда або мапа з бази</label><input id="n-hero" maxlength="40" list="n-names" value="${esc(d?.hero || "")}" autocomplete="off"><datalist id="n-names">${all.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><small>Якщо додати фото нижче, на картці буде воно.</small>`)}
       <fieldset><legend>Фото з інтернету або пристрою</legend><div class="now"><p class="soft" id="n-state"></p><button class="btn" type="button" id="n-off">Прибрати</button></div>
-        <div class="find"><input id="n-find" aria-label="Що шукати" placeholder="Знайти: Lanxess Arena" enterkeyhint="search"><button class="btn" type="button" id="n-go">Шукати</button></div>
+        <div class="find"><input id="n-find" aria-label="Що шукати" placeholder="Слова або посилання" enterkeyhint="search"><button class="btn" type="button" id="n-go">Шукати</button></div><small>Порожнє поле: пошук за заголовком новини. Фото гравців у вільних базах трапляються рідко, тож можна вставити посилання або взяти фото з галереї.</small>
         ${S.can.webPhotos ? `<label class="check"><input type="checkbox" id="n-free"><span>Лише фото, які можна використовувати<small>Решта фото з інтернету зазвичай має власника, і він може попросити прибрати допис.</small></span></label>` : ""}<div class="found" id="n-found"></div>
-        <label class="btn file"><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp">Завантажити своє</label><progress id="bar" value="0" hidden></progress></fieldset>`)}</div>`,
+        <label class="btn file"><input id="n-photo" type="file" accept="image/png,image/jpeg,image/webp">Взяти з галереї або файлів</label><progress id="bar" value="0" hidden></progress></fieldset>`)}</div>`,
   async ()=>{
     await busy;                      // фото ще може завантажуватися
     if(!body().title) tab("card");
@@ -516,8 +516,10 @@ function newsForm(d, type){
   };
   $("#n-off").onclick = ()=>{ setPhoto(""); show(); };
   $("#n-photo").onchange = (e)=>work($("#n-off"), "Завантажую…", async ()=>{ const id = await send("#n-photo"); if(id){ setPhoto(id); show(); } });
+  const takePhoto = (r)=>{ setPhoto(r.media, r.credit); show(); };
   const find = ()=>work($("#n-go"), "Шукаю…", async ()=>{
-    const { photos } = await api.act("photo-search", { query:v("#n-find"), free:!!$("#n-free")?.checked });
+    if(/^https?:\/\//i.test(v("#n-find"))) return takePhoto(await api.act("photo-link", { url:v("#n-find") }));
+    const { photos } = await api.act("photo-search", { query:v("#n-find"), news:v("#n-title") || v("#n-lead"), free:!!$("#n-free")?.checked });
     $("#n-found").innerHTML = photos.map(p=>`<div><button type="button" data-photo="${esc(p.id)}"><img src="${link(p.thumb)}" alt="${esc(p.title)}" referrerpolicy="no-referrer"></button><small>${p.width}×${p.height}</small><small><a href="${link(p.page)}" target="_blank" rel="noopener">${esc(p.source)}</a></small>${p.free ? `<small class="free">Вільне фото</small>` : ""}</div>`).join("") || `<p class="soft">HD-фото не знайдено. Спробуйте коротший запит: назву арени, турніру, команди або нік.</p>`;
     // Прев'ю чужого сайту не відкрилося: таке фото, найімовірніше, теж не завантажиться
     $("#n-found").querySelectorAll("img").forEach(x=>{ x.onerror = ()=>x.closest("div").remove(); });
@@ -525,7 +527,7 @@ function newsForm(d, type){
   $("#n-go").onclick = find;
   if($("#n-free")) $("#n-free").onchange = ()=>{ if(v("#n-find")) find(); };
   $("#n-find").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); find(); } };
-  $("#n-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#n-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:b.dataset.photo }); setPhoto(r.media, r.credit); show(); }); };
+  $("#n-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#n-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:b.dataset.photo }); takePhoto(r); }); };
   $("#n-ai").onclick = ()=>work($("#n-ai"), "Claude пише, це до хвилини…", async ()=>{
     const r = await api.act("draft-rewrite", { id:d?.original ? d.id : "", text:$("#n-raw") ? v("#n-raw") : "" });
     for(const k of ["tag", "title", "lead", "text", "author", "hero", "emoji"]) $("#n-" + k).value = r[k];

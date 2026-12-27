@@ -61,7 +61,7 @@ function mix(lists){
 async function search(q, { free = false, paid = true } = {}){
   const from = !free && paid && web() ? { brave } : { commons, openverse };
   const names = Object.keys(from), done = await Promise.allSettled(names.map(n=>from[n](q)));
-  done.forEach((r, i)=>{ if(r.reason) console.log("PHOTO", names[i], r.reason.response?.status || "", r.reason.message); });
+  console.log(`PHOTO "${q}":`, done.map((r, i)=>`${names[i]} ${r.value ? r.value.length : `${r.reason.response?.status || ""} ${r.reason.message}`}`).join(", "));
   const ok = done.filter(r=>r.value).map(r=>r.value);
   if(ok.length) return mix(ok);
   if(from.brave) return search(q, { free:true });                 // ключ або ліміт Brave: показуємо хоч вільні
@@ -102,4 +102,21 @@ async function take(p, dir){
   return { file, mime:"image/jpeg", size:buf.length, credit:p.credit };
 }
 
-module.exports = { search, mix, take, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };
+// Посилання від власника: саме фото або сторінка, з якої беремо її головну картинку
+async function link(address, dir){
+  let url;
+  try{ url = new URL(address); }catch(e){ throw new Error("Це не схоже на посилання"); }
+  if(url.protocol !== "https:" || net.isIP(url.hostname.replace(/[[\]]/g, ""))) throw new Error("Потрібне посилання, що починається з https://");
+  const site = url.hostname.replace(/^www\./, ""), res = await axios.get(url.href, { headers:UA, responseType:"arraybuffer", timeout:20000, maxContentLength:4e7, ...outside }).catch(e=>{ console.log("PHOTO LINK:", site, e.message); });
+  if(!res) throw new Error("Сайт не віддає це фото. Збережіть його на пристрій і завантажте");
+  let full = url.href;
+  if(/text\/html/.test(res.headers?.["content-type"] || "")){
+    const tag = String(res.data).match(/<meta[^>]+(?:property|name)=["']og:image["'][^>]*>/i)?.[0].match(/content=["']([^"']+)["']/i)?.[1];
+    if(!tag) throw new Error("На цій сторінці фото не знайшлося. Відкрийте саме фото й скопіюйте його адресу");
+    full = new URL(clean(tag), url).href;
+    if(!/^https:/.test(full)) throw new Error("Сайт не віддає це фото. Збережіть його на пристрій і завантажте");
+  }
+  return take({ full, credit:by(site) }, dir);
+}
+
+module.exports = { search, mix, take, link, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };
