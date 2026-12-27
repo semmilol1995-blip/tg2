@@ -60,6 +60,7 @@ LAN = LAN-турнір; arena = арена; circuit = серія турнірі�
 MVP = MVP турніру; EVP = EVP (не MVP; у тексті не розшифровуй)
 award = нагорода (якщо не сказано яка, не називай її MVP)
 Top 20 players of the year: X (17) = X посів 17-те місце в топ-20 гравців року за версією HLTV
+third consecutive Top 20 appearance = утретє поспіль у топ-20 (НЕ «здобув третю появу»)
 
 Гра
 update, patch = оновлення; nerf = ослаблення, buff = посилення
