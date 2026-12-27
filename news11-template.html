@@ -4,27 +4,26 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-.ghost{left:30px;top:10px;width:1020px;text-align:center;font-size:330px;color:#ffe06638}
-.cut{filter:drop-shadow(0 0 2px #ffe58a) drop-shadow(0 0 40px #8b3df0)}
-.p1{left:537px;top:170px;height:720px;z-index:5}
-.p2{left:299px;top:240px;height:653px;z-index:4}.p3{left:780px;top:240px;height:653px;z-index:4}
-.p4{left:59px;top:316px;height:573px;z-index:3}.p5{left:1020px;top:316px;height:573px;z-index:3}
-.shade{left:0;top:480px;width:1080px;height:600px;background:linear-gradient(transparent,#0b0514 46%);z-index:6}
-.team{left:50%;top:588px;transform:translateX(-50%);width:120px;height:120px;object-fit:contain;z-index:7}
-.word{left:40px;top:704px;width:1000px;height:200px;z-index:8}
-.sub{left:0;width:1080px;top:920px;text-align:center;font-weight:800;font-size:34px;letter-spacing:1px;z-index:8}
+.ghost{top:36px;font-size:330px}
+.cut{filter:drop-shadow(0 0 2px #ffe58a) drop-shadow(0 0 34px #8b3df0)}
+.p1{left:540px;top:170px;height:720px;z-index:5}
+.p2{left:300px;top:240px;height:653px;z-index:4}.p3{left:780px;top:240px;height:653px;z-index:4}
+.p4{left:80px;top:316px;height:573px;z-index:3}.p5{left:1000px;top:316px;height:573px;z-index:3}
+.floor{height:600px;z-index:6}
+.team{left:50%;top:572px;transform:translateX(-50%);width:120px;height:120px;object-fit:contain;z-index:7;filter:drop-shadow(0 4px 14px #0b0514)}
+.word{left:40px;top:690px;width:1000px;height:200px;z-index:8}
+.sub{left:0;width:1080px;top:916px;text-align:center;z-index:8}
 </style>
 </head>
 <body>
-<div class="bg"></div>
-<div class="zebra"></div>
-<div class="abs h ghost fit">{{TEAM}}</div>
+<div class="scene"></div>
+<div class="ghost fit" data-w="1000">{{TEAM}}</div>
 {{PLAYERS}}
-<div class="abs shade"></div>
+<div class="floor"></div>
 <img class="abs team" src="{{TEAM_LOGO}}">
 <div class="abs word">{{WORD}}</div>
-<div class="abs sub">{{TOURNAMENT}}</div>
-{{FOOT}}
+<div class="abs sub"><span class="chip">{{TOURNAMENT}}</span></div>
+{{BASE}}
 {{GRAIN}}
 </body>
 </html>

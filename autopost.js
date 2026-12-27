@@ -122,12 +122,16 @@ async function visual(d, image){
   return await A.visual({ nick:d.author, text:d.item.title + " " + d.title }) || A.pic("logo", A.getLogo("default"));
 }
 
-const formOf = (d)=>C.FORMS[d.tpl] ? d.tpl : "news16";
+// Чернетки зі старим типом картки відкриваються вже з новим
+function cardOf(d){
+  const { key, lines } = C.modern(d.tpl, String(d.lines || "").split("\n"));
+  return { key:Object.hasOwn(C.FORMS, key) ? key : "news16", lines };
+}
 async function card(d){
-  const key = formOf(d), { kind, photo } = C.FORMS[key], image = await photoOf(d);
-  if(photo && !image) throw new C.InputError("Для цієї картки потрібне фото");
+  const { key, lines } = cardOf(d), { kind } = C.FORMS[key], image = await photoOf(d);
+  if(C.NEED_PHOTO.includes(key) && !image) throw new C.InputError("Для цієї картки потрібне фото");
   const extra = { hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
-  if(kind === "lines") return C.buildCard(key, String(d.lines || "").split("\n"), image, extra);
+  if(kind === "lines") return C.buildCard(key, lines, image, extra);
   if(kind === "frame") return C.buildCard(key, [d.tag], image, extra);
   extra.visual = await visual(d, image);
   return C.buildCard(key, kind === "news" ? [d.tag, d.title] : kind === "quote" ? [d.title, d.author || ""] : [d.title], image, extra);
@@ -142,7 +146,7 @@ function footer(){
 const LIMIT = 1024;              // стільки видимих символів Telegram дозволяє під фото
 // Перший рядок, деталі, цитата, кінцівка. Без свого першого рядка ним стає жирний заголовок
 function caption(d){
-  const url = d.showSource !== false && d.item.url || "", quote = C.FORMS[formOf(d)].kind === "quote" && !d.lead, own = d.item.id === "site" || d.translated === false;
+  const url = d.showSource !== false && d.item.url || "", quote = C.FORMS[cardOf(d).key].kind === "quote" && !d.lead, own = d.item.id === "site" || d.translated === false;
   const build = (body)=>{
     const f = F.formatter({ url, names:state.emoji, own }), title = strip(d.title);
     const lead = d.lead ? f.line(d.lead) : quote ? `<b>${esc(`«${title}»`)}</b>${d.author ? " — " + f.line(d.author) : ""}` : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
@@ -526,7 +530,7 @@ function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, lead:d.lead || "", text:d.text, status:d.status, error:d.error || "",
   publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
-  tpl:formOf(d), author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:d.lines || "", showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
+  tpl:cardOf(d).key, author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), v:crypto.createHash("md5").update(imageKey(d)).digest("hex").slice(0, 8) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);

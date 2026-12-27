@@ -33,18 +33,16 @@ const FIT = `<script>
 })();
 </script>`;
 
-const foot = (cls)=>`<div class="foot ${cls}"><svg viewBox="0 0 24 24"><path fill="#fff" d="${TG}"/></svg>${esc(CHANNEL_LINK)}</div>`;
-
-// низ карток 2.0: посилання ліворуч, смугаста мітка праворуч
+// низ картки: посилання ліворуч, смугаста мітка праворуч
 const BASE = `<div class="base"><span><svg viewBox="0 0 24 24"><path fill="#fff" d="${TG}"/></svg>${esc(CHANNEL_LINK)}</span><span><b>Смугастий</b><i class="bars"></i></span></div>`;
 
 const common = ()=>({
   HEAD:`<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@600;700;800;900&family=Oswald:wght@700&display=block" rel="stylesheet">\n<style>${read("theme.css")}</style>`,
-  FOOT:foot(""), FOOT_LEFT:foot("left"), BASE,
+  BASE,
   GRAIN:`<svg class="grain" width="1080" height="1080"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>\n${FIT}`
 });
 
-// page("news9-template.html", { TEXT:"..." }) збирає готову сторінку
+// page("news16-template.html", { TEXT:"..." }) збирає готову сторінку
 function page(file, vars){
   const all = { ...common(), ...vars };
   if(vars.CREDIT) all.GRAIN = `<div class="credit">${esc(vars.CREDIT)}</div>` + all.GRAIN;

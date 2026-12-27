@@ -4,35 +4,31 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-.ghost{left:0;top:0;width:1080px;text-align:center;font-size:330px;letter-spacing:-10px;color:#ffffff17}
-.cut{left:350px;top:112px;height:1290px}
-.shade{inset:560px 0 0;background:linear-gradient(transparent,#0b0514 70%)}
-.tag{right:60px;top:92px}
-.stats{right:60px;top:190px;width:380px;display:flex;flex-direction:column;gap:20px}
-.stat{height:170px;padding:14px 26px}
-.val{font-size:84px;line-height:1.15}
-.cap{font-weight:700;font-size:23px;color:#d9c8f2}
-.name{left:60px;top:796px;width:790px;text-align:left;font-size:150px}
-.sub{left:60px;right:60px;top:768px;text-align:left;font-weight:800;font-size:26px;letter-spacing:1px;color:#d9c8f2}
-.team{right:60px;top:812px;width:130px;height:130px;object-fit:contain}
+.ghost{top:26px;font-size:350px}
+.cut{left:330px;top:120px;height:1120px}
+.floor{height:520px}
+.stats{right:60px;top:392px;width:320px;display:flex;flex-direction:column;gap:12px}
+.box{height:116px;background:linear-gradient(180deg,#2a1550e6,#160a2be6);border:1px solid #9b45f566;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.box:first-child{height:190px}
+.box .num2{font-size:58px}.box:first-child{background:linear-gradient(100deg,#9b45f5,#c58bff);color:#12061f}.box:first-child .num2{font-size:104px}
+.box b{font-weight:900;font-size:19px;color:#cdb2f0}.box:first-child b{color:#2a0b55}
+.col{left:60px;bottom:104px;width:960px;display:flex;align-items:flex-end;justify-content:space-between}
+.nick{font-size:150px;line-height:1.02;margin-top:18px}
+.team{width:130px;height:130px;object-fit:contain;filter:drop-shadow(0 4px 14px #0b0514)}
 </style>
 </head>
 <body>
-<div class="bg"></div>
-<div class="zebra"></div>
-<div class="abs h ghost fit">{{TEXT}}</div>
-<img class="cut" src="{{PLAYER_IMAGE}}" onerror="this.remove()">
-<div class="abs shade"></div>
-<div class="abs tag">Статистика</div>
+<div class="scene"></div>
+<div class="ghost">MVP</div>
+{{VISUAL}}
+<div class="floor"></div>
 <div class="abs stats">
-  <div class="stat panel"><div class="h val"><span class="p">{{STAT1}}</span></div><div class="cap">RATING 3.0</div></div>
-  <div class="stat panel"><div class="h val"><span class="p">{{STAT2}}</span></div><div class="cap">K-D</div></div>
-  <div class="stat panel"><div class="h val"><span class="p">{{STAT3}}</span></div><div class="cap">ADR</div></div>
+  <div class="box"><span class="num2">{{STAT1}}</span><b>RATING 3.0</b></div>
+  <div class="box"><span class="num2">{{STAT2}}</span><b>K-D</b></div>
+  <div class="box"><span class="num2">{{STAT3}}</span><b>ADR</b></div>
 </div>
-<div class="abs sub">{{LABEL}}</div>
-<div class="abs h name fit"><span class="w">{{TEXT}}</span></div>
-<img class="abs team" src="{{TEAM_LOGO}}">
-{{FOOT}}
+<div class="abs col"><div><div class="chip">{{LABEL}}</div><div class="h nick fit" data-w="780"><span class="w">{{TEXT}}</span></div></div><img class="team" src="{{TEAM_LOGO}}"></div>
+{{BASE}}
 {{GRAIN}}
 </body>
 </html>

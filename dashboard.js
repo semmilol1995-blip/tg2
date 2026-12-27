@@ -269,8 +269,9 @@ function keepUpload(f){
 }
 // Поля редактора новин. media: немає — фото лишається, "" — прибрати, id — замінити
 function fields(b){
-  const v = { tpl:Object.hasOwn(FORMS, b.tpl) ? b.tpl : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), lead:text(b.lead, 300), text:text(b.text, 900), author:text(b.author, 40), hero:text(b.hero, 40),
-    emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(b.lines, 1000), showSource:b.showSource !== false };
+  const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
+  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), lead:text(b.lead, 300), text:text(b.text, 900), author:text(b.author, 40), hero:text(b.hero, 40),
+    emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
   else if(b.media){
