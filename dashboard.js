@@ -8,6 +8,7 @@ const { pipeline } = require("stream/promises");
 const S = require("./dash-sources");
 const { advice, topics } = require("./dash-advice");
 const autopost = require("./autopost");
+const events = require("./events");
 const photo = require("./news-photo");
 const A = require("./assets");
 const cards = require("./cards");
@@ -317,8 +318,8 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
-    can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
+    events:events.list(), me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    can:{ events:events.ready(), telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
 }
@@ -382,6 +383,9 @@ const POST = {
     const f = await photo.link(text(b.url, 1500), MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
+  "event-add":(b)=>events.add(text(b.url, 300), b.serie),
+  "event-refresh":(b)=>events.refresh(String(b.id)),
+  "event-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
   "draft-schedule":async (b)=>autopost.schedule(String(b.id), when(b.at)),
@@ -499,6 +503,7 @@ function start(b){
   if(env.DASH_PASSWORD.length < 10) return console.log("Дашборд вимкнено: DASH_PASSWORD має бути від 10 символів");
   load(); save(); sweep();
   autopost.configure(news);
+  events.start(b);
   A.names().then(n=>{ known = n; }).catch(e=>console.log("DASH:", e.message));
   const server = http.createServer((req, res)=>route(req, res).catch(e=>{
     if(!(e instanceof Bad)) console.log("DASH HTTP:", e.message);
