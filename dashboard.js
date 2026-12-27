@@ -10,7 +10,9 @@ const { advice, topics } = require("./dash-advice");
 const autopost = require("./autopost");
 const photo = require("./news-photo");
 const A = require("./assets");
-const { FORMS } = require("./cards");
+const cards = require("./cards");
+const { FORMS, GROUPS } = cards;
+const { small } = photo;
 
 const env = process.env;
 const DIR = autopost.DIR, MEDIA = path.join(DIR, "media"), FILE = path.join(DIR, "dash.json");
@@ -283,6 +285,20 @@ function mine(){
   const p = db.platforms.telegram, from = Date.now() - db.settings.days * S.DAY;
   return p?.posts && { name:p.name, url:p.url, followers:p.followers, ...S.summary(p.posts.filter(x=>!x.forwarded && x.date > from), from) };
 }
+// Зменшені приклади карток для плиток. Малюються один раз і лежать на диску, доки не зміниться вигляд карток
+const LOOK = crypto.createHash("md5").update(["cards.js", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d*-template\.html$/.test(f)).sort()].map(f=>fs.readFileSync(path.join(__dirname, f), "utf8")).join("")).digest("hex").slice(0, 8);
+const drawing = {};
+async function example(key){
+  const dir = path.join(DIR, "examples"), file = path.join(dir, `${key}-${LOOK}.jpg`);
+  if(fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 7 * S.DAY) return fs.readFileSync(file);
+  return drawing[key] ||= (async ()=>{
+    const { data } = await small(await cards.sample(key), 400);
+    fs.mkdirSync(dir, { recursive:true });
+    for(const f of fs.readdirSync(dir)) if(f.startsWith(key + "-")) fs.rmSync(path.join(dir, f), { force:true });
+    fs.writeFileSync(file, data);
+    return data;
+  })().finally(()=>{ delete drawing[key]; });
+}
 let known = { players:[], teams:[], maps:[] };
 function view(){
   const drafts = autopost.list(), noise = drafts.filter(d=>d.status === "filtered");
@@ -291,7 +307,7 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -433,6 +449,8 @@ async function route(req, res){
   if(req.method === "GET" && p === "/api/state") return ok(view());
   const pic = p.match(/^\/api\/draft\/(\d+)\.png$/);
   if(req.method === "GET" && pic){ const png = await autopost.image(pic[1]); if(!png) throw new Bad("Немає", 404); return send(200, png, "image/png"); }
+  const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
+  if(req.method === "GET" && ex){ if(!Object.hasOwn(FORMS, ex)) throw new Bad("Немає", 404); return send(200, await example(ex), "image/jpeg", { "Cache-Control":"private, max-age=604800" }); }
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
   const act = p.replace("/api/", "");
   if(req.method === "POST" && Object.hasOwn(POST, act)) return ok(await POST[act](await json(req)));
