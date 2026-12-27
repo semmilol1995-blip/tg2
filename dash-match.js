@@ -57,7 +57,7 @@ function missing(tpl, m){
 }
 
 /* ---------- ВИГЛЯД ---------- */
-const img = (kind, name)=>`<img src="/api/${kind}/${encodeURIComponent(name)}.webp" alt="" loading="lazy">`;
+const img = (kind, name)=>`<img src="/api/${kind}/${encodeURIComponent(name)}.webp${kind === "logo" ? `?v=${window.baseRev || 0}` : ""}" alt="" loading="lazy">`;
 const team = (path, name)=>`<button type="button" class="team" data-pick="team" data-path="${path}">${name ? `${img("logo", name)}<span>${esc(name)}</span>` : `<i>+</i><span class="soft">Команда</span>`}</button>`;
 const seg = (path, list, cur, label)=>`<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, n])=>`<button type="button" data-set="${path}" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join("")}</div>`;
 const number = (path, v, label)=>`<input class="num" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-path="${path}" value="${esc(v)}" aria-label="${esc(label)}">`;

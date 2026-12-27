@@ -497,7 +497,7 @@ const chat = require("./news-chat")({
 /* ---------- ДЛЯ САЙТУ ---------- */
 // Готові картки лежать на диску, тому переживають перезапуск. Назва файлу: відбиток вмісту й вигляду
 const CARDS = path.join(DIR, "cards");
-const imageKey = (d)=>crypto.createHash("md5").update(JSON.stringify([LOOK, lookOf(d), d.tpl, d.tag, d.title, d.author, d.hero, d.lines, d.credit, d.photo, d.photoFile])).digest("hex").slice(0, 16);
+const imageKey = (d)=>crypto.createHash("md5").update(JSON.stringify([LOOK, lookOf(d), d.tpl, d.tag, d.title, d.author, d.hero, d.lines, d.credit, d.photo, d.photoFile, ...[A.stamp([d.title, d.author, d.hero, d.lines, d.item?.title].join(" "))].filter(Boolean)])).digest("hex").slice(0, 16);
 const cardFile = (key, ext = "png")=>path.join(CARDS, `${key}.${ext}`);
 const drawing = new Map();         // картка, яку зараз малюють: усі чекають на один рендер
 function keep(key, png){

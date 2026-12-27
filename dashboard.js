@@ -11,6 +11,7 @@ const autopost = require("./autopost");
 const events = require("./events");
 const photo = require("./news-photo");
 const A = require("./assets");
+const Q = require("./squads");
 const cards = require("./cards");
 const { FORMS, GROUPS } = cards;
 const { LOOK } = require("./render");
@@ -257,7 +258,7 @@ function fromAdmin(data){
 let fails = [];
 
 /* ---------- HTTP ---------- */
-const FILES = { "/":["dash.html", "text/html; charset=utf-8"], "/dash.css":["dash.css", "text/css; charset=utf-8"], "/dash-app.js":["dash-app.js", "text/javascript; charset=utf-8"], "/dash-match.js":["dash-match.js", "text/javascript; charset=utf-8"], "/dash-editor.js":["dash-editor.js", "text/javascript; charset=utf-8"],
+const FILES = { "/":["dash.html", "text/html; charset=utf-8"], "/dash.css":["dash.css", "text/css; charset=utf-8"], "/dash-app.js":["dash-app.js", "text/javascript; charset=utf-8"], "/dash-squads.js":["dash-squads.js", "text/javascript; charset=utf-8"], "/dash-match.js":["dash-match.js", "text/javascript; charset=utf-8"], "/dash-editor.js":["dash-editor.js", "text/javascript; charset=utf-8"],
   "/dash-cup-core.js":["dash-cup-core.js", "text/javascript; charset=utf-8"], "/dash-cups.js":["dash-cups.js", "text/javascript; charset=utf-8"], "/dash-events.js":["dash-events.js", "text/javascript; charset=utf-8"], "/dash-manifest.json":["dash-manifest.json", "application/manifest+json"], "/dash-icon.png":["dash-icon.png", "image/png"], ...Object.fromEntries(["cyrillic", "latin"].map(s=>[`/dash-inter-${s}.woff2`, [`dash-inter-${s}.woff2`, "font/woff2"]])) };
 class Bad extends Error { constructor(m, code = 400){ super(m); this.code = code; } }
 
@@ -321,8 +322,18 @@ async function warm(){
   for(const d of autopost.list().filter(d=>d.status === "new").slice(0, 20)) await autopost.thumb(d.id).catch(()=>{});
   for(const [key, f] of Object.entries(FORMS)) for(const name of [key, ...(f.looks || []).slice(1).map((_, i)=>`${key}_${i + 2}`)]) await example(name, true).catch(()=>{});
 }
+// Списки команд і гравців для редактора постів. rev змінюється з кожною правкою, щоб браузер узяв новий логотип
+async function refreshKnown(){ const [n, clubs, base] = await Promise.all([A.names(), A.clubs(), A.squads()]); known = { ...n, clubs, own:A.ownMaps(), rev:base.rev }; return base; }
+// Правка бази з фото: media це id завантаженого файла, "" прибирає своє фото
+async function squad(act, b){
+  const m = b.media ? uploads.get(b.media) : null;
+  if(b.media && !/^image\//.test(m?.mime)) throw new Bad("Додайте фото ще раз");
+  const r = await act(await A.people(), b, m ? m.file : b.media === "" ? "" : undefined);
+  if(m){ uploads.delete(b.media); fs.rmSync(m.file, { force:true }); }
+  return { ...r, base:await refreshKnown() };
+}
 const maps = ()=>(known = { ...known, maps:A.mapNames(), own:A.ownMaps() }, { maps:known.maps, own:known.own });
-let known = { players:[], teams:[], maps:[], own:[], clubs:[] };
+let known = { players:[], teams:[], maps:[], own:[], clubs:[], rev:0 };
 function view(){
   const drafts = autopost.list(), noise = drafts.filter(d=>d.status === "filtered");
   return {
@@ -407,6 +418,11 @@ const POST = {
     return { name, ...maps() };
   },
   "map-remove":(b)=>{ A.removeMap(text(b.name, 30)); return maps(); },
+  "squads":()=>refreshKnown(),
+  "team-save":(b)=>squad(Q.saveTeam, b),
+  "team-remove":(b)=>squad((now)=>Q.removeTeam(now, String(b.id)), {}),
+  "player-save":(b)=>squad(Q.savePlayer, b),
+  "player-remove":(b)=>squad((now)=>Q.removePlayer(now, String(b.id)), {}),
   "cup-save":(b)=>events.put(b),
   "cup-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
@@ -510,6 +526,8 @@ async function route(req, res){
   if(req.method === "GET" && pic){ const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
   const icon = p.match(/^\/api\/(logo|map)\/([^/]{1,60})\.webp$/);
   if(req.method === "GET" && icon){ const data = await A.icon(icon[1], decodeURIComponent(icon[2])); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":icon[1] === "map" && A.ownMap(decodeURIComponent(icon[2])) ? "private, no-cache" : "private, max-age=86400" }); }
+  const face = p.match(/^\/api\/face\/([a-z0-9]{1,40})\.webp$/);
+  if(req.method === "GET" && face){ const data = await A.face(face[1]); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":"private, max-age=86400" }); }
   const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
   if(req.method === "GET" && ex){ const [key, look = "1"] = ex.split("_"); if(!Object.hasOwn(FORMS, key) || look !== "1" && !(/^[2-9]$/.test(look) && +look <= FORMS[key].looks?.length)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
@@ -535,7 +553,7 @@ function start(b){
   load(); save(); sweep();
   autopost.configure(news, publicUrl);
   events.start();
-  Promise.all([A.names(), A.clubs()]).then(([n, clubs])=>{ known = { ...n, clubs, own:A.ownMaps() }; }).catch(e=>console.log("DASH:", e.message));
+  refreshKnown().catch(e=>console.log("DASH:", e.message));
   const server = http.createServer((req, res)=>route(req, res).catch(e=>{
     if(!(e instanceof Bad)) console.log("DASH HTTP:", e.message);
     if(res.headersSent) return res.destroy();

@@ -52,7 +52,7 @@ const rowsOf = (lines, from)=>lines.slice(from).map(l=>l.trim()).filter(Boolean)
 const pair = (line)=>{ const m = line.match(/^(.+?)\s*\|\s*(.*)$/) || line.match(/^(\S+)\s*(.*)$/); return [m[1], m[2].trim()]; };
 async function needPlayer(nick){
   const p = await A.findPlayer(nick);
-  if(!p) throw new InputError(`❌ Гравця «${nick}» немає в base2.json`);
+  if(!p) throw new InputError(`❌ Гравця «${nick}» немає в базі. Додайте його на сайті, вкладка «Гравці»`);
   return p;
 }
 const cutOf = async (p, cls = "cut")=>A.pic(cls, await A.playerPhoto(p));
@@ -89,7 +89,7 @@ const BUILD = {
   async news4(lines){
     const nick = (lines[0] || "").trim();
     const p = await A.findPlayer(nick);
-    if(!p) throw new InputError(`❌ Гравця «${nick}» немає в base2.json`);
+    if(!p) throw new InputError(`❌ Гравця «${nick}» немає в базі. Додайте його на сайті, вкладка «Гравці»`);
     return {
       TEXT:up(p.name), STAT1:up(lines[1]), STAT2:up(lines[2]), STAT3:up(lines[3]),
       LABEL:up(lines[4]) || "Гравець матчу", VISUAL:await cutOf(p), TEAM_LOGO:A.getLogo(p.team)

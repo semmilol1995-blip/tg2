@@ -14,7 +14,7 @@ const pad = (n)=>String(n).padStart(2, "0");
 const iso = (d)=>`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const show = (d, o = { day:"numeric", month:"long" })=>d ? new Date(d + "T12:00:00").toLocaleDateString("uk-UA", o) : "";
 const span = (c)=>c.start && c.end && c.start !== c.end ? `${show(c.start, { day:"numeric", month:"short" })} – ${show(c.end, { day:"numeric", month:"short" })}` : show(c.start || c.end) || "Дати не вказано";
-const logo = (t)=>`<img src="/api/logo/${encodeURIComponent(t)}.webp" alt="" loading="lazy">`;
+const logo = (t)=>`<img src="/api/logo/${encodeURIComponent(t)}.webp?v=${window.baseRev || 0}" alt="" loading="lazy">`;
 const plural = (n, a, b, c)=>{ const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d > 1 && d < 5 && (h < 12 || h > 14) ? b : c; };
 const uid = ()=>Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
