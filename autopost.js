@@ -256,10 +256,40 @@ async function check(){
   return made;
 }
 
+// Найсвіжіші новини сайтів чернетками, навіть якщо бот їх уже бачив. Те, що в черзі чи вийшло, не повторюємо
+async function latest(n){
+  if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
+  if(busy) return -1;
+  busy = true;
+  let made = 0;
+  try{
+    const used = new Set(Object.values(state.drafts).filter(d=>d.status !== "filtered" && d.status !== "skipped").map(d=>d.item.id));
+    const feeds = await Promise.all(N.sources({ ...cfg(), steam:false, telegram:[] }).map(s=>s.get().catch(e=>{ console.log("SOURCE", s.name, e.message); return []; })));
+    const items = feeds.flat().filter(i=>!used.has(i.id)).sort((a, b)=>b.date - a.date).slice(0, n * 2);   // запас на відсіяні
+    for(const item of items){
+      if(made >= n || spent() >= AI_PER_DAY) break;
+      const id = String(state.next++);
+      try{
+        const { verdict, reason, ...v } = await compose(item);
+        if(verdict !== "news") continue;
+        state.drafts[id] = { item, status:"new", madeAt:Date.now(), showSource:true, ...v };
+        await sendDraft(id);
+        state.seen.push(item.id);
+        made++;
+      }catch(e){ delete state.drafts[id]; console.log("LATEST:", e.message); }
+      save();
+    }
+  }finally{ busy = false; }
+  console.log(`LATEST: чернеток ${made}`);
+  return made;
+}
+
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
 async function refresh(){
-  if(state.look === 2 || !AI.hasKey()) return;
-  state.look = 2; save();
+  if(state.look === 3 || !AI.hasKey()) return;
+  const first = state.look !== 2;
+  state.look = 3; save();
+  if(!first) return void await latest(5);
   const old = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.publishAt && !d.photo && d.item.id !== "site" && !/^steam:/.test(d.item.id)).slice(-5);
   for(const [id, d] of old){
     try{
@@ -271,6 +301,7 @@ async function refresh(){
     }catch(e){ console.log("REFRESH:", e.message); }
     save();
   }
+  if(old.length < 5) await latest(5 - old.length);
 }
 
 /* ---------- КНОПКИ ---------- */
@@ -340,6 +371,11 @@ async function onMessage(msg){
     await bot.sendMessage(msg.chat.id, "🔎 Перевіряю джерела…");
     const n = await check();
     return bot.sendMessage(msg.chat.id, n < 0 ? "Перевірка вже триває" : n ? `Нових чернеток: ${n}` : "Нових новин немає");
+  }
+  if(text === "/latest"){
+    await bot.sendMessage(msg.chat.id, "📰 Готую 5 найсвіжіших новин, це до кількох хвилин…");
+    const n = await latest(5);
+    return bot.sendMessage(msg.chat.id, n < 0 ? "Перевірка вже триває, спробуй за хвилину" : n ? `Готово: ${n}` : "Нових новин на сайтах немає");
   }
   // «/emoji Назва 🇺🇦» з преміум-емодзі: бот запам'ятає його для цієї назви
   if(/^\/emoji(\s|$)/.test(text)){
