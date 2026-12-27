@@ -62,7 +62,9 @@ AI.track(u=>{
 });
 const spent = ()=>state.usage[today()]?.calls || 0;
 
-const recent = ()=>Object.values(state.drafts).filter(d=>["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(d=>strip(d.title)).slice(-50);
+// Заголовок і перший рядок: за ними Claude впізнає ту саму подію з іншого джерела
+const brief = (d)=>[d.title, d.lead].filter(Boolean).map(strip).join(". ").slice(0, 300);
+const recent = ()=>Object.values(state.drafts).filter(d=>["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
 
 // Немає кого взяти з бази: шукаємо HD-фото, а Claude вирішує, чи воно доречне
 async function findPhoto(query, news){
@@ -145,13 +147,14 @@ function footer(){
   return links.length ? `${F.tg({ char:"🧑‍🍳", id:"5195248615118881963" })}${links.map((l, i)=>`<a href="${esc(l.url)}">${i ? esc(l.text) : `<b>${esc(l.text)}</b>`}</a>`).join(" | ")}${F.tg({ char:"📣", id:"5260268501515377807" })}` : "";
 }
 const LIMIT = 1024;              // стільки видимих символів Telegram дозволяє під фото
-// Перший рядок, деталі, цитата, кінцівка. Без свого першого рядка ним стає жирний заголовок
+// Перший рядок, деталі, цитата, кінцівка. Заголовок уже є на картці, тож у допис він іде, лише якщо картка його не показує або більше нема чого сказати
+const onCard = (d)=>["news", "fact", "quote"].includes(C.FORMS[cardOf(d).key].kind);
 function caption(d){
   const url = d.showSource !== false && d.item.url || "", quote = C.FORMS[cardOf(d).key].kind === "quote" && !d.lead, own = d.item.id === "site" || d.translated === false;
   const build = (body)=>{
     const f = F.formatter({ url, names:state.emoji, own }), title = strip(d.title);
-    const lead = d.lead ? f.line(d.lead) : quote ? `<b>${esc(`«${title}»`)}</b>${d.author ? " — " + f.line(d.author) : ""}` : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
-    return [(d.emoji && !F.startsKnown(lead) ? F.accent(d.emoji) + " " : "") + lead, f.text(body),
+    const lead = d.lead ? f.line(d.lead) : onCard(d) && body.trim() ? "" : quote ? `<b>${esc(`«${title}»`)}</b>${d.author ? " — " + f.line(d.author) : ""}` : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
+    return [(d.emoji && lead && !F.startsKnown(lead) ? F.accent(d.emoji) + " " : "") + lead, f.text(body),
       url && (own || !F.hasLink(`${d.lead || ""}\n${body}`)) ? `<a href="${esc(url)}">Джерело: ${esc(d.item.source)}</a>` : "", footer()].filter(Boolean).join("\n\n");
   };
   let body = d.text || "", html = build(body);
@@ -204,13 +207,18 @@ function aiDown(text){
   aiWarned = text;
   for(const a of ADMINS) bot.sendMessage(a, "⚠️ " + text).catch(()=>{});
 }
+// Текст поруч з оригіналом у журналі: так видно повтори й неточний переклад
+function log(id){
+  const d = state.drafts[id];
+  console.log("NEWS", JSON.stringify({ id, source:d.item.source, original:original(d).slice(0, 600), title:d.title, lead:d.lead, text:d.text, fixes:d.fixes }));
+}
 async function check(){
   if(busy) return -1;
   busy = true;
   let made = 0;
   try{
     const seen = new Set(state.seen);
-    const titles = new Set(recent().map(t=>t.toLowerCase()));
+    const titles = new Set(Object.values(state.drafts).filter(d=>Date.now() - (d.madeAt || 0) < 3 * 864e5).map(d=>(d.item.title || "").toLowerCase()).filter(Boolean));
     for(const { name, get, telegram } of N.sources(cfg())){
       if(telegram && !AI.hasKey()) continue;   // без Claude чужі дописи не відсіяти й не переписати
       let items;
@@ -254,12 +262,13 @@ async function check(){
         }
         const { verdict, ...fields } = v, id = String(state.next++);
         state.drafts[id] = { item, status:verdict === "news" ? "new" : "filtered", madeAt:Date.now(), showSource:!telegram, ...fields };
-        titles.add(item.title.toLowerCase());
+        if(item.title) titles.add(item.title.toLowerCase());
         if(verdict !== "news"){ state.seen.push(item.id); save(); continue; }
         try{
           await sendDraft(id);
           state.seen.push(item.id);
           made++;
+          log(id);
         }catch(e){
           delete state.drafts[id];   // спробуємо цю новину наступного разу
           console.log("DRAFT:", e.message);
@@ -281,19 +290,20 @@ async function latest(n){
     const used = new Set(Object.values(state.drafts).filter(d=>d.status !== "filtered" && d.status !== "skipped").map(d=>d.item.id));
     const feeds = await Promise.all(N.sources({ ...cfg(), steam:false, telegram:[] }).map(s=>s.get().catch(e=>{ console.log("SOURCE", s.name, e.message); return []; })));
     const items = feeds.flat().filter(i=>!used.has(i.id)).sort((a, b)=>b.date - a.date).slice(0, n * 4);   // запас на відсіяні
-    const titles = [];             // повтором вважаємо лише ту саму подію в цій добірці
+    // Пропущене можна показати знову, а те, що чекає чи вийшло, ні
+    const known = Object.values(state.drafts).filter(d=>["new", "published", "publishing", "unsure"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
     for(const item of items){
       if(made >= n || spent() >= AI_PER_DAY) break;
       const id = String(state.next++);
       try{
-        const { verdict, reason, ...v } = await compose(item, false, titles);
+        const { verdict, reason, ...v } = await compose(item, false, known);
         if(verdict !== "news"){ console.log("LATEST SKIP:", verdict, item.title, "|", reason); continue; }
-        titles.push(v.title);
+        known.push(brief(v));
         state.drafts[id] = { item, status:"new", madeAt:Date.now(), showSource:true, ...v };
         await sendDraft(id);
         state.seen.push(item.id);
         made++;
-        console.log("NEWS", JSON.stringify({ id, original:original(state.drafts[id]).slice(0, 600), title:v.title, lead:v.lead, text:v.text, fixes:v.fixes }));   // звірити переклад
+        log(id);
       }catch(e){ delete state.drafts[id]; console.log("LATEST:", e.message); }
       save();
     }
@@ -304,9 +314,9 @@ async function latest(n){
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
 async function refresh(){
-  if(state.look === 5 || !AI.hasKey()) return;
+  if(state.look === 6 || !AI.hasKey()) return;
   const first = !state.look;
-  state.look = 5; save();
+  state.look = 6; save();
   if(!first) return void await latest(LATEST);
   const old = Object.entries(state.drafts).filter(([, d])=>d.status === "new" && !d.publishAt && !d.photo && d.item.id !== "site" && !/^steam:/.test(d.item.id)).slice(-LATEST);
   for(const [id, d] of old){
@@ -420,8 +430,7 @@ async function onMessage(msg){
   if(w.action === "text" && text){
     const [title, ...rest] = text.split("\n");
     d.title = title.replace(/\[([^[\]]+)\](\([^)]*\))?/g, "$1").trim().slice(0, 140);
-    d.lead = /[*[]/.test(title) ? title.trim().slice(0, 300) : "";
-    if(rest.join("").trim()) d.text = rest.join("\n").trim().slice(0, 900);
+    if(rest.join("").trim()){ d.lead = ""; d.text = rest.join("\n").trim().slice(0, 900); }
   }else if(w.action === "photo" && msg.photo){
     d.photo = msg.photo[msg.photo.length - 1].file_id;
     delete d.photoFile; delete d.credit;
@@ -561,7 +570,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, lead:d.lead || "", text:d.text, status:d.status, error:d.error || "",
   publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   tpl:cardOf(d).key, author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, credit:d.credit || "", hasPhoto:!!(d.photo || d.photoFile), translated:d.translated !== false,
-  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), v:imageKey(d) })).reverse();
+  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", caption:caption(d), onCard:onCard(d), v:imageKey(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
   // ціна Claude Haiku 5.5 за мільйон токенів; для іншої моделі суму не вигадуємо

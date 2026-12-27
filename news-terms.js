@@ -57,7 +57,7 @@ qualifier = кваліфікація; closed / open qualifier = закрита /
 invite = інвайт, запрошення; slot, spot = слот
 VRS, Valve Regional Standings = рейтинг VRS
 LAN = LAN-турнір; arena = арена; circuit = серія турнірів; prize pool = призовий фонд
-MVP = MVP турніру; EVP = EVP (один із найкращих гравців турніру, НЕ MVP)
+MVP = MVP турніру; EVP = EVP (не MVP; у тексті не розшифровуй)
 award = нагорода (якщо не сказано яка, не називай її MVP)
 Top 20 players of the year: X (17) = X посів 17-те місце в топ-20 гравців року за версією HLTV
 
