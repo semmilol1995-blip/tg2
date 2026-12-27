@@ -32,7 +32,10 @@ function parse(data){
 async function commons(q){
   const { data } = await axios.get(COMMONS, { headers:UA, timeout:15000, params:{ action:"query", format:"json", generator:"search", gsrnamespace:6, gsrsearch:`${q} filetype:bitmap`, gsrlimit:50,
     prop:"imageinfo", iiprop:"url|size|mime|extmetadata", iiextmetadatafilter:"Artist|LicenseShortName|ImageDescription", iiurlwidth:330 } });
-  return parse(data);
+  const list = parse(data);
+  // Порожня відповідь: у журнал, щоб відрізнити «нічого немає» від відмови чи нового формату
+  if(!list.length) console.log("COMMONS EMPTY:", JSON.stringify(data?.error || data?.warnings || data)?.slice(0, 600));
+  return list;
 }
 
 function parseOpen(data){
