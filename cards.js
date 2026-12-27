@@ -109,7 +109,7 @@ const BUILD = {
     const format = (lines[2] || "bo3").trim().toLowerCase();
     const sc = (lines[4] || "").match(/^\s*(\d+)\s*[-:]\s*(\d+)\s*$/);
     if(!sc) throw new InputError("❌ П'ятий рядок це рахунок, наприклад: 2-0");
-    const [s1, s2] = [+sc[1], +sc[2]];
+    let [s1, s2] = [+sc[1], +sc[2]];
     const count = format === "bo1" ? 1 : format === "bo5" ? 5 : 3;
 
     let maps = "";
@@ -120,6 +120,12 @@ const BUILD = {
       maps += `<div class="map ${played ? (win ? "win" : "") : "off"}"><img class="pic" src="${img}"><div class="in"></div>` +
         (win ? `<img class="wl" src="${A.getLogo(win === 1 ? team1 : team2)}">` : "") +
         `<div class="anton nm">${up(name)}</div>${played ? `<div class="anton sc">${esc(score)}</div>` : ""}</div>`;
+    }
+    // bo1: замість «1:0» показуємо рахунок самої мапи, більше число в переможця
+    const only = count === 1 && (lines.slice(5).find(l=>l.trim()) || "").match(/\s(\d+)[:-](\d+)(?=\s|$)/);
+    if(only && s1 + s2 === 1){
+      const [lo, hi] = [+only[1], +only[2]].sort((a, b)=>a - b);
+      [s1, s2] = s1 > s2 ? [hi, lo] : [lo, hi];
     }
     // Герой картки: перший гравець команди, чиє фото є в базі. Зі своїм фото гравців не ставимо
     const [hero1, hero2] = image ? ["", ""] : await Promise.all([team1, team2].map(heroOf)), first = s1 >= s2;

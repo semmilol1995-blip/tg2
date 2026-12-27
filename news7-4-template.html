@@ -8,7 +8,7 @@
 .map .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .map .in{position:absolute;inset:0}
 .map .wl{object-fit:contain}
-.map .sc i{font-style:normal}
+.maps.bo1 .sc{display:none}
 /* мапи на весь кадр скошеними смугами, рахунок на плашці внизу */
 .maps{left:-110px;top:0;width:1300px;height:740px;display:flex;gap:10px}
 .map{flex:1;clip-path:polygon(110px 0,100% 0,calc(100% - 110px) 100%,0 100%);margin-right:-110px}
@@ -22,7 +22,7 @@
 .maps:not(.bo1) .map:first-child .sc,.maps:not(.bo1) .map:first-child .nm{left:56px}.maps:not(.bo1) .map:first-child .wl{margin-left:26px}
 .maps:not(.bo1) .map:last-child .sc,.maps:not(.bo1) .map:last-child .nm{right:76px}.maps:not(.bo1) .map:last-child .wl{margin-left:-30px}
 .bo5 .sc{font-size:74px;top:300px}.bo5 .nm{font-size:22px;top:400px}.bo5 .wl{width:74px;height:74px;top:190px}
-.bo1 .sc{font-size:190px;top:270px}.bo1 .nm{top:480px;font-size:44px}.bo1 .wl{transform:translateX(-50%)}
+.maps.bo1 .nm{right:0;top:360px;font-size:110px;color:#fff;text-shadow:0 6px 30px #0b0514}.maps.bo1 .wl{transform:translateX(-50%);top:180px;width:150px;height:150px}
 .sub{top:56px;font-weight:800;font-size:28px}
 .sub span{display:inline-block;padding:14px 34px;background:#0b0514e6;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
 .back{left:0;right:0;top:580px;bottom:0;background:#8b3df0;clip-path:polygon(0 88px,100% 0,100% 100%,0 100%)}
