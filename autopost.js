@@ -256,14 +256,23 @@ const LIMIT = 1024;              // стільки видимих символі
 // Заголовок чи дані вже є на картці, тож допис їх не повторює: без тексту лишаються тільки посилання
 const onCard = (d)=>C.FORMS[cardOf(d).key].kind !== "frame";
 function caption(d){
-  const origin = originUrl(d), source = sourceUrl(d), url = origin || source, own = isSelf(d);
+  const origin = originUrl(d), source = sourceUrl(d), own = isSelf(d);
+  // Власник міг сам поставити джерело на вибране слово, тоді [слово] лишається для першоджерела
+  const chosen = d.item.url && whole(d).includes(`](${d.item.url})`), url = origin || (chosen ? "" : source);
   const build = (body)=>{
     const f = F.formatter({ url, names:state.emoji, own, placed:!!d.placed }), title = strip(d.title);
     const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${(d.placed ? F.formatter({ names:state.emoji }) : f).line(title.replace(/[[\]]/g, ""), true)}</b>`;
     const rest = f.text(body), accent = (html)=>d.placed ? html : front(d, html);
-    // Одне посилання живе на [слові], друге окремим рядком. Немає слова, обидва рядками
-    const word = !own && F.hasLink(`${d.lead || ""}\n${body}`), links = [origin && !word && `<a href="${esc(origin)}">Першоджерело: ${esc(d.origin.name)}</a>`, source && (origin || !word) && `<a href="${esc(source)}">Джерело: ${esc(d.item.source)}</a>`];
-    return [accent(lead), lead ? rest : accent(rest), links.filter(Boolean).join("\n"), footer()].filter(Boolean).join("\n\n");
+    let post = [accent(lead), lead ? rest : accent(rest)].filter(Boolean).join("\n\n");
+    // Вимкнене посилання знімаємо зі слова, увімкнене без свого слова ставимо на вільне. Окремим рядком воно йде, лише коли тексту немає
+    const lost = [], href = (to)=>`<a href="${esc(to)}">`;
+    if(chosen && !source) post = post.split(href(d.item.url)).map((p, i)=>i ? p.replace("</a>", "") : p).join("");
+    for(const [to, name] of [[origin, d.origin?.name], [source, d.item.source]]){
+      if(!to || post.includes(href(to))) continue;
+      const linked = F.linkWord(post, to);
+      if(linked) post = linked; else lost.push(`${href(to)}${esc(name)}</a>`);
+    }
+    return [post, lost.join("\n"), footer()].filter(Boolean).join("\n\n");
   };
   let body = d.text || "", html = build(body);
   for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).replace(/\{[^{}]*$/, "").trimEnd() + (body.length > over + 2 ? "…" : "");
@@ -421,18 +430,6 @@ async function latest(n){
   }finally{ busy = false; }
   console.log(`LATEST: чернеток ${made}`);
   return made;
-}
-
-// Формулювання, яке власник погодив для картки цієї новини. Ставиться один раз, решту допису не чіпаємо
-async function reword(){
-  const d = state.drafts["192"], title = "HooXi найдовше засліплює суперників: 2,84 секунди за раунд";
-  if(state.redo === "192c") return;
-  const was = d?.title, ok = d?.status === "new" && /HooXi/.test(was) && was !== title;
-  state.redo = "192c";
-  if(ok) d.title = title;
-  save();
-  if(ok) await update("192");
-  console.log("REWORD:", JSON.stringify({ status:d?.status, was, now:d?.title, lead:d?.lead }));
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
@@ -858,7 +855,7 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(reword).then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();

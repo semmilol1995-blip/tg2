@@ -496,3 +496,5 @@ td .film{width:auto;margin:0}
   .short :is(.ed .foot,dialog:not(.wide)){padding-bottom:12px}
 }
 .ua{padding-left:8px;border-left:4px solid;border-image:linear-gradient(#3b8bff 50%,#ffd500 50%) 1;color:var(--text);font-weight:500}
+#e-link:not([hidden]){flex-wrap:wrap}
+#e-link input{flex:1 1 150px;min-width:0}
