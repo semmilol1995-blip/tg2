@@ -140,7 +140,7 @@ function edit(d, seed = {}){
       ${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}<p>${esc(d.original)}</p>${link(source) ? `<p><a href="${link(source)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${S.can.claude ? `<button class="btn" type="button" id="e-again">Написати заново з оригіналу</button>` : ""}</details>` : ""}`)}
     </div></div>
   <div class="ed-tools"><div class="tools" id="e-tools"><button type="button" data-mark="bold" aria-label="Жирне"><b>Ж</b></button><button type="button" data-mark="link" aria-label="Посилання">${ICON.link}</button><button type="button" data-mark="quote" aria-label="Цитата">${ICON.quote}</button><button type="button" data-mark="list" aria-label="Список">${ICON.list}</button><button type="button" data-mark="emoji" aria-label="Преміум-смайл">${ICON.smile}</button><span id="e-count"></span><button type="button" class="ok" id="e-ok">Готово</button></div>
-    <div class="tools" id="e-link" hidden>${source ? `<button type="button" class="ok" data-href="source">На джерело</button>` : ""}<input id="e-url" type="url" inputmode="url" placeholder="https://" aria-label="Адреса посилання"><button type="button" class="ok" data-href="url">Додати</button><button type="button" data-href="off" aria-label="Без посилання">${ICON.close}</button></div></div>
+    <div class="tools" id="e-link" hidden>${origin ? `<button type="button" class="ok" data-href="origin">На першоджерело</button>` : ""}${source ? `<button type="button" class="ok" data-href="source">На джерело</button>` : ""}<input id="e-url" type="url" inputmode="url" placeholder="https://" aria-label="Адреса посилання"><button type="button" class="ok" data-href="url">Додати</button><button type="button" data-href="off" aria-label="Без посилання">${ICON.close}</button></div></div>
   <div class="foot"><div class="btns" id="e-do"><button class="icon" type="button" id="e-skip" aria-label="Пропустити новину">${ICON.bin}</button><button class="btn" type="button" id="e-when"></button><button class="btn main" id="e-pub">Опублікувати</button></div>
     <div id="e-ask-pub" hidden><p>Пост одразу побачать усі підписники каналу.</p><div class="btns"><button class="btn" type="button" data-back>Ще ні</button><button class="btn main" type="button" id="e-yes">Так, опублікувати</button></div></div>
     <div id="e-ask-when" hidden><div class="hints" id="e-slots"></div><div class="find"><input id="e-at" type="datetime-local" aria-label="Дата й час"><button class="btn main" type="button" id="e-plan">Запланувати</button></div><div class="btns"><button class="btn" type="button" data-back>Назад</button><button class="btn" type="button" id="e-unplan">Зняти з розкладу</button></div></div></div></form>`);
@@ -357,9 +357,15 @@ function edit(d, seed = {}){
     $("#e-link").hidden = true; $("#e-tools").hidden = false; $("#e-url").value = "";
     text.focus(); getSelection().removeAllRanges(); getSelection().addRange(range);
     if(k !== "off"){
-      if(k === "source" && !cur.showSource && !cur.showOrigin){ cur[origin ? "showOrigin" : "showSource"] = true; text.classList.remove("nolink"); fill(); }
-      document.execCommand("createLink", false, k === "source" ? "#source" : url);
+      // [слово] без адреси веде на першоджерело, а джерело поруч із ним має свою адресу. Кожне посилання стоїть на одному слові
+      const main = k === "origin" || k === "source" && !origin, on = { origin:"showOrigin", source:"showSource" }[k];
+      if(on){
+        text.querySelectorAll(main ? "a[data-source]" : `a[href="${CSS.escape(source)}"]`).forEach(a=>{ if(!range.intersectsNode(a)) a.replaceWith(...a.childNodes); });
+        if(!cur[on]){ cur[on] = true; text.classList.remove("nolink"); fill(); }
+      }
+      document.execCommand("createLink", false, main ? "#source" : k === "source" ? source : url);
       text.querySelectorAll('a[href="#source"]').forEach(a=>{ a.dataset.source = 1; });
+      text.querySelectorAll("a[data-source]").forEach(a=>{ if(!/^#/.test(a.getAttribute("href"))) delete a.dataset.source; });
     }
     text.oninput();
   };

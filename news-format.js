@@ -214,6 +214,21 @@ function named(names = {}){
 }
 const startsKnown = (html)=>/^(<[abi][^>]*>)*<tg-emoji/.test(html);
 
+// Ставить посилання на слово готового допису, яке ще нікуди не веде. Шукаємо після попереднього посилання: спершу дієслово, потім найдовше слово. null, якщо слів немає
+const DULL = new Set("після через також вчора сьогодні завтра цього якого яких тепер разом перед проти близько більше менше лише поки коли щоб якщо тому його їхній свого своїй буде були була було було один одного може можуть українець українці українка".split(" "));
+function linkWord(html, url){
+  const open = { a:0, "tg-emoji":0, blockquote:0 }, words = [];
+  let after = false;
+  for(const m of html.matchAll(/<(\/?)([\w-]+)[^>]*>|&[#\w]+;|[\p{L}\p{N}](?:[\p{L}\p{N}'’ʼ-]*[\p{L}\p{N}])?/gu)){
+    if(m[2]){ if(m[2] in open) open[m[2]] += m[1] ? -1 : 1; if(m[1] && m[2] === "a"){ after = true; words.forEach(w=>{ w.after = false; }); } continue; }
+    if(m[0][0] === "&" || open.a || open["tg-emoji"] || !/\p{L}{3}/u.test(m[0])) continue;
+    const w = m[0], ua = /^[а-яіїєґ'’ʼ-]{5,}$/.test(w) && !DULL.has(w);
+    words.push({ w, at:m.index, after, rank:open.blockquote ? 0 : !ua ? 1 : /([аиіоуюяе]в|[аиіоуюяе]л[аои]|вся|л[аои]ся|[ую]ть|[ую]ться|[иї]ть|[иї]ться)$/.test(w) ? 3 : /(ий|ій|ого|ому|их|іх|ої|ше|че)$/.test(w) ? 1.5 : 2 });
+  }
+  const best = words.sort((a, b)=>b.rank - a.rank || b.after - a.after || (a.rank === 2 ? b.w.length - a.w.length : 0) || a.at - b.at)[0];
+  return best ? `${html.slice(0, best.at)}<a href="${esc(url)}">${best.w}</a>${html.slice(best.at + best.w.length)}` : null;
+}
+
 const plain = (html)=>html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const hasLink = (s)=>/\[[^\s[\]][^[\]\n]{0,159}\](?!\()/.test(s);
 
@@ -234,4 +249,4 @@ function fromMessage(text, entities = []){
   return out;
 }
 
-module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
+module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, linkWord, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
