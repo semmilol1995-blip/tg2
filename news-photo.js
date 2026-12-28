@@ -112,6 +112,10 @@ function keep(buf, dir, credit = ""){
 
 // Посилання від власника: саме фото або сторінка, з якої беремо її головну картинку
 async function link(address, dir){
+  const { full, site } = await resolve(address);
+  return take({ full, credit:by(site) }, dir);
+}
+async function resolve(address){
   let url;
   try{ url = new URL(address); }catch(e){ throw new Error("Це не схоже на посилання"); }
   if(url.protocol !== "https:" || net.isIP(url.hostname.replace(/[[\]]/g, ""))) throw new Error("Потрібне посилання, що починається з https://");
@@ -124,7 +128,28 @@ async function link(address, dir){
     full = new URL(clean(tag), url).href;
     if(!/^https:/.test(full)) throw new Error("Сайт не віддає це фото. Збережіть його на пристрій і завантажте");
   }
-  return take({ full, credit:by(site) }, dir);
+  return { full, site };
 }
 
-module.exports = { search, mix, take, link, keep, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };
+// Адреса без параметрів розміру: сайти за ними віддають зменшену копію, а без них повну
+const SIZES = ["height", "width", "h", "w", "format", "quality", "q", "auto", "fit", "dpr"];
+function fullSize(address){
+  const url = new URL(address);
+  for(const k of SIZES) url.searchParams.delete(k);
+  return url.href;
+}
+// Портрет або логотип за посиланням власника: прозорість лишається, менший за HD теж підходить
+async function cutout(address, dir){
+  const { full } = await resolve(address);
+  let raw, m;
+  for(const url of new Set([fullSize(full), full])) try{ raw = await load(url, outside); m = await sharp(raw).metadata(); break; }catch(e){ m = null; console.log("PHOTO CUTOUT:", new URL(url).hostname, e.message); }
+  if(!m) throw new Error("Сайт не віддає це фото. Збережіть його на пристрій і завантажте");
+  if(Math.max(m.width, m.height) < 150) throw new Error(`Фото замале: ${m.width}×${m.height}`);
+  const buf = await sharp(raw).rotate().resize({ width:2000, height:2000, fit:"inside", withoutEnlargement:true }).webp({ quality:95, alphaQuality:100 }).toBuffer();
+  fs.mkdirSync(dir, { recursive:true });
+  const file = path.join(dir, crypto.randomBytes(12).toString("hex") + ".webp");
+  fs.writeFileSync(file, buf);
+  return { file, mime:"image/webp", size:buf.length };
+}
+
+module.exports = { cutout, fullSize, search, mix, take, link, keep, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };
