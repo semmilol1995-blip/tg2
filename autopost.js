@@ -403,17 +403,16 @@ async function latest(n){
   return made;
 }
 
-// Чернетка, яку власник попросив переписати за новими правилами. Номер записуємо, щоб зробити це один раз; виправлену ним не чіпаємо
-const REDO = "192";
+// Новина, яку власник попросив переписати: один раз ставимо вичитаний текст. Опубліковану чи виправлену ним не чіпаємо
 async function redo(){
-  const d = state.drafts[REDO];
-  if(state.redo === REDO || !AI.hasKey()) return;
-  if(d?.status !== "new" || d.placed){ state.redo = REDO; save(); return console.log("REDO:", d ? d.status + (d.placed ? ", правлена" : "") : "немає"); }
-  const { verdict, reason, ...v } = await compose(d.item, true);
-  if(d.status !== "new" || d.placed) return;
-  Object.assign(d, v); state.redo = REDO; save();
-  log(REDO);
-  await update(REDO);
+  const d = state.drafts["192"], v = { title:"HooXi найдовше засліплює суперників: 2,84 секунди за раунд", lead:"Українець *cmtry* [посів] восьме місце з показником *2,29 с*", text:"" };
+  if(state.redo === "192b") return;
+  state.redo = "192b";
+  const ok = d?.status === "new" && !d.placed;
+  if(ok) Object.assign(d, v, { ai:{ title:v.title, body:whole(v) } });
+  save();
+  if(ok) await update("192");
+  console.log("REDO:", ok ? "готово" : d?.status || "немає", d?.messages?.length);
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
