@@ -301,7 +301,7 @@ progress{width:100%;height:8px;accent-color:var(--main)}
   .kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}
   .posts,.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   dialog{margin:auto;border-radius:16px;padding:24px}
-  dialog.wide{inset:0;margin:auto;width:min(1120px,calc(100% - 32px));height:min(920px,calc(var(--h,100dvh) - 32px));border:1px solid var(--line);border-radius:16px}
+  dialog.wide{--gap:max(16px,env(safe-area-inset-top));inset:var(--y,0) 0 auto;margin:max(var(--gap),calc((var(--h,100dvh) - 920px)/2)) auto 0;width:min(1120px,calc(100% - 32px));height:min(920px,calc(var(--h,100dvh) - 2*var(--gap)));border:1px solid var(--line);border-radius:16px}
   .ed .top{padding:12px 20px}
   .ed-main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);overflow:hidden}
   .ed-post,.ed-side{overflow-y:auto;overscroll-behavior:contain;min-height:0}
@@ -473,3 +473,23 @@ progress{width:100%;height:8px;accent-color:var(--main)}
 .film svg{width:20px;height:20px;flex:none}
 .film[aria-pressed=true]{border-color:var(--main);background:var(--up)}
 td .film{width:auto;margin:0}
+
+/* клавіатура відкрита (keys), місця над нею мало (tight): вікно стоїть просто над клавіатурою, у редакторі лишається саме поле */
+.keys dialog:not(.wide){position:fixed;inset:auto 0 calc(100% - var(--y,0px) - var(--h,100dvh));margin:0 auto;max-height:calc(var(--h,100dvh) - env(safe-area-inset-top) - 8px);padding-bottom:20px}
+.keys .ed-scroll{padding-bottom:20px}
+.keys .ed .foot{padding-bottom:10px}
+.keys dialog :is(input,textarea){scroll-margin:48px 0 16px}
+.tight .ed .foot:not(:focus-within){display:none}
+@media(max-width:699px){
+  .keys dialog{border-bottom:0;box-shadow:0 160px 0 var(--side)}
+  .tight .ed[data-mode=side] :is(.shot,.ed-pen){display:none}
+  .tight .ed[data-mode=side] .ed-side{margin-top:4px}
+}
+/* iOS віддала сайту не весь екран: смуга знизу продовжує меню, і відступ під риску айфона вдруге не потрібен */
+@media(max-width:999px){
+  html.short{background:var(--side)}
+  .short body{height:auto;min-height:100%}
+  .short nav{padding-bottom:0;box-shadow:0 100px 0 var(--side)}
+  .short dialog{box-shadow:0 160px 0 var(--side)}
+  .short :is(.ed .foot,dialog:not(.wide)){padding-bottom:12px}
+}

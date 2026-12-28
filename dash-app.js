@@ -364,6 +364,41 @@ function blankCard(f, hero){
 
 /* ---------- ВІКНА ---------- */
 const sheet = $("#sheet");
+
+// Клавіатура айфона перекриває сторінку, а не стискає її, тож вікна розміщуємо у видимій частині екрана.
+// А ще iOS часом лишає сайт із початкового екрана нижчим за екран на висоту рядка стану (WebKit 313800): тоді клас short.
+const vv = window.visualViewport, root = document.documentElement;
+const probe = document.createElement("i");
+probe.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top)";
+document.body.append(probe);
+let keys = false, tries = 0;
+const isShort = ()=>{
+  const tall = innerHeight > innerWidth, lost = Math[tall ? "max" : "min"](screen.width, screen.height) - root.clientHeight;
+  return !!navigator.standalone && probe.offsetHeight > 20 && lost > 20 && lost <= 100;
+};
+// Повернути висоту допомагає лише повна перебудова сторінки; якщо двічі не вийшло, більше не блимаємо
+function heal(){
+  if(keys || !isShort() || tries >= 2) return;
+  tries++;
+  const app = $("#app"), y = scrollY;
+  app.style.display = "none"; app.offsetHeight; app.style.display = "";
+  scrollTo(0, y);
+  requestAnimationFrame(()=>{ if(!isShort()) tries = 0; fit(); });
+}
+function fit(){
+  if(!vv || vv.scale > 1.01) return;
+  const was = keys;
+  keys = root.clientHeight - vv.height > 150;
+  root.style.setProperty("--h", vv.height + "px"); root.style.setProperty("--y", vv.offsetTop + "px");
+  root.classList.toggle("keys", keys); root.classList.toggle("tight", keys && vv.height < 560);
+  root.classList.toggle("short", isShort());
+  const f = document.activeElement;
+  if(keys && !was && sheet.contains(f) && f.matches("input,textarea")) f.scrollIntoView({ block:"nearest" });
+  if(was && !keys) setTimeout(heal, 200);
+}
+vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit); addEventListener("resize", fit);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) setTimeout(()=>{ fit(); heal(); }, 300); });
+fit(); setTimeout(heal, 500);
 function open(title, html, submit, label){
   sheet.classList.remove("wide");
   sheet.innerHTML = `<form><div class="top"><h2 id="sheet-title">${title}</h2><button class="icon" type="button" id="sheet-no" aria-label="Закрити">${ICON.close}</button></div>${html}<div class="foot"><p class="err" role="alert"></p><div class="btns" id="sheet-do"><button class="btn main" id="sheet-ok">${label}</button><button class="btn" type="button" id="sheet-cancel">Скасувати</button></div></div></form>`;

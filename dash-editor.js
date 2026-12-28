@@ -56,15 +56,10 @@ function toMarkup(root){
 }
 
 /* ---------- ВІКНО ---------- */
-// Клавіатура айфона перекриває вікно, тож висоту беремо з видимої частини екрана
-const vv = window.visualViewport;
-const fit = ()=>{ if(vv){ sheet.style.setProperty("--h", vv.height + "px"); sheet.style.setProperty("--y", vv.offsetTop + "px"); } };
-vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit);
 function window_(html){
   sheet.classList.add("wide");
   sheet.innerHTML = html;
   sheet.oncancel = (e)=>{ if(e.target === sheet) e.preventDefault(); };
-  fit();
   if(!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
