@@ -428,6 +428,7 @@ const POST = {
   "cup-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
+  "draft-clear":(b)=>({ gone:autopost.clear((Array.isArray(b.ids) ? b.ids : []).slice(0, 300).map(String), b.own === true) }),
   "draft-schedule":async (b)=>autopost.schedule(String(b.id), when(b.at)),
   "video":async (b)=>{
     const m = uploads.get(b.media), title = text(b.title, 100), at = when(b.at);
