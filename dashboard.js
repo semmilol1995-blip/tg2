@@ -430,6 +430,7 @@ const POST = {
     const f = await photo.link(text(b.url, 1500), MEDIA);
     return { media:keepUpload(f), credit:f.credit };
   },
+  "photo-cutout":async (b)=>({ media:keepUpload(await photo.cutout(text(b.url, 1500), MEDIA)) }),
   "events":async ()=>({ events:events.list(), zone:events.zone() }),
   "event-add":(b)=>events.add(text(b.url, 300), text(b.text, 40000), b.zone, text(b.day, 10), text(b.cup, 40)),
   "event-remove":(b)=>events.stop(String(b.id)),

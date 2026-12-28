@@ -88,13 +88,32 @@ async function check(b){
 // Поле з картинкою: показує вибраний файл одразу. value(): id завантаженого, "" щоб прибрати своє, undefined без змін
 function picture(box, now, own, label){
   let url = "", clear = false;
-  box.innerHTML = `<span class="now-pic">${now}</span><div class="btns"><label class="btn file"><input type="file" accept="image/png,image/jpeg,image/webp"><span>${label}</span></label>${own ? `<button class="btn" type="button" data-clear>Прибрати моє</button>` : ""}</div>`;
-  const file = $("input", box), shot = $(".now-pic", box);
-  file.onchange = ()=>{ if(!file.files[0]) return; clear = false; URL.revokeObjectURL(url); url = URL.createObjectURL(file.files[0]); shot.innerHTML = `<img src="${url}" alt="">`; };
-  if(own) $("[data-clear]", box).onclick = ()=>{ file.value = ""; clear = true; shot.innerHTML = `<small class="soft">Буде прибрано</small>`; };
+  box.innerHTML = `<span class="now-pic">${now}</span><div class="btns"><label class="btn file"><input type="file" accept="image/png,image/jpeg,image/webp"><span>${label}</span></label>${own ? `<button class="btn" type="button" data-clear>Прибрати моє</button>` : ""}<input type="url" data-link inputmode="url" aria-label="Посилання на зображення" placeholder="або вставте посилання" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="1500"></div>`;
+  const file = $("input[type=file]", box), web = $("[data-link]", box), shot = $(".now-pic", box);
+  file.onchange = ()=>{ if(!file.files[0]) return; clear = false; web.value = ""; URL.revokeObjectURL(url); url = URL.createObjectURL(file.files[0]); shot.innerHTML = `<img src="${url}" alt="">`; };
+  // Посилання показуємо одразу. Сторінку замість фото браузер не намалює, її сервер розбере під час збереження
+  web.oninput = ()=>{
+    $(".err[role]", sheet).textContent = "";
+    const link = web.value.trim();
+    if(!link) return void (shot.innerHTML = now);
+    file.value = ""; clear = false;
+    shot.innerHTML = `<small class="soft">З'явиться після збереження</small>`;
+    if(!/^https:\/\/\S+$/.test(link)) return;
+    const img = new Image();
+    img.referrerPolicy = "no-referrer"; img.alt = "";
+    img.onload = ()=>{ if(web.value.trim() === link) shot.replaceChildren(img); };
+    img.src = link;
+  };
+  web.onkeydown = (e)=>{ if(e.key === "Enter") e.preventDefault(); };
+  if(own) $("[data-clear]", box).onclick = ()=>{ file.value = web.value = ""; clear = true; shot.innerHTML = `<small class="soft">Буде прибрано</small>`; };
   let sent = null;                 // після помилки в іншому полі те саме фото не вантажимо вдруге
   return async ()=>{
-    const f = file.files[0];
+    const f = file.files[0], link = web.value.trim();
+    if(link){
+      if(!/^https:\/\//.test(link)) throw new Error("Посилання має починатися з https://");
+      if(sent?.f !== link) sent = { f:link, id:(await api.act("photo-cutout", { url:link })).media };
+      return sent.id;
+    }
     if(!f) return clear ? "" : undefined;
     if(sent?.f !== f) sent = { f, id:await api.upload(f, ()=>{}) };
     return sent.id;
