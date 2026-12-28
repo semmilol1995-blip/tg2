@@ -83,7 +83,7 @@ function twoTone(s){
 const LOOK = crypto.createHash("md5").update(["cards.js", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d+(-\d)?-template\.html$/.test(f)).sort()].map(read).join("")).digest("hex").slice(0, 8);
 
 const LIMIT = 10000, TRIES = 3;       // звичайна картка малюється за 1-3 секунди
-const REST = 5 * 60 * 1000;           // без роботи браузер закривається й не займає пам'ять
+const REST = 60 * 1000;               // без роботи браузер закривається: він займає близько 370 МБ
 const ARGS = { args:["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], protocolTimeout:LIMIT,
   handleSIGINT:false, handleSIGTERM:false, handleSIGHUP:false };      // інакше puppeteer перехоплює сигнал і бот не зупиняється
 let browser = null, resting = null, shell = true;
