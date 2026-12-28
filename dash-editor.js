@@ -95,15 +95,16 @@ function create(g = "news"){
 }
 
 /* ---------- РЕДАКТОР ---------- */
+let live = null;
 const PARTS = { title:"Заголовок", look:"Дизайн", photo:"Фото", type:"Картка", ai:"Claude" };
 const WISHES = { "Коротше":"Скороти допис до найважливішого, 1-2 речення.", "Живіше":"Зроби мову живішою, як у розмові з підписниками каналу, без зміни змісту.", "Інший заголовок":"Запропонуй інший, чіпкіший заголовок для картки. Допис не змінюй.", "Простіше":"Спрости речення, щоб читалося з першого разу. Зміст не змінюй." };
 
 // d: чернетка зі списку або null; seed: з чого почати нову
 function edit(d, seed = {}){
   const S = app.state(), forms = S.forms, editor = S.role === "editor", from = { ...(d ? { ...d, title:d.raw } : {}), ...seed };
-  const source = d?.sourceUrl || "", names = [...S.known.players, ...S.known.teams, ...S.known.maps];
+  const source = d?.sourceUrl || "", origin = d?.origin, names = [...S.known.players, ...S.known.teams, ...S.known.maps];
   let id = d?.id || "", own = 0, look = d?.look || 0, data = null, g = "news", advice = "";
-  const cur = { tpl:forms[from.tpl] ? from.tpl : "news16", tag:from.tag || "НОВИНА", title:from.title || "", body:from.body || "", author:from.author || "", hero:from.hero || "", emoji:from.emoji || "", written:from.written || "", lines:from.lines || "", m:null, showSource:from.showSource !== false, media:from.media ?? from.photo ?? "", credit:from.credit || "" };
+  const cur = { tpl:forms[from.tpl] ? from.tpl : "news16", tag:from.tag || "НОВИНА", title:from.title || "", body:from.body || "", author:from.author || "", hero:from.hero || "", emoji:from.emoji || "", written:from.written || "", lines:from.lines || "", m:null, showSource:from.showSource !== false, showOrigin:!!from.showOrigin, media:from.media ?? from.photo ?? "", credit:from.credit || "" };
   const kept = {};                 // тип -> уже введене, щоб повернутися без втрат
   const form = ()=>forms[cur.tpl];
   const isMatch = ()=>M.has(cur.tpl);
@@ -125,6 +126,7 @@ function edit(d, seed = {}){
       <div data-kinds="news fact quote frame"><label for="e-title" id="l-title">Заголовок на картці</label><textarea id="e-title" class="one" rows="2" maxlength="140"></textarea><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
       ${row("quote", `<label for="e-author">Чия цитата</label><input id="e-author" maxlength="40">`)}
       <div class="pair">${row("news frame", `<label for="e-tag">Рубрика</label><input id="e-tag" maxlength="20" list="e-tags"><datalist id="e-tags">${["НОВИНА", "ТРАНСФЕР", "ОНОВЛЕННЯ", "РЕЗУЛЬТАТ", "ТУРНІР", "ЧУТКИ"].map(t=>`<option value="${t}">`).join("")}</datalist>`)}</div>
+      ${origin ? `<label class="check"><input type="checkbox" id="e-origin"><span>Посилання на першоджерело<small>${esc(origin.name)}${link(origin.url) ? `, <a href="${link(origin.url)}" target="_blank" rel="noopener">відкрити</a>` : ""}</small></span></label>` : ""}
       ${source ? `<label class="check"><input type="checkbox" id="e-source"><span>Посилання на джерело<small>${esc(d.source)}</small></span></label>` : ""}`)}
     ${part("look", `<h3>Дизайн</h3><div id="e-looks"></div><small id="e-lookhint"></small>`)}
     ${part("photo", `<div class="now"><h3>Фото</h3><button class="btn" type="button" id="e-off">Прибрати</button></div><p class="soft" id="e-state"></p>
@@ -214,6 +216,7 @@ function edit(d, seed = {}){
   function fill(){
     $("#e-title").value = cur.title; $("#e-author").value = cur.author; $("#e-tag").value = cur.tag; $("#e-hero").value = cur.hero;
     if($("#e-source")) $("#e-source").checked = cur.showSource;
+    if($("#e-origin")) $("#e-origin").checked = cur.showOrigin;
     drawFields();
   }
   const lists = { player:S.known.players, team:["TBD", ...S.known.clubs], map:S.known.maps, hero:[...S.known.players, ...S.known.teams] };
@@ -280,7 +283,7 @@ function edit(d, seed = {}){
   const count = ()=>{ const n = text.innerText.trim().length + 2 * text.querySelectorAll("img").length; $("#e-count").textContent = n > 700 ? `${n}/900` : n; $("#e-count").classList.toggle("bad", n > 900); };
   function write(){
     if(writing()) return;
-    mode("text");
+    mode("text"); text.classList.toggle("nolink", !cur.showSource && !cur.showOrigin);
     text.innerHTML = toHtml(cur.body, !source) || "<div><br></div>";
     view.hidden = $("#e-pen").hidden = true; text.hidden = false; text.focus();
     getSelection().selectAllChildren(text); getSelection().collapseToEnd();
@@ -354,6 +357,7 @@ function edit(d, seed = {}){
     $("#e-link").hidden = true; $("#e-tools").hidden = false; $("#e-url").value = "";
     text.focus(); getSelection().removeAllRanges(); getSelection().addRange(range);
     if(k !== "off"){
+      if(k === "source" && !cur.showSource && !cur.showOrigin){ cur[origin ? "showOrigin" : "showSource"] = true; text.classList.remove("nolink"); fill(); }
       document.execCommand("createLink", false, k === "source" ? "#source" : url);
       text.querySelectorAll('a[href="#source"]').forEach(a=>{ a.dataset.source = 1; });
     }
@@ -364,6 +368,7 @@ function edit(d, seed = {}){
   for(const k of ["title", "author", "tag", "hero"]) $("#e-" + k).oninput = (e)=>{ cur[k] = e.target.value.replace(/\n/g, " ").trimStart(); if(k === "hero") hints(); clearTimeout(timer); if(k !== "hero") timer = setTimeout(changed, 900); };
   for(const k of ["title", "author", "tag", "hero"]) $("#e-" + k).onchange = ()=>{ cur[k] = cur[k].trim(); changed(); };
   $("#e-title").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); e.target.blur(); } };
+  if($("#e-origin")) $("#e-origin").onchange = (e)=>{ cur.showOrigin = e.target.checked; changed(); };
   if($("#e-source")) $("#e-source").onchange = (e)=>{ cur.showSource = e.target.checked; changed(); };
   const hints = ()=>{
     const q = $("#e-hero").value.trim().toLowerCase(), hit = !q ? [] : names.filter(n=>n.toLowerCase().startsWith(q)).concat(names.filter(n=>n.toLowerCase().indexOf(q) > 0)).slice(0, 8);
@@ -535,10 +540,15 @@ function edit(d, seed = {}){
   $("#e-plan").onclick = (e)=>plan(e.target, new Date($("#e-at").value).getTime() || 1);
   $("#e-unplan").onclick = (e)=>plan(e.target, 0);
 
+  // Пост змінився деінде, поки вікно відкрите, а тут ще нічого не правили: показуємо свіжий, щоб старий текст його не затер
+  live = ()=>{
+    const n = d && !gone && root.isConnected && !past.length && !saving && !writing() && snap() === last && app.state().drafts.find(x=>x.id === d.id);
+    if(n && n.status === "new" && (n.raw !== d.raw || n.body !== d.body || n.v !== d.v)){ edit(n); toast("Пост оновився, показую свіжий"); }
+  };
   g = form().group;
   fill(); draw();
   if(d){ img.src = api.image(d); caption(d.caption); status(planned ? "Вийде " + full(planned) : "Зміни зберігаються самі"); }
   else{ example(); if(complete()) save(); else{ status("Збережеться, щойно заповните картку"); if(!wide.matches) mode(form().kind === "frame" ? "photo" : "title"); } }
 }
-return { create, edit, _test:{ toHtml, toMarkup } };
+return { create, edit, sync:()=>live?.(), _test:{ toHtml, toMarkup } };
 };

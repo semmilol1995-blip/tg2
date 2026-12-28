@@ -77,6 +77,17 @@ async function findPhoto(query, news){
   }catch(e){ console.log("PHOTO:", e.message); return null; }
 }
 
+// Першоджерело, на яке посилався чужий допис: { url, name }. Посилання на Telegram і російські сайти самі не вмикаються
+function originOf(l){
+  if(!l) return {};
+  const u = new URL(l.url), host = u.hostname.replace(/^(www|m|mobile)\./, ""), who = u.pathname.split("/")[1] || "";
+  const name = /^(x|twitter)\.com$/.test(host) ? `X, ${who}` : host === "t.me" ? `t.me/${who}` : /^(youtube\.com|youtu\.be)$/.test(host) ? "YouTube" : /(^|\.)instagram\.com$/.test(host) ? "Instagram" : /(^|\.)tiktok\.com$/.test(host) ? "TikTok" : host;
+  return { origin:{ url:l.url, name:name.slice(0, 60) }, showOrigin:!/^t\.me$|\.(ru|su|рф|xn--p1ai)$/.test(host) };
+}
+const originUrl = (d)=>d.showOrigin !== false && d.origin?.url || "", sourceUrl = (d)=>d.showSource !== false && d.item.url || "";
+// Куди веде [слово]: на першоджерело, якщо його ввімкнено, інакше на джерело
+const mainUrl = (d)=>originUrl(d) || sourceUrl(d);
+
 // Деталі й цитата одним текстом, який власник може правити
 function body(w){
   const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
@@ -93,7 +104,7 @@ async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
   const w = await AI.write(item, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
-    tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), ua:w.ukrainians.map(s=>s.trim().slice(0, 40)).filter(Boolean).slice(0, 6), translated:true };
+    tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), ua:w.ukrainians.map(s=>s.trim().slice(0, 40)).filter(Boolean).slice(0, 6), translated:true, ...originOf(item.links?.[w.origin]) };
   out.ai = { title:out.title, body:whole(out) };      // як написав Claude: з цим порівняємо те, що вийде після правок
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
@@ -227,7 +238,7 @@ function divide(body){
 // Текст із явними смайлами: такий власник бачить у редакторі. Поки він його не правив, смайли розставляє бот
 function placed(d){
   if(d.placed || !whole(d)) return whole(d);
-  const url = d.showSource !== false && d.item.url || "", f = F.formatter({ url, names:state.emoji, own:isSelf(d) });
+  const url = mainUrl(d) || d.item.url || "", f = F.formatter({ url, names:state.emoji, own:isSelf(d) });      // [слово] лишається, навіть коли посилання вимкнено
   if(!d.lead && !onCard(d)) f.line(strip(d.title), true);                 // смайли із заголовка в тексті не повторюємо
   const html = f.text(whole(d));
   return F.toMarkup(front(d, html), url);
@@ -245,13 +256,14 @@ const LIMIT = 1024;              // стільки видимих символі
 // Заголовок чи дані вже є на картці, тож допис їх не повторює: без тексту лишаються тільки посилання
 const onCard = (d)=>C.FORMS[cardOf(d).key].kind !== "frame";
 function caption(d){
-  const url = d.showSource !== false && d.item.url || "", own = isSelf(d);
+  const origin = originUrl(d), source = sourceUrl(d), url = origin || source, own = isSelf(d);
   const build = (body)=>{
     const f = F.formatter({ url, names:state.emoji, own, placed:!!d.placed }), title = strip(d.title);
     const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${(d.placed ? F.formatter({ names:state.emoji }) : f).line(title.replace(/[[\]]/g, ""), true)}</b>`;
     const rest = f.text(body), accent = (html)=>d.placed ? html : front(d, html);
-    return [accent(lead), lead ? rest : accent(rest),
-      url && (own || !F.hasLink(`${d.lead || ""}\n${body}`)) ? `<a href="${esc(url)}">Джерело: ${esc(d.item.source)}</a>` : "", footer()].filter(Boolean).join("\n\n");
+    // Одне посилання живе на [слові], друге окремим рядком. Немає слова, обидва рядками
+    const word = !own && F.hasLink(`${d.lead || ""}\n${body}`), links = [origin && !word && `<a href="${esc(origin)}">Першоджерело: ${esc(d.origin.name)}</a>`, source && (origin || !word) && `<a href="${esc(source)}">Джерело: ${esc(d.item.source)}</a>`];
+    return [accent(lead), lead ? rest : accent(rest), links.filter(Boolean).join("\n"), footer()].filter(Boolean).join("\n\n");
   };
   let body = d.text || "", html = build(body);
   for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).replace(/\{[^{}]*$/, "").trimEnd() + (body.length > over + 2 ? "…" : "");
@@ -323,6 +335,14 @@ async function check(){
         continue;
       }
       items.sort((a,b)=>b.date - a.date);
+      // Чернеткам, зробленим раніше, дописуємо посилання з оригіналу. Єдине зовнішнє пропонуємо як першоджерело, але не вмикаємо
+      for(const d of Object.values(state.drafts)){
+        const links = d.status === "new" && !d.item.links && items.find(i=>i.id === d.item.id)?.links;
+        if(!links) continue;
+        d.item.links = links;
+        const out = links.filter(l=>!/^https?:\/\/t\.me\//.test(l.url));
+        if(!d.origin && out.length === 1) Object.assign(d, originOf(out[0]), { showOrigin:false });
+      }
       let fresh = items.filter(i=>!seen.has(i.id));
 
       // Перший запуск: лише найсвіжіша новина, решту вважаємо вже баченою
@@ -403,16 +423,16 @@ async function latest(n){
   return made;
 }
 
-// Новина, яку власник попросив переписати: один раз ставимо вичитаний текст. Опубліковану чи виправлену ним не чіпаємо
-async function redo(){
-  const d = state.drafts["192"], v = { title:"HooXi найдовше засліплює суперників: 2,84 секунди за раунд", lead:"Українець *cmtry* [посів] восьме місце з показником *2,29 с*", text:"" };
-  if(state.redo === "192b") return;
-  state.redo = "192b";
-  const ok = d?.status === "new" && !d.placed;
-  if(ok) Object.assign(d, v, { ai:{ title:v.title, body:whole(v) } });
+// Формулювання, яке власник погодив для картки цієї новини. Ставиться один раз, решту допису не чіпаємо
+async function reword(){
+  const d = state.drafts["192"], title = "HooXi найдовше засліплює суперників: 2,84 секунди за раунд";
+  if(state.redo === "192c") return;
+  const was = d?.title, ok = d?.status === "new" && /HooXi/.test(was) && was !== title;
+  state.redo = "192c";
+  if(ok) d.title = title;
   save();
   if(ok) await update("192");
-  console.log("REDO:", ok ? "готово" : d?.status || "немає", d?.messages?.length);
+  console.log("REWORD:", JSON.stringify({ status:d?.status, was, now:d?.title, lead:d?.lead }));
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
@@ -509,7 +529,7 @@ async function change(id, { body, ...v }){
   await update(id);
 }
 const chat = require("./news-chat")({
-  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:placed, place, html:(d)=>F.formatter({ url:d.showSource !== false && d.item.url || "", own:isSelf(d), placed:true }).text(placed(d)), site:()=>siteUrl(), hasAI:AI.hasKey,
+  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:placed, place, html:(d)=>F.formatter({ url:mainUrl(d), own:isSelf(d), placed:true }).text(placed(d)), site:()=>siteUrl(), hasAI:AI.hasKey,
   revise:(id, wish)=>revise(id, state.drafts[id], wish),
   photo:async (msg)=>P.keep(Buffer.from((await photoBase64(msg)).split(",")[1], "base64"), MEDIA),
   photoLink:(url)=>P.link(url, MEDIA),
@@ -641,6 +661,7 @@ async function rewrite(id, text){
   const item = d && d.item.id !== "site" ? d.item : { id:"site", source:"власник каналу", title:"", body:text };
   if(!item.title && !item.body) throw new Error("Вставте текст новини");
   const { verdict, reason, photoFile, photoMime, credit, ai, ...out } = await compose(item, true), written = crypto.randomBytes(6).toString("hex");
+  if(d && out.origin && !d.origin) Object.assign(d, { origin:out.origin, showOrigin:false });
   drafted.set(written, ai);
   for(const k of [...drafted.keys()].slice(0, -30)) drafted.delete(k);
   save();
@@ -804,7 +825,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
   own:isOwn(d), ua:d.ua || [], video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
-  author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
+  author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false, origin:d.origin || null, showOrigin:!!originUrl(d),
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
@@ -837,7 +858,7 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(redo).catch(e=>console.log("REDO:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(reword).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
