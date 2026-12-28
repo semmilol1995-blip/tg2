@@ -74,9 +74,10 @@ async function search(q, { free = false, paid = true } = {}){
 }
 
 // Адреси фото приходять з інтернету, тож у внутрішню мережу сервера за ними не ходимо
+// ::ffff:0:0/96 сюди не додавати: у Node він збігається з кожною адресою IPv4. Записані так внутрішні адреси ловлять правила IPv4
 const inner = new net.BlockList();
 for(const [a, n] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]]) inner.addSubnet(a, n, "ipv4");
-for(const [a, n] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["::ffff:0:0", 96]]) inner.addSubnet(a, n, "ipv6");
+for(const [a, n] of [["::", 127], ["fc00::", 7], ["fe80::", 10]]) inner.addSubnet(a, n, "ipv6");
 const guard = (host, opt, cb)=>dns.lookup(host, { ...opt, all:true }, (e, list)=>{
   if(!e && list.some(a=>inner.check(a.address, a.family === 6 ? "ipv6" : "ipv4"))) e = new Error("Недозволена адреса");
   if(e) return cb(e);
@@ -152,4 +153,4 @@ async function cutout(address, dir){
   return { file, mime:"image/webp", size:buf.length };
 }
 
-module.exports = { cutout, fullSize, search, mix, take, link, keep, load, small, web, _test:{ parse, parseOpen, parseBrave, hd } };
+module.exports = { cutout, fullSize, search, mix, take, link, keep, load, small, web, _test:{ guard, parse, parseOpen, parseBrave, hd } };
