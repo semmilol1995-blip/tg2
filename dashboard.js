@@ -433,6 +433,7 @@ const POST = {
   "cup-save":(b)=>events.put(b),
   "cup-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
+  "digest":async (b)=>({ news:await autopost.digestNow(b.day !== "today") }),
   "draft-video":(b)=>autopost.wantVideo(String(b.id), b.on === true),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
   "draft-clear":(b)=>({ gone:autopost.clear((Array.isArray(b.ids) ? b.ids : []).slice(0, 300).map(String), b.own === true) }),

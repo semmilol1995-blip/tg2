@@ -256,7 +256,6 @@ dialog.wide{position:fixed;inset:var(--y,0) 0 auto;margin:0 auto;padding:0;width
 .cats .pick{width:auto}
 .cats i{font-style:normal;font-size:12.5px;min-width:20px;padding:0 6px;border-radius:9px;background:var(--main);color:#fff;text-align:center}
 .start3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-.start3 .main{grid-column:1/-1}
 .post .open{display:block;padding:0;border:0;background:var(--up);cursor:pointer}
 .post .open img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
 .queue{display:flex;align-items:center;gap:8px;margin-bottom:14px}
