@@ -1,4 +1,4 @@
-// Сайт-дашборд: працює в тому самому процесі, що й бот. Вхід за паролем DASH_PASSWORD.
+// Сайт-дашборд: працює в тому самому процесі, що й бот. Вхід за паролем DASH_PASSWORD, для редактора новин за EDITOR_PASSWORD.
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
@@ -241,9 +241,13 @@ async function tick(){
 /* ---------- ВХІД ---------- */
 const sign = (until)=>crypto.createHmac("sha256", db.secret + env.DASH_PASSWORD).update(String(until)).digest("hex");
 const same = (a, b)=>{ const h = (s)=>crypto.createHash("sha256").update(String(s)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
-function logged(req){
+// Редактор: другий пароль, з яким видно лише новини. Зміна або видалення EDITOR_PASSWORD одразу закриває його вхід
+const editorOn = ()=>(env.EDITOR_PASSWORD || "").length >= 10 && env.EDITOR_PASSWORD !== env.DASH_PASSWORD;
+const signEditor = (until)=>crypto.createHmac("sha256", db.secret + env.EDITOR_PASSWORD).update("editor:" + until).digest("hex");
+function role(req){               // "owner", "editor" або ""
   const [until, mac] = ((req.headers.cookie || "").match(/(?:^|;\s*)dash=([^;]+)/) || ["", ""])[1].split(".");
-  return +until > Date.now() && same(mac, sign(until));
+  if(!(+until > Date.now())) return "";
+  return same(mac, sign(until)) ? "owner" : editorOn() && same(mac, signEditor(until)) ? "editor" : "";
 }
 // Дані запуску Mini App. Підпис: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
 function fromAdmin(data){
@@ -345,6 +349,19 @@ function view(){
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
+}
+
+/* ---------- РЕДАКТОР НОВИН ---------- */
+// Редактор пише й править чернетки, а публікує, планує та прибирає їх лише власник. Нова дія закрита для нього, доки її не додано сюди
+const EDITOR = ["draft", "draft-emoji", "draft-revise", "draft-rewrite", "photo-search", "photo-take", "photo-link"];
+// Заплановане сховане: інакше правка вийшла б у канал без перегляду власника. Новина бота могла отримати картку з іншої категорії, вона теж тут
+const forEditor = (d)=>d.status === "new" && !d.publishAt && !d.event && (!d.own || FORMS[d.tpl]?.group === "news");
+function editorDraft(id){
+  if(!autopost.list().some(d=>d.id === id && forEditor(d))) throw new Bad("Ця новина вже недоступна для редагування", 403);
+}
+function editorView(){
+  const { now, drafts, forms, looks, groups, look, emoji, known, can } = view();
+  return { role:"editor", now, drafts:drafts.filter(forEditor), forms, looks, groups:{ news:groups.news }, look, emoji, known, can:{ claude:can.claude, webPhotos:can.webPhotos }, platforms:{}, videos:[], busy:[] };
 }
 
 const found = new Map();         // результати пошуку фото: сайт присилає лише номер, а не адресу
@@ -498,9 +515,10 @@ async function route(req, res){
   if(req.method === "POST" && p === "/api/login"){
     fails = fails.filter(t=>Date.now() - t < 15 * MIN);
     if(fails.length >= 15) throw new Bad("Забагато спроб. Зачекайте 15 хвилин.", 429);
-    if(!same((await json(req)).password, env.DASH_PASSWORD)){ fails.push(Date.now()); throw new Bad("Неправильний пароль", 401); }
+    const { password } = await json(req), owner = same(password, env.DASH_PASSWORD);
+    if(!owner && !(editorOn() && same(password, env.EDITOR_PASSWORD))){ fails.push(Date.now()); throw new Bad("Неправильний пароль", 401); }
     const until = Date.now() + 30 * S.DAY;
-    return send(200, "{}", undefined, cookie(until + "." + sign(until), 30 * 86400));
+    return send(200, "{}", undefined, cookie(until + "." + (owner ? sign : signEditor)(until), 30 * 86400));
   }
   // Дашборд, відкритий кнопкою в боті: Telegram підписує, хто саме його відкрив, тож пароль не потрібен
   if(req.method === "POST" && p === "/api/telegram-login"){
@@ -508,9 +526,11 @@ async function route(req, res){
     const until = Date.now() + 30 * S.DAY;
     return send(200, "{}", undefined, cookie(until + "." + sign(until), 30 * 86400));
   }
-  if(!logged(req)){ if(p.startsWith("/auth/")) return send(302, "", undefined, { Location:"/" }); throw new Bad("Увійдіть", 401); }
+  const who = role(req), editor = who === "editor";
+  if(!who){ if(p.startsWith("/auth/")) return send(302, "", undefined, { Location:"/" }); throw new Bad("Увійдіть", 401); }
   if(req.method === "POST" && p === "/api/logout") return send(200, "{}", undefined, cookie("", 0));
 
+  if(editor && p.startsWith("/auth/")) throw new Bad("Це може лише власник", 403);
   const auth = p.match(/^\/auth\/(google|tiktok)(\/callback)?$/);
   if(req.method === "GET" && auth){
     const [, app, back] = auth, go = (q)=>send(302, "", undefined, { Location:"/" + q + "#setup" });
@@ -531,9 +551,9 @@ async function route(req, res){
     collect(app === "google" ? "youtube" : "tiktok");
     return go("?ok=1");
   }
-  if(req.method === "GET" && p === "/api/state") return ok(view());
+  if(req.method === "GET" && p === "/api/state") return ok(editor ? editorView() : view());
   const pic = p.match(/^\/api\/draft\/(\d+)\.(?:webp|png)$/);
-  if(req.method === "GET" && pic){ const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
+  if(req.method === "GET" && pic){ if(editor) editorDraft(pic[1]); const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
   const icon = p.match(/^\/api\/(logo|map)\/([^/]{1,60})\.webp$/);
   if(req.method === "GET" && icon){ const data = await A.icon(icon[1], decodeURIComponent(icon[2])); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":icon[1] === "map" && A.ownMap(decodeURIComponent(icon[2])) ? "private, no-cache" : "private, max-age=86400" }); }
   const face = p.match(/^\/api\/face\/([a-z0-9]{1,40})\.webp$/);
@@ -543,9 +563,17 @@ async function route(req, res){
   const smile = p.match(/^\/api\/emoji\/(\d{10,25})\.webp$/)?.[1];
   if(req.method === "GET" && smile){ const data = await autopost.picture(smile); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", FOREVER); }
   if(req.method === "GET" && p === "/api/emoji") return ok(autopost.emoji());
-  if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
+  if(req.method === "PUT" && p === "/api/media") {
+    if(editor && !/^image\//.test(req.headers["content-type"] || "")) throw new Bad("Редактор додає лише фото", 403);
+    return ok(await media(req, url));
+  }
   const act = p.replace("/api/", "");
-  if(req.method === "POST" && Object.hasOwn(POST, act)) return ok(await POST[act](await json(req)));
+  if(req.method === "POST" && Object.hasOwn(POST, act)){
+    if(editor && !EDITOR.includes(act)) throw new Bad("Це може лише власник", 403);
+    const b = await json(req);
+    if(editor && b.id && act.startsWith("draft")) editorDraft(String(b.id));
+    return ok(await POST[act](b));
+  }
   throw new Bad("Не знайдено", 404);
 }
 
@@ -563,6 +591,7 @@ function start(b){
   bot = b;
   if(!env.DASH_PASSWORD) return console.log("Дашборд вимкнено: задай DASH_PASSWORD");
   if(env.DASH_PASSWORD.length < 10) return console.log("Дашборд вимкнено: DASH_PASSWORD має бути від 10 символів");
+  if(env.EDITOR_PASSWORD && !editorOn()) console.log("Вхід редактора вимкнено: EDITOR_PASSWORD має бути від 10 символів і не збігатися з DASH_PASSWORD");
   load(); save(); sweep();
   autopost.configure(news, publicUrl);
   events.start();

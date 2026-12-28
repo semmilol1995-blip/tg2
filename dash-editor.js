@@ -100,7 +100,7 @@ const WISHES = { "Коротше":"Скороти допис до найважл
 
 // d: чернетка зі списку або null; seed: з чого почати нову
 function edit(d, seed = {}){
-  const S = app.state(), forms = S.forms, from = { ...(d ? { ...d, title:d.raw } : {}), ...seed };
+  const S = app.state(), forms = S.forms, editor = S.role === "editor", from = { ...(d ? { ...d, title:d.raw } : {}), ...seed };
   const source = d?.sourceUrl || "", names = [...S.known.players, ...S.known.teams, ...S.known.maps];
   let id = d?.id || "", own = 0, look = d?.look || 0, data = null, g = "news", advice = "";
   const cur = { tpl:forms[from.tpl] ? from.tpl : "news16", tag:from.tag || "НОВИНА", title:from.title || "", body:from.body || "", author:from.author || "", hero:from.hero || "", emoji:from.emoji || "", written:from.written || "", lines:from.lines || "", m:null, showSource:from.showSource !== false, media:from.media ?? from.photo ?? "", credit:from.credit || "" };
@@ -248,7 +248,7 @@ function edit(d, seed = {}){
     $("#e-state").textContent = cur.media ? cur.credit || "На картці ваше фото" : f.kind === "lines" || f.kind === "frame" ? "Фото не додано" : cur.hero ? `На картці ${cur.hero} з бази` : "Бот сам підбере гравця або логотип за заголовком";
     $("#e-off").hidden = !cur.media && !(cur.hero && f.kind !== "lines");
     $("#e-when").textContent = planned ? "Вийде " + full(planned) : "Запланувати";
-    $("#e-skip").hidden = !d;
+    $("#e-skip").hidden = !d || editor; $("#e-when").hidden = editor;
   }
   function setType(k){
     if(k === cur.tpl) return;
@@ -519,7 +519,8 @@ function edit(d, seed = {}){
   sheet.querySelectorAll("[data-back]").forEach(b=>{ b.onclick = ()=>foot("e-do"); });
   const act = async (b, fn)=>{ b.disabled = true; try{ await settle(); await fn(); }catch(x){ err.textContent = x.message; toast(x.message); foot("e-do"); } b.disabled = false; };
   root.onsubmit = (e)=>e.preventDefault();
-  $("#e-pub").onclick = ()=>foot("e-ask-pub");
+  if(editor) $("#e-pub").textContent = "Готово";
+  $("#e-pub").onclick = editor ? leave : ()=>foot("e-ask-pub");
   $("#e-yes").onclick = (e)=>act(e.target, async ()=>{ await api.act("draft-publish", { id }); await close("Опубліковано"); });
   $("#e-skip").onclick = (e)=>act(e.currentTarget, async ()=>{ await api.act("draft-skip", { id }); await close("Новину пропущено"); });
   const day = (n, h)=>{ const t = new Date(); t.setDate(t.getDate() + n); t.setHours(h, 0, 0, 0); return t.getTime(); };

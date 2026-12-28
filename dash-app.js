@@ -261,7 +261,9 @@ const VIEW = {
     const ST = { wait:badge("", "Чекає"), working:badge("run", "Завантажується"), done:badge("ok", "Опубліковано"), draft:badge("mid", "У чернетках TikTok"), failed:badge("no", "Не вийшло"), unsure:badge("no", "Невідомо") };
     const film = (d)=>`<button class="btn film" data-do="film" data-v="${d.id}" aria-pressed="${!!d.video}">${ICON.film}${d.video ? "У черзі на відео" : "Створити відео"}</button>`;
     const news = (d)=>`<article class="post"><button class="open" type="button" data-do="edit" data-v="${d.id}" aria-label="Редагувати: ${esc(d.title)}"><img loading="lazy" src="${esc(api.image(d))}" alt=""></button><div><div class="meta"><span class="name" style="font-weight:500">${dot("telegram")}Telegram</span>${d.source ? `<a href="${link(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a>` : ""}${d.publishAt ? `${badge("run", "Вийде " + full(d.publishAt))}` : ""}${d.translated ? "" : badge("mid", "Без перекладу")}</div>${d.onCard ? "" : `<h3>${esc(d.title)}</h3>`}<div class="tg">${pics(d.caption)}</div>${d.error ? `<p class="err">${esc(d.error)}</p>` : ""}
-      <div class="btns row"><button class="btn main" data-do="pub" data-v="${d.id}">Опублікувати</button><button class="icon" data-do="edit" data-v="${d.id}" aria-label="Редагувати">${ICON.pen}</button><button class="icon" data-do="when" data-v="${d.id}" aria-label="${d.publishAt ? "Змінити час" : "Запланувати"}">${ICON.clock}</button><button class="icon" data-do="skip" data-v="${d.id}" aria-label="Пропустити">${ICON.bin}</button></div>${S.forms[d.tpl]?.group === "news" ? film(d) : ""}</div></article>`;
+      ${isEditor() ? `<div class="btns"><button class="btn main" data-do="edit" data-v="${d.id}">Редагувати</button></div>` : `<div class="btns row"><button class="btn main" data-do="pub" data-v="${d.id}">Опублікувати</button><button class="icon" data-do="edit" data-v="${d.id}" aria-label="Редагувати">${ICON.pen}</button><button class="icon" data-do="when" data-v="${d.id}" aria-label="${d.publishAt ? "Змінити час" : "Запланувати"}">${ICON.clock}</button><button class="icon" data-do="skip" data-v="${d.id}" aria-label="Пропустити">${ICON.bin}</button></div>${S.forms[d.tpl]?.group === "news" ? film(d) : ""}`}</div></article>`;
+    if(isEditor()) return { body:`<div class="btns"><button class="btn main" data-do="new-news">Новий пост</button></div>
+      <section>${w.length ? `<div class="posts">${w.map(news).join("")}</div>` : `<div class="panel">${empty("Тут поки порожньо", "Нові новини з'являться самі. Можна створити й свою.")}</div>`}</section>` };
     const video = (v)=>`<article class="post"><div><div class="meta"><span>Відео, ${(v.size / 1048576).toFixed(1).replace(".", ",")} МБ</span>${v.publishAt ? `${badge("run", "Вийде " + full(v.publishAt))}` : `<span>${full(v.created)}</span>`}</div><h3>${esc(v.title)}</h3>${v.text ? `<p>${esc(v.text.slice(0, 200))}</p>` : ""}
       <ul class="state">${Object.entries(v.targets).map(([k, t])=>`<li><span class="name">${dot(k)}${NETS[k]}</span><span>${link(t.url) ? `<a href="${link(t.url)}" target="_blank" rel="noopener">${ST[t.status]}</a>` : ST[t.status]}</span>${t.error ? `<small class="err" style="grid-column:1/-1">${esc(t.error)}</small>` : ""}${t.status === "draft" ? `<small style="grid-column:1/-1">Відкрийте сповіщення в TikTok і натисніть «Опублікувати» там.</small>` : ""}${v.file && ["failed", "unsure"].includes(t.status) ? `<button class="btn" style="grid-column:1/-1" data-do="retry" data-v="${v.id}" data-t="${k}">Спробувати ще раз</button>` : ""}</li>`).join("")}</ul>
       <div class="btns">${v.publishAt ? `<button class="btn main" data-do="video-now" data-v="${v.id}">Опублікувати зараз</button>` : ""}<button class="btn" data-do="video-delete" data-v="${v.id}">${v.publishAt ? "Скасувати" : "Прибрати зі списку"}</button></div></div></article>`;
@@ -318,7 +320,8 @@ const VIEW = {
 };
 
 /* ---------- ПОКАЗ ---------- */
-const tab = ()=>{ const h = location.hash.slice(1); return VIEW[h] ? h : "home"; };
+const isEditor = ()=>S.role === "editor";      // вхід редактора: лише новини, без публікації. Межі тримає сервер
+const tab = ()=>{ if(isEditor()) return "posts"; const h = location.hash.slice(1); return VIEW[h] ? h : "home"; };
 function render(force){
   if(!S) return;
   const t = tab();
@@ -326,8 +329,8 @@ function render(force){
   const { body } = VIEW[t](), n = waiting().length, busy = S.busy.includes("stats");
   const last = Math.max(0, ...Object.values(S.platforms).map(p=>p.at || 0));
   const html = `${window.DEMO_API ? `<p class="demo">Приклад: усі числа й дописи тут вигадані. Ваші з'являться після запуску.</p>` : ""}
-    <nav aria-label="Розділи"><span class="brand">Смугастий</span>${Object.entries(TABS).map(([k, v])=>`<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}${k === "posts" && n ? `<i>${n}</i>` : ""}</a>`).join("")}${Object.entries(ARENA).map(([k, v], i)=>`<a href="#${k}" class="arena ${i ? "more" : t in ARENA ? "on" : ""}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}</a>`).join("")}<a class="gear" href="#setup" ${t === "setup" ? 'aria-current="page"' : ""}>${ICON.setup}Налаштування</a></nav>
-    <main><header><div><h1>${t === "setup" ? "Налаштування" : TABS[t] || ARENA[t]}</h1><p class="soft">${busy ? "Оновлюю статистику…" : last ? "Оновлено " + ago(last) : "Перша перевірка"}</p></div><div class="btns" style="flex-wrap:nowrap"><button class="icon" data-do="refresh" aria-label="Оновити статистику" ${busy ? "disabled" : ""}>${ICON.refresh}</button><a class="icon gear" href="#setup" aria-label="Налаштування">${ICON.setup}</a></div></header><div class="wrap">${t in ARENA ? `<div class="pick sub">${Object.entries(ARENA).map(([k, v])=>`<button type="button" data-do="arena" data-v="${k}" aria-pressed="${k === t}">${v}</button>`).join("")}</div>` : ""}${body}</div></main>`;
+    <nav aria-label="Розділи"><span class="brand">Смугастий</span>${Object.entries(isEditor() ? { posts:"Новини" } : TABS).map(([k, v])=>`<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}${k === "posts" && n ? `<i>${n}</i>` : ""}</a>`).join("")}${isEditor() ? "" : Object.entries(ARENA).map(([k, v], i)=>`<a href="#${k}" class="arena ${i ? "more" : t in ARENA ? "on" : ""}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}${v}</a>`).join("")}${isEditor() ? "" : `<a class="gear" href="#setup" ${t === "setup" ? 'aria-current="page"' : ""}>${ICON.setup}Налаштування</a>`}</nav>
+    <main><header><div><h1>${isEditor() ? "Новини" : t === "setup" ? "Налаштування" : TABS[t] || ARENA[t]}</h1><p class="soft">${isEditor() ? "Правки зберігаються самі, публікує власник" : busy ? "Оновлюю статистику…" : last ? "Оновлено " + ago(last) : "Перша перевірка"}</p></div><div class="btns" style="flex-wrap:nowrap">${isEditor() ? `<button class="btn" data-do="logout">Вийти</button>` : `<button class="icon" data-do="refresh" aria-label="Оновити статистику" ${busy ? "disabled" : ""}>${ICON.refresh}</button><a class="icon gear" href="#setup" aria-label="Налаштування">${ICON.setup}</a>`}</div></header><div class="wrap">${t in ARENA ? `<div class="pick sub">${Object.entries(ARENA).map(([k, v])=>`<button type="button" data-do="arena" data-v="${k}" aria-pressed="${k === t}">${v}</button>`).join("")}</div>` : ""}${body}</div></main>`;
   if(html === drawn && !force) return;
   drawn = html;
   const y = scrollY;
@@ -335,7 +338,7 @@ function render(force){
   $("#app").innerHTML = html;
   document.querySelectorAll(".chart").forEach(c=>ro.observe(c));
   scrollTo(0, y);
-  document.dispatchEvent(new Event("drawn"));   // блоки з інших файлів заповнюють своє місце
+  if(!isEditor()) document.dispatchEvent(new Event("drawn"));   // блоки з інших файлів заповнюють своє місце
 }
 document.addEventListener("changed", ()=>refresh(true));
 addEventListener("hashchange", ()=>{ render(true); scrollTo(0, 0); });
