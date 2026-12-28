@@ -10,6 +10,7 @@ const N = require("./news-sources");
 const AI = require("./news-ai");
 const P = require("./news-photo");
 const F = require("./news-format");
+const E = require("./emoji-packs");
 
 const env = process.env;
 const ADMINS = (env.ADMIN_ID || "").split(",").map(s=>s.trim()).filter(Boolean);
@@ -690,6 +691,7 @@ function start(b, helpers){
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
+  E.start(bot, ()=>[...F.IDS, ...require("./emoji-seen.json"), ...Object.values(state.emoji).map(x=>x.id)]);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
   setTimeout(run, 5000);
