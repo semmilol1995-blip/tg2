@@ -33,7 +33,7 @@ let db = {
   settings:{ days:30, queries:["CS2 українською", "КС2 новини", "Counter-Strike 2 огляд матчу"], youtube:[], telegram:[] }
 };
 // Джерела новин і кінцівка дописів. Поки власник не задав свій список, Telegram-канали ті самі, що в конкурентах
-const news = ()=>({ button:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
+const news = ()=>({ digest:true, button:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
 function load(){
   try{ db = { ...db, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
   catch(e){ if(e.code !== "ENOENT"){ fs.copyFileSync(FILE, FILE + ".bad"); console.log("DASH LOAD:", e.message); } }
@@ -285,7 +285,7 @@ function keepUpload(f){
 // Поля редактора новин. media: немає — фото лишається, "" — прибрати, id — замінити
 function fields(b){
   const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
-  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 6000)), placed:b.placed === true, author:text(b.author, 40), hero:text(b.hero, 40),
+  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 6000)), placed:b.placed === true, written:text(b.written, 20), author:text(b.author, 40), hero:text(b.hero, 40),
     emoji:b.placed !== true && autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
@@ -341,7 +341,7 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").filter((d, i)=>i < 60 || d.video), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), style:autopost.style(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -364,8 +364,12 @@ const POST = {
   "news-settings":async (b)=>{
     const links = (Array.isArray(b.links) ? b.links : []).slice(0, 4).map(l=>({ text:text(l?.text, 40), url:text(l?.url, 200) })).filter(l=>l.text || l.url);
     for(const l of links) if(!l.text || !/^https:\/\/\S+$/.test(l.url)) throw new Bad("Кожне посилання має назву й адресу, що починається з https://");
-    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, telegram:channels(b.telegram), links };
+    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, digest:b.digest !== false, telegram:channels(b.telegram), links };
     save();
+  },
+  "style":(b)=>{
+    const rules = (v)=>list(v, 30, s=>s.replace(/\s+/g, " ").slice(0, 200));
+    autopost.saveStyle(rules(b.was), rules(b.now));
   },
   "draft":async (b)=>{
     return autopost.put(b.id ? String(b.id) : "", fields(b));

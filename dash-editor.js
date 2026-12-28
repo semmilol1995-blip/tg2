@@ -108,7 +108,7 @@ function edit(d, seed = {}){
   const S = app.state(), forms = S.forms, from = { ...(d ? { ...d, title:d.raw } : {}), ...seed };
   const source = d?.sourceUrl || "", names = [...S.known.players, ...S.known.teams, ...S.known.maps];
   let id = d?.id || "", own = 0, look = d?.look || 0, data = null, g = "news", advice = "";
-  const cur = { tpl:forms[from.tpl] ? from.tpl : "news16", tag:from.tag || "НОВИНА", title:from.title || "", body:from.body || "", author:from.author || "", hero:from.hero || "", emoji:from.emoji || "", lines:from.lines || "", m:null, showSource:from.showSource !== false, media:from.media ?? from.photo ?? "", credit:from.credit || "" };
+  const cur = { tpl:forms[from.tpl] ? from.tpl : "news16", tag:from.tag || "НОВИНА", title:from.title || "", body:from.body || "", author:from.author || "", hero:from.hero || "", emoji:from.emoji || "", written:from.written || "", lines:from.lines || "", m:null, showSource:from.showSource !== false, media:from.media ?? from.photo ?? "", credit:from.credit || "" };
   const kept = {};                 // тип -> уже введене, щоб повернутися без втрат
   const form = ()=>forms[cur.tpl];
   const isMatch = ()=>M.has(cur.tpl);
@@ -494,7 +494,7 @@ function edit(d, seed = {}){
       if(wish){ const r = await api.act("draft-revise", { id, title:cur.title, body:cur.body, showSource:cur.showSource, wish }); cur.title = r.title; cur.body = r.body; }
       else{
         const r = await api.act("draft-rewrite", { id });
-        for(const k of ["tag", "title", "body", "author", "hero", "emoji"]) cur[k] = r[k];
+        for(const k of ["tag", "title", "body", "author", "hero", "emoji", "written"]) cur[k] = r[k];
         cur.media = r.media || ""; cur.credit = r.credit || ""; advice = r.tpl;
       }
       if(!root.isConnected) return;

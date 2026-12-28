@@ -49,7 +49,8 @@ function parseTelegram(html, name){
     const raw = (x.match(/tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "";
     const text = decode(raw.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")).trim();
     const img = (x.match(/tgme_widget_message_(?:photo_wrap|video_thumb)[^>]*background-image:url\('([^']+)'\)/) || [])[1];
-    return { id:`tg:${name}/${id}`, telegram:true, source:title, url:`https://t.me/${name}/${id}`, date,
+    const seen = (x.match(/tgme_widget_message_views">([\d.]+)([KM]?)</) || []), views = Math.round((+seen[1] || 0) * ({ K:1e3, M:1e6 }[seen[2]] || 1));
+    return { id:`tg:${name}/${id}`, views, telegram:true, source:title, url:`https://t.me/${name}/${id}`, date,
       title:(text.split("\n").find(l=>l.trim()) || "").trim().slice(0, 140), body:text.slice(0, 3000), image:web(decode(img)), ok:!!(id && date) };
   }).filter(p=>p.ok && p.body.length > 25).map(({ ok, ...p })=>p);
 }
@@ -69,4 +70,18 @@ const sources = (on)=>[
   ...(on.telegram || []).map(ch=>({ name:"tg:" + ch, telegram:true, get:async ()=>parseTelegram(await S.http("https://t.me/s/" + encodeURIComponent(ch)), ch) }))
 ];
 
-module.exports = { sources, UA, parseRss, parseSteam, parseTelegram };
+// Дописи каналу, починаючи з дня since; на сторінці їх близько двадцяти
+async function channel(name, since, pages = 5){
+  const all = new Map();
+  for(let i = 0, before = ""; i < pages; i++){
+    const html = await S.http(`https://t.me/s/${encodeURIComponent(name)}${before ? "?before=" + before : ""}`), ids = [...html.matchAll(/data-post="[^"\/]+\/(\d+)"/g)].map(m=>+m[1]);
+    if(!ids.length) break;
+    const posts = parseTelegram(html, name), dates = [...html.matchAll(/datetime="([^"]+)"/g)].map(m=>Date.parse(m[1])).filter(Boolean);
+    posts.forEach(p=>all.set(p.id, p));
+    before = Math.min(...ids);
+    if(before <= 1 || Math.min(...dates) < since) break;
+  }
+  return [...all.values()].sort((a, b)=>a.date - b.date);
+}
+
+module.exports = { channel, sources, UA, parseRss, parseSteam, parseTelegram };

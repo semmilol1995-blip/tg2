@@ -11,6 +11,7 @@ const AI = require("./news-ai");
 const P = require("./news-photo");
 const F = require("./news-format");
 const E = require("./emoji-packs");
+const Y = require("./news-style");
 
 const env = process.env;
 const ADMINS = (env.ADMIN_ID || "").split(",").map(s=>s.trim()).filter(Boolean);
@@ -35,7 +36,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{} };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), digest:{ day:"", note:"" } };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -64,7 +65,7 @@ const spent = ()=>state.usage[today()]?.calls || 0;
 
 // Заголовок і перший рядок: за ними Claude впізнає ту саму подію з іншого джерела
 const brief = (d)=>[d.title, d.lead].filter(Boolean).map(s=>strip(F.strip(s))).join(". ").slice(0, 300);
-const recent = ()=>Object.values(state.drafts).filter(d=>!d.event && ["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
+const recent = ()=>Object.values(state.drafts).filter(d=>!d.event && !d.digest && ["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
 
 // Немає кого взяти з бази: шукаємо HD-фото, а Claude вирішує, чи воно доречне
 async function findPhoto(query, news){
@@ -90,9 +91,10 @@ async function transfer(w, { hero, tag }){
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
-  const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : known, force });
+  const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : known, force, style:Y.guide(state.style), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
     tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), translated:true };
+  out.ai = { title:out.title, body:whole(out) };      // як написав Claude: з цим порівняємо те, що вийде після правок
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
   if(w.card === "transfer") Object.assign(out, await transfer(w, out));
@@ -379,7 +381,7 @@ async function latest(n){
     const feeds = await Promise.all(N.sources({ ...cfg(), steam:false, telegram:[] }).map(s=>s.get().catch(e=>{ console.log("SOURCE", s.name, e.message); return []; })));
     const items = feeds.flat().filter(i=>!used.has(i.id)).sort((a, b)=>b.date - a.date).slice(0, n * 4);   // запас на відсіяні
     // Пропущене по одній можна показати знову, а те, що чекає, вийшло чи очищене разом, ні
-    const known = Object.values(state.drafts).filter(d=>(d.cleared || ["new", "published", "publishing", "unsure"].includes(d.status)) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
+    const known = Object.values(state.drafts).filter(d=>!d.digest && (d.cleared || ["new", "published", "publishing", "unsure"].includes(d.status)) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
     for(const item of items){
       if(made >= n || spent() >= AI_PER_DAY) break;
       const id = String(state.next++);
@@ -576,7 +578,8 @@ async function merge(d, { photo, look, ...v }){
 }
 const blank = (title)=>({ item:{ id:"site", source:"", url:"", title }, status:"new", translated:true });
 // Одне збереження для сайту й чату. Картку малюємо лише тоді, коли змінилася вона сама, а не текст під нею
-async function put(id, v){
+async function put(id, { written, ...v }){
+  if(drafted.has(written)) v.ai = drafted.get(written);
   const next = await merge(id ? editable(id) : blank(v.title), v), lost = A.lost(), key = imageKey(next);
   if(!fs.existsSync(cardFile(key))){
     const png = await card(next);                                 // помилка в даних зупинить збереження
@@ -599,7 +602,9 @@ async function revise(id, now, wish){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
   if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
   // Замість смайлів Claude бачить позначки {1}, {2}, тож ваші смайли лишаються біля своїх слів
-  const { text, back } = F.park(now.body ?? placed(now)), out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:text }, wish);
+  const { text, back } = F.park(now.body ?? placed(now)), out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:text }, wish, Y.guide(state.style, "news", false));
+  const d = state.drafts[id];
+  if(d) d.wishes = [...(d.wishes || []), wish.slice(0, 300)].slice(-5);
   save();
   return { ...out, body:place(id, back(out.body), now.showSource) };
 }
@@ -615,6 +620,7 @@ async function quiet(id, v){
 }
 const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || "") }; };
 const send = async (id)=>{ editable(id); await sendDraft(id); save(); };
+const drafted = new Map();         // текст Claude, який ще не збережено чернеткою
 // Claude пише новину заново: з чернетки або з будь-якого тексту власника
 async function rewrite(id, text){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
@@ -622,9 +628,11 @@ async function rewrite(id, text){
   if(id && !d) throw new Error("Чернетки вже немає");
   const item = d && d.item.id !== "site" ? d.item : { id:"site", source:"власник каналу", title:"", body:text };
   if(!item.title && !item.body) throw new Error("Вставте текст новини");
-  const { verdict, reason, photoFile, photoMime, credit, ...out } = await compose(item, true);
+  const { verdict, reason, photoFile, photoMime, credit, ai, ...out } = await compose(item, true), written = crypto.randomBytes(6).toString("hex");
+  drafted.set(written, ai);
+  for(const k of [...drafted.keys()].slice(0, -30)) drafted.delete(k);
   save();
-  return { ...out, body:placed({ ...out, item }), emoji:"", photo:photoFile ? { file:photoFile, mime:photoMime, credit } : null };
+  return { ...out, written, body:placed({ ...out, item }), emoji:"", photo:photoFile ? { file:photoFile, mime:photoMime, credit } : null };
 }
 // Відсіяну новину власник усе ж хоче взяти
 async function restore(id){
@@ -655,9 +663,95 @@ async function publish(id){
     save();
     throw new Error(d.error);
   }
+  const e = Y.edit(d, { title:d.title, body:whole(d) });
+  if(e) Y.remember(state.style, e);
   save();
   shown(cardOf(d).key, lookOf(d));
+  if(e) learn();
   await clearButtons(d);
+}
+// Після кожної виправленої новини оновлюємо правила стилю. Одночасно працює лише один прохід
+let learning = null, more = false;
+function learn(){
+  if(!AI.hasKey() || state.style.edits.length < 2) return;
+  if(learning) return void (more = true);
+  learning = (async ()=>{
+    do{
+      more = false;
+      const { rules, dropped, edits } = state.style;
+      Y.merge(state.style, await AI.habits({ rules:rules.map(r=>r.text), dropped, edits:edits.slice(-20).map(({ was, now, wishes })=>({ було:was, стало:now, ...(wishes && { прохання:wishes }) })) }));
+      save();
+      console.log("STYLE", JSON.stringify(state.style.rules));
+    }while(more);
+  })().catch(e=>console.log("STYLE:", e.message)).finally(()=>{ learning = null; });
+}
+const style = ()=>({ rules:state.style.rules.map(r=>r.text), total:state.style.total, digest:state.digest.note });
+function saveStyle(was, now){ Y.save(state.style, was, now); save(); }
+
+/* ---------- РАНКОВИЙ ДАЙДЖЕСТ ---------- */
+const HOUR = 36e5, MORNING = 8, NOON = 12, DAY_ITEMS = 5;
+const kyiv = (t)=>new Date(t).toLocaleDateString("sv-SE", { timeZone:"Europe/Kyiv" });
+const kyivHour = (t)=>+new Date(t).toLocaleString("en-GB", { hour:"2-digit", hourCycle:"h23", timeZone:"Europe/Kyiv" });
+const channelName = ()=>String(env.CHANNEL_LINK || "t.me/zbr4_cast").replace(/^.*t\.me\//, "").replace(/^@/, "");
+// Посиланням стає рівно одне слово, хоч би як Claude поставив дужки
+function linkOne(text, url){
+  const s = text.replace(/^[-•—]\s*/, "").replace(/\s+/g, " ").trim(), mark = s.match(/\[([^\]]+)\]/), clean = s.replace(/[[\]]/g, "");
+  const word = mark && mark[1].replace(/\*/g, "").match(/[\p{L}\p{N}'’ʼ-]+/u)?.[0], from = mark ? mark.index : 0;
+  // без позначки беремо перше українське слово поза жирним, а якщо його немає, перше будь-яке
+  const spans = [...clean.matchAll(/\*[^*]+\*|[\p{L}\p{N}'’ʼ-]+/gu)].filter(m=>m[0][0] !== "*");
+  const hit = word && spans.find(m=>m[0] === word && m.index >= from - 1) || spans.find(m=>/^\p{Script=Cyrillic}{4,}/u.test(m[0])) || spans.find(m=>/\p{L}/u.test(m[0]));
+  if(hit) return `${clean.slice(0, hit.index)}[${hit[0]}](${url})${clean.slice(hit.index + hit[0].length)}`;
+  const [first, ...rest] = clean.replace(/\*/g, "").split(" ");
+  return `[*${first}*](${url})${rest.length ? " " + rest.join(" ") : ""}`;
+}
+// Дописи, які того дня справді вийшли в каналі, від найпопулярнішого. Наш заголовок живе на картці, тож беремо його з чернетки
+async function published(day){
+  const name = channelName(), ours = new Map(Object.values(state.drafts).filter(d=>d.status === "published" && d.postId).map(d=>[String(d.postId), d]));
+  const posts = new Map((await N.channel(name, Date.parse(day + "T00:00:00Z") - 3 * HOUR)).filter(p=>kyiv(p.date) === day).map(p=>[p.url.split("/").pop(), p]));
+  for(const [post, d] of ours) if(kyiv(d.publishedAt) === day) posts.set(post, { views:posts.get(post)?.views || 0, body:F.plain(caption(d)) });
+  return [...posts].filter(([post])=>!ours.get(post)?.digest).sort((a, b)=>b[1].views - a[1].views || a[0] - b[0]).slice(0, 40)
+    .map(([post, { body:text }])=>({ post:+post, ...(ours.has(post) && { title:strip(ours.get(post).title) }), text:text.slice(0, 900) }));
+}
+// Чернетка дайджесту за день: п'ять новин із найбільшими переглядами або всі, якщо їх менше. Повертає кількість новин, 0 означає, що складати нема з чого
+async function digest(day){
+  const posts = await published(day);
+  if(!posts.length) return 0;
+  const out = await AI.digest(posts, await A.names(), Y.guide(state.style, "digest")), known = new Set(posts.map(p=>p.post)), rows = [];
+  // Claude відсіяв не новини, порядок за переглядами тримаємо самі
+  const place = new Map(posts.map((p, i)=>[p.post, i]));
+  for(const x of out.items.sort((a, b)=>(place.get(a.post) ?? 99) - (place.get(b.post) ?? 99))){
+    if(rows.length >= DAY_ITEMS || !known.delete(x.post) || !x.text.trim()) continue;
+    const row = "- " + linkOne(x.text, `https://t.me/${channelName()}/${x.post}`);
+    if(F.plain(F.formatter({ own:true }).text([...rows, row].join("\n"))).length > 880) break;
+    rows.push(row);
+  }
+  if(!rows.length) return 0;
+  const date = new Date(day + "T12:00:00Z").toLocaleDateString("uk-UA", { day:"numeric", month:"long", timeZone:"Europe/Kyiv" }), hero = out.hero.trim().slice(0, 40);
+  const d = { ...blank(`Головне за *${date}*`), title:`Головне за *${date}*`, tag:"ДАЙДЖЕСТ", tpl:"news16", lines:"", lead:"", text:rows.join("\n"), author:"", emoji:"", hero:hero && await A.visual({ hero }) ? hero : "", showSource:false, digest:day, madeAt:Date.now() };
+  d.ai = { title:d.title, body:d.text };
+  await chooseLook(d);
+  const id = String(state.next++);
+  state.drafts[id] = d;
+  save();
+  await sendDraft(id);
+  save();
+  return rows.length;
+}
+// Щоранку о 8:00 за Києвом. Якщо сервер тоді не працював, надолужуємо до полудня
+let digesting = false, retryAt = 0;
+async function morning(now = Date.now()){
+  const day = kyiv(now), hour = kyivHour(now);
+  if(cfg().digest === false || !AI.hasKey() || digesting || state.digest.day === day || hour < MORNING || hour >= NOON || now < retryAt) return;
+  digesting = true;
+  try{
+    const before = kyiv(Date.parse(day + "T12:00:00Z") - 24 * HOUR), n = await digest(before);
+    state.digest = { day, note:!n ? `${day.slice(8)}.${day.slice(5, 7)}: дайджесту немає, бо за попередній день у каналі не вийшло жодної новини.` : `${day.slice(8)}.${day.slice(5, 7)}: дайджест готовий, новин у ньому ${n}.` };
+    save();
+    console.log("DIGEST", before, n);
+  }catch(e){
+    console.log("DIGEST:", e.message);
+    retryAt = now + 10 * 6e4;                      // t.me або Claude не відповіли: ще раз за десять хвилин
+  }finally{ digesting = false; }
 }
 async function skip(id){ const d = editable(id); d.status = "skipped"; save(); await clearButtons(d); }
 // Позначка «потрібне відео». Така новина лишається на диску, навіть коли її опубліковано чи прибрано з борду
@@ -720,6 +814,7 @@ function start(b, helpers){
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
   setTimeout(run, 5000);
   setInterval(run, EVERY);
+  setInterval(morning, 6e4);
 }
 
-module.exports = { wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { style, saveStyle, wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
