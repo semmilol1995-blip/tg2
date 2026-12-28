@@ -259,6 +259,10 @@ dialog.wide{position:fixed;inset:var(--y,0) 0 auto;margin:0 auto;padding:0;width
 .start3 .main{grid-column:1/-1}
 .post .open{display:block;padding:0;border:0;background:var(--up);cursor:pointer}
 .post .open img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.queue{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.queue .pick{min-width:0}
+.queue .btn{flex:none;margin-left:auto;display:flex;align-items:center;gap:7px}
+.queue .btn svg{width:18px;height:18px}
 .btns.row{flex-wrap:nowrap}
 .btns.row .btn{padding:8px 10px}
 .box{border:1px solid var(--line);border-radius:11px;padding:0 14px}

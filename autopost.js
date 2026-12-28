@@ -358,11 +358,11 @@ async function latest(n){
   busy = true;
   let made = 0;
   try{
-    const used = new Set(Object.values(state.drafts).filter(d=>d.status !== "filtered" && d.status !== "skipped").map(d=>d.item.id));
+    const used = new Set(Object.values(state.drafts).filter(d=>d.status !== "filtered" && (d.status !== "skipped" || d.cleared)).map(d=>d.item.id));
     const feeds = await Promise.all(N.sources({ ...cfg(), steam:false, telegram:[] }).map(s=>s.get().catch(e=>{ console.log("SOURCE", s.name, e.message); return []; })));
     const items = feeds.flat().filter(i=>!used.has(i.id)).sort((a, b)=>b.date - a.date).slice(0, n * 4);   // запас на відсіяні
-    // Пропущене можна показати знову, а те, що чекає чи вийшло, ні
-    const known = Object.values(state.drafts).filter(d=>["new", "published", "publishing", "unsure"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
+    // Пропущене по одній можна показати знову, а те, що чекає, вийшло чи очищене разом, ні
+    const known = Object.values(state.drafts).filter(d=>(d.cleared || ["new", "published", "publishing", "unsure"].includes(d.status)) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
     for(const item of items){
       if(made >= n || spent() >= AI_PER_DAY) break;
       const id = String(state.next++);
@@ -642,10 +642,20 @@ async function publish(id){
   await clearButtons(d);
 }
 async function skip(id){ const d = editable(id); d.status = "skipped"; save(); await clearButtons(d); }
+// «Очистити» на сайті: прибирає перелічені чернетки, що чекають. Заплановане, опубліковане й те, що з'явилося після натискання, лишається
+function clear(ids, own){
+  const gone = ids.map(id=>state.drafts[id]).filter(d=>d?.status === "new" && !d.publishAt && (own || !isOwn(d)));
+  for(const d of gone) Object.assign(d, { status:"skipped", cleared:true });
+  save();
+  (async ()=>{ for(const d of gone) if(d.messages?.length){ await clearButtons(d); await new Promise(r=>setTimeout(r, 300)); } })();     // повільно, щоб Telegram не обмежив бота
+  return gone.length;
+}
 function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else delete d.publishAt; d.error = ""; save(); }
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
+// Зробив сам власник: з нуля або з турніру
+const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:whole(d), status:d.status, error:d.error || "",
-  event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
+  own:isOwn(d), event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
@@ -686,4 +696,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
