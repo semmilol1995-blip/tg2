@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-/* світлий зріз: текст на темному ліворуч, герой на білому праворуч */
-body{background:linear-gradient(160deg,#241046,#0b0514 70%)}
+/* світлий зріз: текст на темному ліворуч, герой праворуч, за темною панеллю */
+.dark{inset:0;background:linear-gradient(160deg,#241046,#0b0514 70%);clip-path:polygon(0 0,66% 0,50% 100%,0 100%)}
 .slab{inset:0;overflow:hidden;clip-path:polygon(66% 0,100% 0,100% 100%,50% 100%);background:radial-gradient(circle at 78% 36%,#fff,#dcc6ff 52%,#a562f5)}
 .slab::before{content:"";position:absolute;inset:0;background:linear-gradient(122deg,transparent 58%,#8b3df040 58.1% 63%,transparent 63.1% 66%,#8b3df026 66.1% 68%,transparent 68.1% 88%,#8b3df040 88.1% 94%,transparent 94.1%)}
 .edge{inset:0;background:linear-gradient(#e3c8ff,#8b3df0);clip-path:polygon(63.4% 0,64.8% 0,48.8% 100%,47.4% 100%)}
@@ -14,7 +14,7 @@ body{background:linear-gradient(160deg,#241046,#0b0514 70%)}
 .photo{left:500px;top:0;width:580px;height:1080px;clip-path:polygon(36.7% 0,100% 0,100% 100%,6.9% 100%)}
 .low{inset:0;background:linear-gradient(transparent 74%,#0b0514e6 94%)}
 .chip{left:60px;top:110px}
-.title{left:60px;top:210px;width:500px;font-size:112px;line-height:1.13}
+.title{left:60px;top:210px;width:470px;font-size:112px;line-height:1.13}
 .title .w,.title .p{filter:drop-shadow(0 4px 18px #0b0514)}
 .badge{position:absolute;left:60px;bottom:112px;width:110px;height:110px;object-fit:contain}
 </style>
@@ -22,8 +22,9 @@ body{background:linear-gradient(160deg,#241046,#0b0514 70%)}
 <body>
 <div class="abs slab"></div>
 {{VISUAL}}
-<div class="abs edge"></div>
 <div class="abs low"></div>
+<div class="abs dark"></div>
+<div class="abs edge"></div>
 <div class="abs chip">{{LABEL}}</div>
 <div class="abs oswald title fitbox" data-h="640" data-min="40">{{TEXT}}</div>
 {{BADGE}}
