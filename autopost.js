@@ -29,7 +29,7 @@ let bot, photoBase64;
 // Налаштування новин із сайту; без сайту працюють типові
 const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Обговорити в чаті", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
 let settings = ()=>({}), siteUrl = ()=>"";
-const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ...settings() });
+const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ua:[], ...settings() });
 
 const warned = {};                // джерело -> уже попередили про збій
 
@@ -79,7 +79,7 @@ async function findPhoto(query, news){
 
 // Деталі й цитата одним текстом, який власник може правити
 function body(w){
-  const quote = w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
+  const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
   return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
 }
 // Картка «Перехід»: лише коли гравець є в базі, а нова команда має логотип. Інакше лишається звичайна новина
@@ -91,9 +91,9 @@ async function transfer(w, { hero, tag }){
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
-  const w = await AI.write(item, image, { names:await A.names(), recent:force ? [] : known, force, style:Y.guide(state.style), rules:Y.guide(state.style, "news", false) });
+  const w = await AI.write(item, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
-    tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), translated:true };
+    tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), ua:w.ukrainians.map(s=>s.trim().slice(0, 40)).filter(Boolean).slice(0, 6), translated:true };
   out.ai = { title:out.title, body:whole(out) };      // як написав Claude: з цим порівняємо те, що вийде після правок
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
@@ -299,7 +299,7 @@ function aiDown(text){
 // Текст поруч з оригіналом у журналі: так видно повтори й неточний переклад
 function log(id){
   const d = state.drafts[id];
-  console.log("NEWS", JSON.stringify({ id, source:d.item.source, original:original(d).slice(0, 600), title:d.title, lead:d.lead, text:d.text, fixes:d.fixes }));
+  console.log("NEWS", JSON.stringify({ id, source:d.item.source, original:original(d).slice(0, 600), title:d.title, lead:d.lead, text:d.text, ua:d.ua, fixes:d.fixes }));
 }
 async function check(){
   if(busy) return -1;
@@ -401,6 +401,19 @@ async function latest(n){
   }finally{ busy = false; }
   console.log(`LATEST: чернеток ${made}`);
   return made;
+}
+
+// Чернетка, яку власник попросив переписати за новими правилами. Номер записуємо, щоб зробити це один раз; виправлену ним не чіпаємо
+const REDO = "192";
+async function redo(){
+  const d = state.drafts[REDO];
+  if(state.redo === REDO || !AI.hasKey()) return;
+  if(d?.status !== "new" || d.placed){ state.redo = REDO; save(); return console.log("REDO:", d ? d.status + (d.placed ? ", правлена" : "") : "немає"); }
+  const { verdict, reason, ...v } = await compose(d.item, true);
+  if(d.status !== "new" || d.placed) return;
+  Object.assign(d, v); state.redo = REDO; save();
+  log(REDO);
+  await update(REDO);
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
@@ -791,7 +804,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 // Зробив сам власник: з нуля або з турніру
 const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
-  own:isOwn(d), video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
+  own:isOwn(d), ua:d.ua || [], video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
@@ -825,7 +838,7 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(redo).catch(e=>console.log("REDO:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();

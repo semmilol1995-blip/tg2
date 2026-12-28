@@ -494,3 +494,4 @@ td .film{width:auto;margin:0}
   .short dialog{box-shadow:0 160px 0 var(--side)}
   .short :is(.ed .foot,dialog:not(.wide)){padding-bottom:12px}
 }
+.ua{padding-left:8px;border-left:4px solid;border-image:linear-gradient(#3b8bff 50%,#ffd500 50%) 1;color:var(--text);font-weight:500}
