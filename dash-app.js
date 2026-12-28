@@ -308,6 +308,10 @@ const VIEW = {
         ${t("w-telegram", "Telegram-канали", S.settings.news.telegram, "Лише публічні, по одному в рядку, до 15. Claude прибере рекламу й повтори та перепише новину своїми словами.")}
         ${t("w-links", "Посилання в кінці кожної новини", S.settings.news.links.map(l=>`${l.text} | ${l.url}`), "Назва, риска |, адреса. Емодзі навколо посилань бот додає сам.")}
         <label class="check"><input type="checkbox" name="button" ${S.settings.news.button ? "checked" : ""}><span>Кнопка під дописом<small>Кольорова, веде за другим посиланням зі списку</small></span></label>
+        <label class="check"><input type="checkbox" name="digest" ${S.settings.news.digest !== false ? "checked" : ""}><span>Ранковий дайджест о 8:00<small>Чернетка з 5 найпопулярнішими новинами, що вийшли в каналі напередодні. У канал сама не виходить.${S.style?.digest ? " " + esc(S.style.digest) : ""}</small></span></label>
+        <button class="btn main">Зберегти</button></form></section>
+      <section class="panel"><div class="head"><div><h2>Ваш стиль</h2><p class="soft">Бот порівнює свій текст із тим, що ви опублікували після правок, і складає правила, за якими пише далі. ${S.style?.total ? `Враховано правок: ${num(S.style.total)}.` : "Правок ще не було."}</p></div></div><form id="style-form" data-was="${esc(JSON.stringify(S.style?.rules || []))}">
+        ${t("y-rules", "Правила", S.style?.rules || [], "Одне в рядку. Можна виправити, прибрати або дописати своє. Прибране бот не поверне.")}
         <button class="btn main">Зберегти</button></form></section>
       <section class="btns"><button class="btn" data-do="logout">Вийти</button></section>` };
   }
@@ -455,15 +459,20 @@ document.addEventListener("click", async (e)=>{
   try{ await DO[b.dataset.do](b.dataset.v, b); }catch(x){ toast(x.message); if(x.status === 401) login(); }
   b.disabled = false;
 });
-document.addEventListener("input", (e)=>{ const f = e.target.closest("#setup-form,#news-form"); if(f) f.dataset.dirty = 1; });
+document.addEventListener("input", (e)=>{ const f = e.target.closest("#setup-form,#news-form,#style-form"); if(f) f.dataset.dirty = 1; });
 document.addEventListener("submit", async (e)=>{
-  if(!["setup-form", "news-form"].includes(e.target.id)) return;
+  if(!["setup-form", "news-form", "style-form"].includes(e.target.id)) return;
   e.preventDefault();
   const l = (id)=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
+  if(e.target.id === "style-form"){
+    const now = l("#y-rules");
+    try{ await api.act("style", { was:JSON.parse(e.target.dataset.was), now }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
+    return;
+  }
   if(e.target.id === "news-form"){
     const on = (k)=>$(`[name=${k}]`, e.target).checked;
     const links = l("#w-links").map(x=>{ const [text, ...url] = x.split("|"); return { text:text.trim(), url:url.join("|").trim() }; });
-    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), button:on("button"), telegram:l("#w-telegram"), links }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
+    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), button:on("button"), digest:on("digest"), telegram:l("#w-telegram"), links }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
     return;
   }
   try{ await api.act("settings", { youtube:l("#s-youtube"), telegram:l("#s-telegram"), queries:l("#s-queries"), days:+$("#s-days").value }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
