@@ -470,3 +470,7 @@ progress{width:100%;height:8px;accent-color:var(--main)}
 .emo .em{width:32px;height:32px;margin:0}
 .ed .smiles .foot{display:block}
 @media(max-width:699px){.ed .smiles .foot .btn{width:100%}}
+.film{width:100%;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.film svg{width:20px;height:20px;flex:none}
+.film[aria-pressed=true]{border-color:var(--main);background:var(--up)}
+td .film{width:auto;margin:0}
