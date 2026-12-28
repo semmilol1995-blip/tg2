@@ -17,11 +17,11 @@ function walk(node, team, out){
   for(const [k, v] of Object.entries(node)) if(typeof v === "string" && /^https?:\/\//.test(v)) out.push({ nick:tidy(k), url:v.trim(), team:tidy(team) }); else walk(v, Array.isArray(v) ? k : team, out);
 }
 function parse(text){
-  const src = String(text || "").trim(), rows = [], bad = [];
-  if(/^[[{]/.test(src)) try{ walk(JSON.parse(src), "", rows); return { rows:rows.slice(0, MAX), bad }; }catch(e){ /* не JSON: читаємо рядками */ }
+  const src = String(text || "").trim(), rows = [], bad = [], empty = [];
+  if(/^[[{]/.test(src)) try{ walk(JSON.parse(src), "", rows); return { rows:rows.slice(0, MAX), bad, empty }; }catch(e){ /* не JSON: читаємо рядками */ }
   for(const line of src.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)){
     const m = line.match(/https?:\/\/[^\s;|"'<>]+/);
-    if(!m){ bad.push(line.slice(0, 80)); continue; }
+    if(!m){ empty.push(line.slice(0, 80)); continue; }
     let url = m[0], rest = line.slice(m.index + url.length);
     // «посилання,команда»: хвіст після коми без «/» не належить адресі
     const tail = url.match(/,([^,/=?&]*)$/);
@@ -30,12 +30,12 @@ function parse(text){
     const [nick, team = ""] = before.length ? [before[0], before[1] || after[0]] : after;
     if(!norm(nick)) bad.push(line.slice(0, 80)); else rows.push({ nick, url, team });
   }
-  return { rows:rows.slice(0, MAX), bad };
+  return { rows:rows.slice(0, MAX), bad, empty };
 }
 
 // Кому додамо фото, а кого показуємо окремо. base: assets.people()
 function plan(text, base){
-  const { rows, bad } = parse(text), out = { ready:[], own:[], twins:[], unknown:[], bad, sites:[] }, seen = new Set();
+  const { rows, bad, empty } = parse(text), out = { ready:[], own:[], twins:[], unknown:[], bad, empty, sites:[] }, seen = new Set();
   for(const r of rows){
     const n = norm(r.nick), at = (p)=>base.home.get(p.id)?.name || "";
     if(!/^https:\/\//.test(r.url)){ out.bad.push(`${r.nick}: потрібна адреса https://`); continue; }

@@ -133,16 +133,20 @@ const removal = (b, sure, act)=>{ if(b) b.onclick = async ()=>{
 
 /* Імпорт фото списком: вставили, подивилися, кого знайдено, підтвердили. Далі сервер вантажить сам, навіть якщо сторінку закрити */
 let job = null, hidden = "", polling = 0;
+// Гравці команд без фото, спершу з вищих у рейтингу
+const faceless = ()=>[...base.teams].sort((a, b)=>(a.rank || 999) - (b.rank || 999)).flatMap(t=>t.players.map(person).filter(p=>!p.face).map(p=>`${p.nick}, ${t.name}, `));
 function importList(old = ""){
+  const need = faceless();
   app.open("Імпорт фото списком", `<div class="fields"><p class="soft">У кожному рядку нік і посилання на фото. Якщо нік мають двоє, допишіть команду. Підійде й файл CSV, TXT або JSON.</p>
     <div><label for="i-text">Список</label><textarea id="i-text" rows="9" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="apEX https://…/apex.png&#10;story https://…/story.png SAW">${esc(old)}</textarea></div>
-    <label class="btn file"><input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json"><span>Взяти з файла</span></label></div>`, async ()=>{
+    <label class="btn file"><input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json"><span>Взяти з файла</span></label>${need.length ? `<button class="btn" type="button" data-need>Вставити ніки без фото: ${need.length}</button>` : ""}</div>`, async ()=>{
       const text = $("#i-text").value;
       if(!text.trim()) throw new Error("Вставте список або виберіть файл");
       if(text.length > 180000) throw new Error("Список завеликий, розділіть його на частини");
       const plan = await api.act("photos-check", { text });
       sheet.addEventListener("close", ()=>setTimeout(()=>preview(text, plan)), { once:true });
     }, "Перевірити");
+  if(need.length) $("[data-need]", sheet).onclick = ()=>{ const t = $("#i-text"); t.value = (t.value.trim() ? t.value.trim() + "\n" : "") + need.join("\n"); t.focus(); t.setSelectionRange(0, 0); t.scrollTop = 0; };
   const file = $("input[type=file]", sheet);
   file.onchange = async ()=>{ if(file.files[0]) $("#i-text").value = await file.files[0].text(); };
 }
@@ -155,6 +159,7 @@ function preview(text, p){
     ${part("Уже мають ваше фото, не чіпаємо", p.own, who)}
     ${part("Кілька гравців з таким ніком, допишіть команду", p.twins, x=>`<b>${esc(x.nick)}</b> <span class="soft">${esc(x.teams.join(", "))}</span>`, true)}
     ${part("Немає в базі", p.unknown, x=>`<b>${esc(x)}</b>`, true)}
+    ${part("Рядки без посилання, пропускаємо", p.empty, x=>esc(x))}
     ${part("Не вдалося прочитати", p.bad, x=>esc(x), true)}</div>
     ${go && p.sites.length ? `<label class="check"><input type="checkbox" id="i-ok"><span>Маю дозвіл на ці фото<small>Правила ${p.sites.map(s=>`<a href="${esc(s.rules)}" target="_blank" rel="noopener">${esc(s.site)}</a>`).join(" і ")} забороняють копіювати вміст сайту без дозволу</small></span></label>` : ""}
     <button class="btn" type="button" data-back>Змінити список</button></div>`, async ()=>{
