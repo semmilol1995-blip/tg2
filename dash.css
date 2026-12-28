@@ -500,3 +500,7 @@ td .film{width:auto;margin:0}
 #e-link input{flex:1 1 150px;min-width:0}
 .photo-field>.btns{flex:1;min-width:0}
 .photo-field [data-link]{flex:1 1 100%;min-width:0}
+.source[hidden]{display:none}
+.hits{display:grid;gap:6px;font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}
+.hits .late{color:var(--link)}
+.source progress{margin-top:12px;height:8px;accent-color:var(--main)}

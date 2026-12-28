@@ -57,14 +57,18 @@ function draw(){
   const box = $("#squads");
   if(!base){ box.innerHTML = `<p class="soft">Завантажую…</p>`; return; }
   if(!$("[data-rows]", box)){
-    box.innerHTML = `<div class="btns"><button class="btn main" type="button" data-new>${k === "teams" ? "Нова команда" : "Новий гравець"}</button></div>${k === "teams" ? `<section class="panel source" data-source></section>` : ""}
+    box.innerHTML = `<div class="btns"><button class="btn main" type="button" data-new>${k === "teams" ? "Нова команда" : "Новий гравець"}</button>${k === "players" ? `<button class="btn" type="button" data-import>Імпорт фото списком</button>` : ""}</div>${k === "teams" ? `<section class="panel source" data-source></section>` : `<section class="panel source" data-job hidden></section>`}
       <input type="search" aria-label="Пошук" placeholder="${k === "teams" ? "Назва, тег або гравець" : "Нік, ім'я або команда"}" autocomplete="off" autocapitalize="off" value="${esc(q[k])}">
       <div class="pick" data-only></div><div data-rows style="display:grid;gap:16px"></div>`;
+    if(k === "players") watch();
     $("input", box).oninput = (e)=>{ q[k] = e.target.value; more = 60; fill(); };
     box.onclick = (e)=>{
       const b = e.target.closest("button"), d = b?.dataset;
       if(!d) return;
       if("new" in d) k === "teams" ? team() : player();
+      else if("import" in d) importList();
+      else if("stop" in d) api.act("photos-stop").then(r=>showJob(r.job));
+      else if("hide" in d){ hidden = job?.total + ":" + job?.ok; showJob(job); }
       else if("check" in d) check(b);
       else if("more" in d){ more += 120; fill(); }
       else if("f" in d){ only[k] = d.f; more = 60; draw(); }
@@ -126,6 +130,61 @@ const removal = (b, sure, act)=>{ if(b) b.onclick = async ()=>{
   try{ await act(); sheet.close(); document.dispatchEvent(new Event("changed")); }catch(x){ $(".err[role]", sheet).textContent = x.message; }
   b.disabled = false;
 }; };
+
+/* Імпорт фото списком: вставили, подивилися, кого знайдено, підтвердили. Далі сервер вантажить сам, навіть якщо сторінку закрити */
+let job = null, hidden = "", polling = 0;
+function importList(old = ""){
+  app.open("Імпорт фото списком", `<div class="fields"><p class="soft">У кожному рядку нік і посилання на фото. Якщо нік мають двоє, допишіть команду. Підійде й файл CSV, TXT або JSON.</p>
+    <div><label for="i-text">Список</label><textarea id="i-text" rows="9" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="apEX https://…/apex.png&#10;story https://…/story.png SAW">${esc(old)}</textarea></div>
+    <label class="btn file"><input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json"><span>Взяти з файла</span></label></div>`, async ()=>{
+      const text = $("#i-text").value;
+      if(!text.trim()) throw new Error("Вставте список або виберіть файл");
+      if(text.length > 180000) throw new Error("Список завеликий, розділіть його на частини");
+      const plan = await api.act("photos-check", { text });
+      sheet.addEventListener("close", ()=>setTimeout(()=>preview(text, plan)), { once:true });
+    }, "Перевірити");
+  const file = $("input[type=file]", sheet);
+  file.onchange = async ()=>{ if(file.files[0]) $("#i-text").value = await file.files[0].text(); };
+}
+function preview(text, p){
+  const part = (name, l, line, open)=>l.length ? `<details ${open ? "open" : ""}><summary>${name}: ${l.length}</summary><ul class="hits">${l.map(x=>`<li>${line(x)}</li>`).join("")}</ul></details>` : "";
+  const who = (x)=>`<b>${esc(x.nick)}</b> <span class="soft">${esc(x.team || "без команди")}</span>${x.other ? ` <span class="late">у списку ${esc(x.other)}, перевірте, чи це не тезка</span>` : ""}`;
+  const go = p.ready.length;
+  app.open("Що знайшлося", `<div class="fields source"><div>
+    ${part("Додамо фото", [...p.ready].sort((a, b)=>!!b.other - !!a.other), who, go < 9 || p.ready.some(x=>x.other))}
+    ${part("Уже мають ваше фото, не чіпаємо", p.own, who)}
+    ${part("Кілька гравців з таким ніком, допишіть команду", p.twins, x=>`<b>${esc(x.nick)}</b> <span class="soft">${esc(x.teams.join(", "))}</span>`, true)}
+    ${part("Немає в базі", p.unknown, x=>`<b>${esc(x)}</b>`, true)}
+    ${part("Не вдалося прочитати", p.bad, x=>esc(x), true)}</div>
+    ${go && p.sites.length ? `<label class="check"><input type="checkbox" id="i-ok"><span>Маю дозвіл на ці фото<small>Правила ${p.sites.map(s=>`<a href="${esc(s.rules)}" target="_blank" rel="noopener">${esc(s.site)}</a>`).join(" і ")} забороняють копіювати вміст сайту без дозволу</small></span></label>` : ""}
+    <button class="btn" type="button" data-back>Змінити список</button></div>`, async ()=>{
+      if(!go) throw new Error("У списку немає кому додати фото");
+      if($("#i-ok") && !$("#i-ok").checked) throw new Error("Підтвердьте, що маєте дозвіл на ці фото");
+      job = await api.act("photos-start", { text, allowed:!!$("#i-ok")?.checked });
+      hidden = ""; showJob(job); watch();
+    }, go ? `Додати фото: ${go}` : "Додати");
+  $("#sheet-ok").disabled = !go;
+  $("[data-back]", sheet).onclick = ()=>importList(text);
+}
+function showJob(j){
+  job = j;
+  const box = $("#squads [data-job]");
+  if(!box) return;
+  box.hidden = !j || !j.on && hidden === j.total + ":" + j.ok;
+  if(box.hidden) return;
+  const shown = $("details", box)?.open;
+  box.innerHTML = `<div class="head" style="margin:0"><div><h2>${j.on ? "Додаю фото" : j.stopped ? "Зупинено" : "Готово"}</h2><p class="soft">${j.on ? `Оброблено ${j.done} з ${j.total}` : `Додано ${j.ok} з ${j.total}`}</p></div><button class="btn" type="button" ${j.on ? "data-stop" : "data-hide"}>${j.on ? "Зупинити" : "Сховати"}</button></div>
+    ${j.on ? `<progress max="${j.total}" value="${j.done}" style="width:100%"></progress>` : ""}${j.failed.length ? `<details ${shown ? "open" : ""}><summary>Не вийшло: ${j.failed.length}</summary><ul class="hits">${j.failed.map(f=>`<li><b>${esc(f.nick)}</b> <span class="soft">${esc(f.why)}</span></li>`).join("")}</ul></details>` : ""}`;
+}
+async function watch(){
+  clearTimeout(polling);
+  if(kind() !== "players") return;
+  const was = job?.on, r = await api.act("photos-status").catch(()=>null);
+  if(!r) return void (polling = setTimeout(watch, 5000));
+  showJob(r.job);
+  if(r.job?.on) polling = setTimeout(watch, 1500);
+  else if(was){ await load(true); draw(); document.dispatchEvent(new Event("changed")); }
+}
 
 function player(p){
   let media;

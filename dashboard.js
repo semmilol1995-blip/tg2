@@ -12,6 +12,7 @@ const events = require("./events");
 const photo = require("./news-photo");
 const A = require("./assets");
 const Q = require("./squads");
+const photoList = require("./photo-list");
 const cards = require("./cards");
 const { FORMS, GROUPS } = cards;
 const { LOOK } = require("./render");
@@ -337,6 +338,14 @@ async function squad(act, b){
   if(m){ uploads.delete(b.media); fs.rmSync(m.file, { force:true }); }
   return { ...r, base:await refreshKnown() };
 }
+// Одне фото зі списку. Поки черга йшла, власник міг додати своє: його не чіпаємо
+async function listPhoto(it){
+  const p = (await A.people()).players.get(it.id);
+  if(!p) throw new Error("Гравця вже немає у списку");
+  if(p.photo) throw new Error("Вже має ваше фото");
+  const f = await photo.cutout(it.url, MEDIA);
+  try{ await Q.savePlayer(await A.people(), { id:p.id, nick:p.nick, name:p.name }, f.file); }finally{ fs.rmSync(f.file, { force:true }); }
+}
 const maps = ()=>(known = { ...known, maps:A.mapNames(), own:A.ownMaps() }, { maps:known.maps, own:known.own });
 let known = { players:[], teams:[], maps:[], own:[], clubs:[], rev:0 };
 function view(){
@@ -446,6 +455,15 @@ const POST = {
   "map-remove":(b)=>{ A.removeMap(text(b.name, 30)); return maps(); },
   "squads":()=>refreshKnown(),
   "rosters":async ()=>{ const fresh = await A.refreshRosters(); return { fresh, base:await refreshKnown() }; },
+  "photos-check":async (b)=>photoList.plan(text(b.text, 180000), await A.people()),
+  "photos-start":async (b)=>{
+    const p = photoList.plan(text(b.text, 180000), await A.people());
+    if(!p.ready.length) throw new Bad("У списку немає кому додати фото");
+    if(p.sites.length && !b.allowed) throw new Bad("Підтвердьте, що маєте дозвіл на ці фото");
+    return photoList.start(p.ready, listPhoto, refreshKnown);
+  },
+  "photos-status":()=>({ job:photoList.status() }),
+  "photos-stop":()=>{ photoList.stop(); return { job:photoList.status() }; },
   "team-save":(b)=>squad(Q.saveTeam, b),
   "team-remove":(b)=>squad((now)=>Q.removeTeam(now, String(b.id)), {}),
   "player-save":(b)=>squad(Q.savePlayer, b),

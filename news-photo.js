@@ -116,10 +116,14 @@ async function link(address, dir){
   const { full, site } = await resolve(address);
   return take({ full, credit:by(site) }, dir);
 }
-async function resolve(address){
+function check(address){
   let url;
   try{ url = new URL(address); }catch(e){ throw new Error("Це не схоже на посилання"); }
   if(url.protocol !== "https:" || net.isIP(url.hostname.replace(/[[\]]/g, ""))) throw new Error("Потрібне посилання, що починається з https://");
+  return url;
+}
+async function resolve(address){
+  const url = check(address);
   const site = url.hostname.replace(/^www\./, ""), res = await axios.get(url.href, { headers:UA, responseType:"arraybuffer", timeout:20000, maxContentLength:4e7, ...outside }).catch(e=>{ console.log("PHOTO LINK:", site, e.message); });
   if(!res) throw new Error("Сайт не віддає це фото. Збережіть його на пристрій і завантажте");
   let full = url.href;
@@ -141,9 +145,13 @@ function fullSize(address){
 }
 // Портрет або логотип за посиланням власника: прозорість лишається, менший за HD теж підходить
 async function cutout(address, dir){
-  const { full } = await resolve(address);
   let raw, m;
-  for(const url of new Set([fullSize(full), full])) try{ raw = await load(url, outside); m = await sharp(raw).metadata(); break; }catch(e){ m = null; console.log("PHOTO CUTOUT:", new URL(url).hostname, e.message); }
+  const get = async (url)=>{ try{ raw = await load(url, outside); m = await sharp(raw).metadata(); return true; }catch(e){ m = null; console.log("PHOTO CUTOUT:", new URL(url).hostname, e.message); } };
+  // Здебільшого вставляють саме фото, тож вистачає одного запиту. Інакше це сторінка або сайт без розміру не відповідає
+  if(!await get(fullSize(check(address).href))){
+    const { full } = await resolve(address);
+    await get(full);
+  }
   if(!m) throw new Error("Сайт не віддає це фото. Збережіть його на пристрій і завантажте");
   if(Math.max(m.width, m.height) < 150) throw new Error(`Фото замале: ${m.width}×${m.height}`);
   const buf = await sharp(raw).rotate().resize({ width:2000, height:2000, fit:"inside", withoutEnlargement:true }).webp({ quality:95, alphaQuality:100 }).toBuffer();
