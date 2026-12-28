@@ -7,39 +7,35 @@ const sharp = require("sharp");
 
 const DIR = process.env.DATA_DIR || path.join(__dirname, "data"), FILE = path.join(DIR, "emoji.json"), PICS = path.join(DIR, "emoji");
 const DAY = 24 * 3600e3;
+// Набори, якими користуються цей канал і кіберспортивні канали. Порядок такий самий, як у вікні вибору
+const PACKS = {
+  NewsEmoji:"Новини", ceh9emoji:"Команди", CSAdaptives:"Логотипи одним кольором", Cs3newsCS3NEWSTO:"Турніри", TOByFedos1ch:"Турніри 2",
+  OlivyejykCS2:"Гравці", ProjectXPlayerProfile:"Гравці 2", CsnewsCS3NEWSHLTVTeams:"Склади", CsnewsCS3NEWSHLTVTeams2:"Склади 2", CsnewsCS3NEWSHLTVTeams3:"Склади 3", CsnewsCS3NEWSHLTVCoachs:"Тренери",
+  ProjectXMapsNCase:"Мапи", FlagsByKoylli:"Прапори", zbr4valnews:"Мої", tgmacicons:"Значки", RestrictedEmoji:"Звичайні", CrayonsEmoji:"Крейда", bttvemojis:"Меми", betterttvgn:"Меми 2"
+};
 let bot = null, data = { at:0, sets:[] };
 
 const all = ()=>data.sets.flatMap(s=>s.items);
 const find = (id)=>all().find(x=>x.id === id);
 
-// ids: будь-які емодзі з наборів власника, за ними знаходимо самі набори
-async function refresh(ids){
-  const names = new Set(data.sets.map(s=>s.name)), loose = [];
-  for(let i = 0; i < ids.length; i += 150) for(const s of await bot.getCustomEmojiStickers(ids.slice(i, i + 150))) s.set_name ? names.add(s.set_name) : loose.push(s);
+async function refresh(){
   const item = (s)=>({ id:s.custom_emoji_id, char:s.emoji || "⭐️", file:s.is_animated || s.is_video ? s.thumbnail?.file_id || "" : s.file_id, mono:!!s.needs_repainting });
   const sets = [];
-  for(const name of names) try{
-    const set = await bot.getStickerSet(name);
-    sets.push({ name, title:set.title, items:set.stickers.filter(s=>s.custom_emoji_id).map(item) });
-  }catch(e){ console.log("EMOJI SET:", name, e.message); const old = data.sets.find(s=>s.name === name); if(old) sets.push(old); }
-  if(loose.length) sets.push({ name:"", title:"Інші", items:loose.filter(s=>s.custom_emoji_id).map(item) });
+  for(const [name, title] of Object.entries(PACKS)) try{
+    sets.push({ name, title, items:(await bot.getStickerSet(name)).stickers.filter(s=>s.custom_emoji_id).map(item) });
+  }catch(e){ console.log("EMOJI SET:", name, e.message); const old = data.sets.find(s=>s.name === name); if(old) sets.push({ ...old, title }); }
   data = { at:Date.now(), sets };
   fs.mkdirSync(DIR, { recursive:true });
   fs.writeFileSync(FILE + ".tmp", JSON.stringify(data));
   fs.renameSync(FILE + ".tmp", FILE);
 }
-// Разовий опис наборів у журнал, щоб звірити смайли з назвами команд
-async function dump(){
-  for(const s of data.sets) for(let i = 0; i < s.items.length; i += 50){
-    console.log(`EMOJISET ${s.name}|${s.title}|${i}|${s.items.slice(i, i + 50).map(x=>x.id + x.char).join(" ")}`);
-    await new Promise(r=>setTimeout(r, 60));
-  }
-}
-function start(b, ids){
+function start(b){
   bot = b;
   try{ data = JSON.parse(fs.readFileSync(FILE, "utf8")); }catch(e){ if(e.code !== "ENOENT") console.log("EMOJI:", e.message); }
-  const run = ()=>refresh([...new Set(ids())]).then(()=>console.log(`EMOJI: наборів ${data.sets.length}, смайлів ${all().length}`)).then(dump).catch(e=>console.log("EMOJI:", e.message));
-  if(Date.now() - data.at > DAY) setTimeout(run, 5000).unref();
+  const same = data.sets.map(s=>s.name).join() === Object.keys(PACKS).join();
+  data.sets = data.sets.filter(s=>PACKS[s.name]);
+  const run = ()=>refresh().then(()=>console.log(`EMOJI: наборів ${data.sets.length}, смайлів ${all().length}`)).catch(e=>console.log("EMOJI:", e.message));
+  if(!same || Date.now() - data.at > DAY) setTimeout(run, 5000).unref();
   setInterval(run, DAY).unref();
 }
 
@@ -53,16 +49,18 @@ async function picture(id){
     if(!x){                                        // емодзі не з відомих наборів, наприклад щойно вставлений власником
       const [s] = await bot.getCustomEmojiStickers([id]);
       if(!s) return null;
-      x = { file:s.is_animated || s.is_video ? s.thumbnail?.file_id : s.file_id };
+      x = { file:s.is_animated || s.is_video ? s.thumbnail?.file_id : s.file_id, mono:s.needs_repainting };
     }
     if(!x.file) return null;
     const { data:raw } = await axios.get(await bot.getFileLink(x.file), { responseType:"arraybuffer", timeout:15000 });
-    const png = await sharp(Buffer.from(raw)).resize(100, 100, { fit:"contain", background:{ r:0, g:0, b:0, alpha:0 } }).webp({ quality:90 }).toBuffer();
+    const png = await sharp(Buffer.from(raw)).resize(100, 100, { fit:"contain", background:{ r:0, g:0, b:0, alpha:0 } }).ensureAlpha().png().toBuffer();
+    // Одноколірні Telegram сам фарбує в колір тексту, на темному сайті це білий
+    const out = await (x.mono ? sharp({ create:{ width:100, height:100, channels:3, background:"#fff" } }).joinChannel(await sharp(png).extractChannel(3).toBuffer()) : sharp(png)).webp({ quality:90 }).toBuffer();
     fs.mkdirSync(PICS, { recursive:true });
-    fs.writeFileSync(file, png);
-    return png;
+    fs.writeFileSync(file, out);
+    return out;
   })().finally(()=>{ delete busy[id]; });
 }
-const sets = ()=>data.sets.map(s=>({ title:s.title, items:s.items.map(({ id, char, mono })=>[id, char, mono ? 1 : 0]) }));
+const sets = ()=>data.sets.map(s=>({ title:s.title, items:s.items.map(({ id, char })=>[id, char]) }));
 
 module.exports = { start, refresh, picture, sets, find };

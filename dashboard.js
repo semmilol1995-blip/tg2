@@ -285,8 +285,8 @@ function keepUpload(f){
 // Поля редактора новин. media: немає — фото лишається, "" — прибрати, id — замінити
 function fields(b){
   const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
-  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 1200)), author:text(b.author, 40), hero:text(b.hero, 40),
-    emoji:autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
+  const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 6000)), placed:b.placed === true, author:text(b.author, 40), hero:text(b.hero, 40),
+    emoji:b.placed !== true && autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
   else if(b.media && b.media !== "telegram"){
@@ -370,10 +370,12 @@ const POST = {
   "draft":async (b)=>{
     return autopost.put(b.id ? String(b.id) : "", fields(b));
   },
+  // Смайли з наборів біля назв команд, гравців і турнірів
+  "draft-emoji":(b)=>({ body:autopost.place(b.id ? String(b.id) : "", text(b.body, 6000), b.showSource !== false) }),
   "draft-revise":async (b)=>{
     const wish = text(b.wish, 500);
     if(!wish) throw new Bad("Напишіть, що змінити");
-    return autopost.revise(b.id ? String(b.id) : "", { title:text(b.title, 140), body:text(b.body, 1200) }, wish);
+    return autopost.revise(b.id ? String(b.id) : "", { title:text(b.title, 140), body:text(b.body, 6000), showSource:b.showSource !== false }, wish);
   },
   "draft-rewrite":async (b)=>{
     const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
@@ -532,6 +534,9 @@ async function route(req, res){
   if(req.method === "GET" && face){ const data = await A.face(face[1]); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", { "Cache-Control":"private, max-age=86400" }); }
   const ex = p.match(/^\/api\/card\/(\w+)\.jpg$/)?.[1];
   if(req.method === "GET" && ex){ const [key, look = "1"] = ex.split("_"); if(!Object.hasOwn(FORMS, key) || look !== "1" && !(/^[2-9]$/.test(look) && +look <= FORMS[key].looks?.length)) throw new Bad("Немає", 404); const lost = A.lost(), data = await example(ex); return send(200, data, "image/jpeg", A.lost() === lost ? { "Cache-Control":"private, max-age=604800" } : {}); }
+  const smile = p.match(/^\/api\/emoji\/(\d{10,25})\.webp$/)?.[1];
+  if(req.method === "GET" && smile){ const data = await autopost.picture(smile); if(!data) throw new Bad("Немає", 404); return send(200, data, "image/webp", FOREVER); }
+  if(req.method === "GET" && p === "/api/emoji") return ok(autopost.emoji());
   if(req.method === "PUT" && p === "/api/media") return ok(await media(req, url));
   const act = p.replace("/api/", "");
   if(req.method === "POST" && Object.hasOwn(POST, act)) return ok(await POST[act](await json(req)));

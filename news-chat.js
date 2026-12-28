@@ -85,7 +85,7 @@ module.exports = (ctx)=>{
     }
     if(action === "skip"){ await ctx.skip(id); open.delete(id); return say("🗑 Пропущено"); }
     if(action === "title"){ await ask(q, id, "title", `✏️ Заголовок зараз (торкнись, щоб скопіювати):\n<code>${esc(d.title)}</code>\n\nНадішли новий. *Слова в зірочках* стануть фіолетовими.`, "Новий заголовок"); return say(""); }
-    if(action === "body"){ await ask(q, id, "body", `✏️ Текст зараз (торкнись, щоб скопіювати):\n<code>${esc(ctx.body(d)) || "порожньо"}</code>\n\nНадішли новий. Жирне, посилання й цитати можна робити звичайним оформленням Telegram.`, "Новий текст допису"); return say(""); }
+    if(action === "body"){ await ask(q, id, "body", `✏️ Текст зараз:\n\n${ctx.html(d) || "порожньо"}\n\nСкопіюй його, зміни й надішли. Преміум-смайли, жирне, посилання й цитати лишаться такими, як у твоєму повідомленні. Якщо смайлів не буде, бот поставить їх сам.`, "Новий текст допису"); return say(""); }
     if(action === "wish"){ await ask(q, id, "wish", "✨ Що змінити? Наприклад: «прибери друге речення» або «зроби заголовок про donk».", "Що змінити"); return say(""); }
     if(action === "ai"){
       say("Claude пише, це до хвилини");
@@ -126,7 +126,7 @@ module.exports = (ctx)=>{
       }else return wrong("Чекаю фото, посилання або нік гравця. Скасувати: /cancel");
     }else if(!text) return wrong("Чекаю текст. Скасувати: /cancel");
     else if(w.action === "title") patch = { title:text.split("\n").join(" ").slice(0, 140) };
-    else if(w.action === "body") patch = { body:F.fromMessage(msg.text, msg.entities).trim().slice(0, 900) };
+    else if(w.action === "body") { const body = F.fromMessage(msg.text, msg.entities).trim().slice(0, 6000); patch = { body:F.hasToken(body) ? body : ctx.place(w.id, body) }; }
     else if(w.action === "time"){
       const t = parseTime(text);
       if(!t) return wrong("Не зрозумів час або він уже минув. Напиши так: 20:30, завтра 12:00 або 28.12 18:00.");

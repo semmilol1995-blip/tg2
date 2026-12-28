@@ -1,10 +1,10 @@
 // Вигляд допису: проста розмітка -> HTML для Telegram, преміум-емодзі біля команд, гравців і турнірів
-// *жирне*   [слово] посилання на джерело   [слово](https://…) своє посилання   "> " цитата   "- " список
+// {🇺🇦:123} преміум-емодзі з цим id   *жирне*   [слово] посилання на джерело   [слово](https://…) своє посилання   "> " цитата   "- " список
 const { esc } = require("./render");
 
 // Акценти, які можна поставити на початок допису
 const ACCENTS = {
-  "⚡️":"5463286997097397099", "🔥":"5463154755054349837", "🏆":"5224482769580627529", "📰":"5886440807325504167", "🛑":"4972283471075476249", "❗️":"5879813604068298387",
+  "⚡️":"5456140674028019486", "🔥":"5463154755054349837", "🏆":"5409008750893734809", "📰":"5886440807325504167", "🛑":"5260293700088511294", "❗️":"5879813604068298387",
   "💥":"5260756444159963742", "💰":"5897958754267174109", "🗓":"5274055917766202507", "🎉":"5994502837327892086", "😂":"5460932315637095493", "🔫":"5193100938197348730"
 };
 
@@ -50,7 +50,22 @@ Fluxo,FLUXO 🇧🇷 5411086561582279372
 Imperial 🇧🇷 5454083964513827982
 9z 🌎 5404699593025808809
 BESTIA 🇦🇷 5228758439588561062
-SemperFi 🇦🇺 5411339526566081173`;
+SemperFi 🇦🇺 5411339526566081173
+Virtus.pro 🐻 5406841948482856172
+fnatic,Fnatic 🇪🇺 5406812545136746166
+Cloud9 🇺🇸 5404672186839491885
+100 Thieves 🇺🇸 5199557210346133140
+Complexity 🇺🇸 5188375606588370357
+FlyQuest 🇦🇺 5404792922665147973
+RED Canids 🇧🇷 5415629619074204148
+9INE 🇪🇺 5409234872331958767
+Metizport 🇸🇪 5195021037686777248
+Nemiga 🇧🇾 5192942874810932126
+ECSTATIC 🇩🇰 5226634105814262507
+Gentle Mates 🇩🇪 5431850138593170852
+Sashi,SASHI 🇩🇰 5375150157899777363
+TNL 🇺🇦 5406909577037897761
+Zero Tenacity 🇧🇦 5409039030413191498`;
 const PLAYERS = `ropz 🇪🇪 5460907009689820692
 apEX 🇫🇷 5460806885412215558
 ZywOo 🇫🇷 5461167194513643026
@@ -74,18 +89,34 @@ YEKINDAR 🇱🇻 5460867921192459126
 MalbsMd 🇬🇹 5359492936226608958
 xKacpersky 🇵🇱 5298871628917153662
 woxic 🇹🇷 5289504296654639301
-mzinho 🇲🇳 5292009147351469575`;
+mzinho 🇲🇳 5292009147351469575
+Aleksib 🇫🇮 5460863600455357820
+hallzerk 🇳🇴 5195248215686928518
+JT 🇿🇦 5195306133320917496
+nicx 🇺🇸 5195452059129764193
+gla1ve 🇩🇰 5194986596344027068`;
 const EVENTS = `Cologne Major,IEM Cologne Major 🏆 5224482769580627529
 IEM Krakow 🌍 5188528911151018941
 IEM,ESL ⚡️ 5404396076276934619
 ESL Pro League,EPL 🏆 5406941114982751023
 BLAST Rivals 🏆 5406676021011309609
-BLAST Open,BLAST 🏆 5406748017548094157
-PGL 🇷🇴 5226548489936213525
+BLAST Open 🏆 5406748017548094157
+PGL Bucharest,PGL Astana 🇷🇴 5226548489936213525
+PGL ⚡️ 5404543191791725538
 CS Asia Championships 🇨🇳 5212924969637426480
 UESF 🇺🇦 5415877292658302615
 FACEIT 🏆 5415977708993665338
-Valve ⚡️ 5413650966295635422`;
+Valve ⚡️ 5413650966295635422
+BLAST Bounty 🏆 5406960575479570662
+BLAST,BLAST Premier ⚡️ 5404736121722660955
+StarLadder Budapest Major,Budapest Major 🇭🇺 5267499972311413528
+ESL Challenger League,ECL 🇸🇦 5422383618355923256
+CCT ⚡️ 5404614101701780580
+FISSURE ⚡️ 5406686444896935723
+Esports World Cup,EWC 🏆 5404867805419956089
+ESIC ⚡️ 5357395501832496856
+Thunderpick 🇷🇸 5422686632593627068
+Roobet Cup 🇷🇸 5422737128524126813`;
 
 const table = (s, event)=>s.split("\n").flatMap(l=>{
   const [, names, char, id] = l.match(/^(.+) (\S+) (\d+)$/);
@@ -94,6 +125,15 @@ const table = (s, event)=>s.split("\n").flatMap(l=>{
 const BASE = new Map([...table(TEAMS), ...table(PLAYERS), ...table(EVENTS, true)]);
 const tg = ({ char, id })=>`<tg-emoji emoji-id="${id}">${esc(char)}</tg-emoji>`;
 const accent = (e)=>ACCENTS[e] ? tg({ char:e, id:ACCENTS[e] }) : esc(e);
+
+// Емодзі, поставлене в тексті вручну або раніше ботом
+const TOKEN = /\{([^\s{}:]{1,16}):(\d{10,25})\}/u, TOKENS = new RegExp(TOKEN, "gu");
+const strip = (s)=>String(s || "").replace(TOKENS, "");
+function park(s){
+  const kept = [];
+  return { text:String(s || "").replace(TOKENS, (t)=>`{${kept.push(t)}}`), back:(x)=>x.replace(/\{(\d{1,2})\}/g, (_, n)=>kept[n - 1] || "") };
+}
+const tokens = (s)=>esc(s).replace(TOKENS, (_, char, id)=>tg({ char, id }));
 
 const quoteRe = (s)=>s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Регістр важливий: iM і BIG це назви, а im і big ні. Довші назви йдуть першими
@@ -105,10 +145,12 @@ const EVENT_TAIL = /^(?:(?: (?:Season|Stage) \d+)|(?: [A-Z][\p{L}\d'-]*)|(?: 20\
 
 // names: додані власником емодзі { назва: { char, id } } поверх стандартних
 // own: текст, якого не писав Claude, у ньому [дужки] лишаються дужками
-function formatter({ url = "", names = {}, own = false } = {}){
+// placed: смайли й жирне вже розставлені, виводимо текст точно таким, яким його бачить власник
+function formatter({ url = "", names = {}, own = false, placed = false } = {}){
   const known = new Map([...BASE, ...Object.entries(names)]), re = finder(known), used = new Set();
   // Назви в тексті: емодзі при першій згадці, жирний завжди
-  const words = (s, bold)=>{
+  const words = (s, bold)=>s.split(new RegExp(`(${TOKEN.source})`, "u")).length > 1 || placed ? marked(s, bold) : named(s, bold);
+  const named = (s, bold, bare)=>{
     let out = "", at = 0;
     for(const m of s.matchAll(re)){
       if(m.index < at) continue;
@@ -118,21 +160,28 @@ function formatter({ url = "", names = {}, own = false } = {}){
         const tail = s.slice(m.index + name.length).match(EVENT_TAIL)[0], next = tail.search(re);   // не забираємо сусідню команду
         name += next < 0 ? tail : tail.slice(0, next).trimEnd();
       }
-      out += esc(s.slice(at, m.index)) + (used.has(k.id) ? "" : tg(k)) + (bold ? esc(name) : `<b>${esc(name)}</b>`);
+      out += esc(s.slice(at, m.index)) + (used.has(k.id) || bare && !s.slice(0, m.index).trim() ? "" : tg(k)) + (bold ? esc(name) : `<b>${esc(name)}</b>`);
       used.add(k.id);
       at = m.index + name.length;
     }
     return out + esc(s.slice(at));
   };
+  // Поруч зі смайлом власника свій уже не додаємо
+  const marked = (s, bold)=>{
+    let out = "", at = 0;
+    const plain = (x, bare)=>placed ? esc(x) : named(x, bold, bare);
+    for(const m of s.matchAll(TOKENS)){ out += plain(s.slice(at, m.index), at > 0) + tg({ char:m[1], id:m[2] }); used.add(m[2]); at = m.index + m[0].length; }
+    return out + plain(s.slice(at), at > 0);
+  };
   const bolds = (s, bold)=>s.split(/((?<![\p{L}\p{N}])\*(?=\S)[^*\n]*?[^*\s]\*)/u).map((p, i)=>i % 2 ? bold ? words(p.slice(1, -1), true) : `<b>${words(p.slice(1, -1), true)}</b>` : words(p, bold)).join("");
-  const line = (s, bold = false)=>s.split(/(\[[^\s[\]][^[\]\n]{0,59}\](?:\(https?:\/\/[^\s()]+\))?)/).map((p, i)=>{
+  const line = (s, bold = false)=>s.split(/(\[[^\s[\]][^[\]\n]{0,159}\](?:\(https?:\/\/[^\s()]+\))?)/).map((p, i)=>{
     if(!(i % 2)) return bolds(p, bold);
     const [, word, link] = p.match(/^\[(.+?)\](?:\((.+)\))?$/), to = link || (own ? "" : url);
     return to ? `<a href="${esc(to)}">${bolds(word, bold)}</a>` : bolds(own ? p : word, bold);
   }).join("");
   const quote = (rows)=>{
     const s = rows.join("\n").trim();
-    return `<blockquote${s.length > 350 ? " expandable" : ""}><i>${esc(s.replace(/\*/g, ""))}</i></blockquote>`;   // довгу цитату Telegram згортає
+    return `<blockquote${s.length > 350 ? " expandable" : ""}><i>${tokens(s.replace(/\*/g, ""))}</i></blockquote>`;   // довгу цитату Telegram згортає
   };
   function text(src){
     const rows = String(src || "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().split("\n"), out = [];
@@ -142,22 +191,38 @@ function formatter({ url = "", names = {}, own = false } = {}){
         while(i < rows.length && /^>/.test(rows[i])) q.push(rows[i++].replace(/^> ?/, ""));
         i--;
         out.push(quote(q));
-      }else if(/^>/.test(rows[i + 1] || "") && /^[^\s:][^:]{0,40}:\s*$/.test(rows[i].replace(/\*/g, ""))) out.push(`${accent("📰")}<b>${esc(rows[i].replace(/\*/g, "").trim())}</b>`);   // чия цитата
+      }else if(!placed && !TOKEN.test(rows[i]) && /^>/.test(rows[i + 1] || "") && /^[^\s:][^:]{0,40}:\s*$/.test(rows[i].replace(/\*/g, ""))) out.push(`${accent("📰")}<b>${esc(rows[i].replace(/\*/g, "").trim())}</b>`);   // чия цитата
       else out.push(line(rows[i].replace(/^[-•] /, "— ")));
     }
     return out.join("\n");
   }
   return { line, text };
 }
+// Готовий допис -> розмітка, де кожен смайл і кожне жирне слово стоять явно. Саме її власник бачить і править у редакторі
+const unesc = (s)=>s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+function toMarkup(html, url){
+  return html.replace(/<blockquote[^>]*>([^]*?)<\/blockquote>/g, (_, q)=>q.split("\n").map(l=>"> " + l).join("\n"))
+    .replace(/<tg-emoji emoji-id="(\d+)">([^<]*)<\/tg-emoji>/g, "{$2:$1}").replace(/<\/?i>/g, "").replace(/<\/?b>/g, "*")
+    .replace(/<a href="([^"]*)">([^]*?)<\/a>/g, (_, to, w)=>`[${w}]${unesc(to) === url ? "" : `(${to})`}`)
+    .replace(/^— /gm, "- ").split("\n").map(unesc).join("\n");
+}
+// Усі назви зі своїм смайлом для пошуку в редакторі: [id, символ, назва, інші написання]
+function named(names = {}){
+  const list = new Map();
+  for(const [n, x] of new Map([...BASE, ...Object.entries(names)])) list.has(x.id) ? list.get(x.id).push(n) : list.set(x.id, [x.id, x.char, n]);
+  return [...list.values()];
+}
 const startsKnown = (html)=>/^(<[abi][^>]*>)*<tg-emoji/.test(html);
 
 const plain = (html)=>html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-const hasLink = (s)=>/\[[^\s[\]][^[\]\n]{0,59}\](?!\()/.test(s);
+const hasLink = (s)=>/\[[^\s[\]][^[\]\n]{0,159}\](?!\()/.test(s);
 
 // Оформлення, яке власник зробив у самому Telegram -> наша розмітка: *жирне*, [слово](адреса), «> » на початку рядків цитати
 function fromMessage(text, entities = []){
   const put = new Map(), add = (i, s, before)=>put.set(i, before ? s + (put.get(i) || "") : (put.get(i) || "") + s);
-  for(const e of entities){
+  // емодзі останні, щоб їхні дужки стояли впритул до самого смайла
+  for(const e of [...entities].sort((a, b)=>(a.type === "custom_emoji") - (b.type === "custom_emoji"))){
+    if(e.type === "custom_emoji"){ add(e.offset, "{"); add(e.offset + e.length, `:${e.custom_emoji_id}}`, true); continue; }
     const raw = text.slice(e.offset, e.offset + e.length), from = e.offset + raw.length - raw.trimStart().length, to = e.offset + raw.trimEnd().length;
     if(to <= from) continue;
     if(/blockquote/.test(e.type)){ add(from, "> ", true); for(let i = from; i < to; i++) if(text[i] === "\n") add(i + 1, "> ", true); }
@@ -169,4 +234,4 @@ function fromMessage(text, entities = []){
   return out;
 }
 
-module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
+module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
