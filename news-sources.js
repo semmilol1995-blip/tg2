@@ -40,6 +40,18 @@ function parseSteam(data){
   });
 }
 
+// Посилання, які канал поставив у допис: серед них буває першоджерело. Посилання на самого себе й хештеги пропускаємо
+function linksOf(html, name){
+  const from = html.match(/<a class="tgme_widget_message_forwarded_from_name"[^>]*href="([^"]+)"/), body = (html.match(/tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "";
+  const found = [...(from ? [["", from[1], "переслано звідси"]] : []), ...body.matchAll(/<a\s[^>]*?href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)], out = new Map();
+  for(const [, href, word] of found){
+    const url = decode(href).trim(), own = new RegExp(`^https?://t\\.me/(s/)?${name}(?![\\w])`, "i").test(url);
+    if(!/^https?:\/\/[^\s()"<>]{4,400}$/.test(url) || own || out.has(url)) continue;
+    out.set(url, { url, text:decode(word.replace(/<[^>]+>/g, "")).trim().slice(0, 80) });
+  }
+  return [...out.values()].slice(0, 12);
+}
+
 // Сторінка t.me/s/канал -> дописи з текстом; рядки зберігаємо, бо це абзаци
 function parseTelegram(html, name){
   const title = plain((html.match(/tgme_channel_info_header_title[^>]*>([\s\S]*?)<\/div>/) || [])[1]) || name;
@@ -51,7 +63,7 @@ function parseTelegram(html, name){
     const img = (x.match(/tgme_widget_message_(?:photo_wrap|video_thumb)[^>]*background-image:url\('([^']+)'\)/) || [])[1];
     const seen = (x.match(/tgme_widget_message_views">([\d.]+)([KM]?)</) || []), views = Math.round((+seen[1] || 0) * ({ K:1e3, M:1e6 }[seen[2]] || 1));
     return { id:`tg:${name}/${id}`, views, telegram:true, source:title, url:`https://t.me/${name}/${id}`, date,
-      title:(text.split("\n").find(l=>l.trim()) || "").trim().slice(0, 140), body:text.slice(0, 3000), image:web(decode(img)), ok:!!(id && date) };
+      title:(text.split("\n").find(l=>l.trim()) || "").trim().slice(0, 140), body:text.slice(0, 3000), image:web(decode(img)), links:linksOf(x, name), ok:!!(id && date) };
   }).filter(p=>p.ok && p.body.length > 25).map(({ ok, ...p })=>p);
 }
 

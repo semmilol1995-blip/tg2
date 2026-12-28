@@ -78,7 +78,7 @@ async function refresh(force){
   clearTimeout(timer);
   let next = 60e3;
   try{
-    S = await api.state(); window.baseRev = S.known?.rev || 0;
+    S = await api.state(); window.baseRev = S.known?.rev || 0; editor.sync();
     if(fresh && !S.busy.includes("latest")){ fresh = false; toast(S.latest); }
     const typing = tab() === "setup" && $("form[data-dirty]", $("#app"));
     if(force || !typing) render(force);

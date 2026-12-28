@@ -291,7 +291,7 @@ function keepUpload(f){
 function fields(b){
   const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
   const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 6000)), placed:b.placed === true, written:text(b.written, 20), author:text(b.author, 40), hero:text(b.hero, 40),
-    emoji:b.placed !== true && autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
+    emoji:b.placed !== true && autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, ...(typeof b.showOrigin === "boolean" && { showOrigin:b.showOrigin }), look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
   else if(b.media && b.media !== "telegram"){
