@@ -737,14 +737,31 @@ async function digest(day){
   save();
   return rows.length;
 }
+// Кнопка на сайті: дайджест за вчора або за сьогодні. Попередня чернетка за той самий день, якої власник не правив, поступається новій
+async function digestNow(yesterday){
+  if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
+  if(digesting) throw new Error("Дайджест уже готується, зачекайте хвилину");
+  digesting = true;
+  try{
+    const day = kyiv(Date.parse(kyiv(Date.now()) + "T12:00:00Z") - (yesterday ? 24 * HOUR : 0));
+    const old = Object.values(state.drafts).filter(d=>d.digest === day && d.status === "new" && !d.publishAt && !d.placed), n = await digest(day);
+    if(!n) throw new Error(yesterday ? "Вчора в каналі не було новин для дайджесту" : "Сьогодні в каналі ще не було новин для дайджесту");
+    for(const d of old) if(d.status === "new"){ d.status = "skipped"; await clearButtons(d); }
+    save();
+    return n;
+  }finally{ digesting = false; }
+}
 // Щоранку о 8:00 за Києвом. Якщо сервер тоді не працював, надолужуємо до полудня
 let digesting = false, retryAt = 0;
 async function morning(now = Date.now()){
   const day = kyiv(now), hour = kyivHour(now);
+  const before = kyiv(Date.parse(day + "T12:00:00Z") - 24 * HOUR);
   if(cfg().digest === false || !AI.hasKey() || digesting || state.digest.day === day || hour < MORNING || hour >= NOON || now < retryAt) return;
+  // За цей день його вже зробили кнопкою: другого не треба
+  if(Object.values(state.drafts).some(d=>d.digest === before)){ state.digest = { day, note:"" }; return save(); }
   digesting = true;
   try{
-    const before = kyiv(Date.parse(day + "T12:00:00Z") - 24 * HOUR), n = await digest(before);
+    const n = await digest(before);
     state.digest = { day, note:!n ? `${day.slice(8)}.${day.slice(5, 7)}: дайджесту немає, бо за попередній день у каналі не вийшло жодної новини.` : `${day.slice(8)}.${day.slice(5, 7)}: дайджест готовий, новин у ньому ${n}.` };
     save();
     console.log("DIGEST", before, n);
@@ -817,4 +834,4 @@ function start(b, helpers){
   setInterval(morning, 6e4);
 }
 
-module.exports = { style, saveStyle, wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { digestNow, style, saveStyle, wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
