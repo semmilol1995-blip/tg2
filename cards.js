@@ -72,6 +72,8 @@ async function around(visual, text, nick){
 // Панель вето вузька: яку частину фото мапи (у відсотках зліва) показати, щоб мапу було впізнати
 const FOCUS = { ancient:54, anubis:60, cache:28, dust2:58, inferno:40, mirage:59, nuke:41, overpass:50, train:56, vertigo:48 };
 
+// Команда на картці: коротка назва повністю, довга тегом
+const club = (team)=>up(A.tag(team));
 // Довга назва команди у два рядки приблизно однакової довжини
 function twoLines(name){
   const n = String(name).trim(), at = [...n.matchAll(/\s+/g)].map(m=>m.index).sort((a, b)=>Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
@@ -150,7 +152,7 @@ const BUILD = {
     const [hero1, hero2] = image ? ["", ""] : await Promise.all([team1, team2].map(heroOf)), first = s1 >= s2;
     return {
       PHOTO:A.pic("photo", image), HERO1:hero1, HERO2:hero2, HEROW:first ? hero1 : hero2, EMBLEM1:emblem(team1), EMBLEM2:emblem(team2),
-      GHOST:image ? "" : `<div class="ghost fit" data-w="1000">${up(first ? team1 : team2)}</div>`, TEAM1:up(team1), TEAM2:up(team2),
+      GHOST:image ? "" : `<div class="ghost fit" data-w="1000">${club(first ? team1 : team2)}</div>`, TEAM1:club(team1), TEAM2:club(team2),
       TEAM1_LOGO:A.getLogo(team1), TEAM2_LOGO:A.getLogo(team2),
       SUB:[lines[1], lines[3], format].map(up).filter(Boolean).join(", "), FORMAT_CLASS:`bo${count}`,
       SCORE1:s1, SCORE2:s2, CLASS1:s1 < s2 ? "lose" : "", CLASS2:s2 < s1 ? "lose" : "", MAPS:maps
@@ -173,7 +175,7 @@ const BUILD = {
         ? [m[1], m[2], m[3], (m[4] || "bo3").toUpperCase()]
         : [m[1], m[4], `${m[2]}:${m[3]}`, ""];
       const x = isSchedule ? 0 : m[2] - m[3];
-      const team = (t, pos, res)=>`<div class="team ${pos} ${res > 0 ? "win" : res < 0 ? "lose" : ""}"><img src="${A.getLogo(t)}"><div class="h ${rows.length > 5 ? "fit" : `fitbox" data-h="84" data-min="16`}">${up(t)}</div></div>`;
+      const team = (t, pos, res)=>`<div class="team ${pos} ${res > 0 ? "win" : res < 0 ? "lose" : ""}"><img src="${A.getLogo(t)}"><div class="h ${rows.length > 5 ? "fit" : `fitbox" data-h="84" data-min="16`}">${club(t)}</div></div>`;
       return `<div class="row panel">${team(t1, "a", x)}<div class="mid">${center}</div>${bo ? `<div class="bo">${bo}</div>` : ""}${team(t2, "b", -x)}</div>`;
     });
 
@@ -183,9 +185,9 @@ const BUILD = {
       const same = bo.every(b=>b === bo[0]), [, cup, stage = ""] = lines[0].match(/^(.+?)(?:\s*,\s*(.+))?$/) || [, ""];
       const shows = await Promise.all(list.map(async (m, i)=>{
         const [h1, h2] = await Promise.all([m[1], m[2]].map(heroOf)), both = h1 && h2;   // лише пара: один гравець проти логотипа виглядає криво
-        const club = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fitbox" data-h="${rows.length === 1 ? (both ? 76 : 108) : 62}" data-min="16">${up(t)}</div></div>`;
+        const crest = (t)=>`<div class="club"><img src="${A.getLogo(t)}"><div class="h fitbox" data-h="${rows.length === 1 ? (both ? 76 : 108) : 62}" data-min="16">${club(t)}</div></div>`;
         return `<div class="show ${both ? "duel" : "logos"}"><div class="cell"></div>${both ? `<div class="hero l">${h1}</div><div class="hero r">${h2}</div>` : ""}` +
-          `<div class="clubs">${club(m[1])}<i class="num2">VS</i>${club(m[2])}</div><div class="when"><b class="num2">${m[3]}</b>${same ? "" : `<span>${bo[i]}</span>`}</div></div>`;
+          `<div class="clubs">${crest(m[1])}<i class="num2">VS</i>${crest(m[2])}</div><div class="when"><b class="num2">${m[3]}</b>${same ? "" : `<span>${bo[i]}</span>`}</div></div>`;
       }));
       return { DATE:DATE + (same ? ` | ${bo[0]}` : ""), TITLE:`<span class="w">${up(stage || cup)}</span>`, TOURNAMENT:stage ? up(cup) : "", MATCHES:shows.join("\n"), SIZE:rows.length === 1 ? "poster one" : "poster" };
     }
@@ -204,7 +206,7 @@ const BUILD = {
     if(!cup || !m) throw new InputError("❌ Потрібно два рядки: турнір, стадія; далі матч.\nПриклад: navi vs faze 13:00 bo3");
     const [hero1, hero2] = await Promise.all([m[1], m[2]].map(heroOf)), both = hero1 && hero2;
     return {
-      CUP:up(cup), STAGE:up(stage), TIME:m[3], DAY:up(date), FORMAT:up(m[4] || "bo3"), TEAM1:up(m[1]), TEAM2:up(m[2]), LOGO1:A.getLogo(m[1]), LOGO2:A.getLogo(m[2]),
+      CUP:up(cup), STAGE:up(stage), TIME:m[3], DAY:up(date), FORMAT:up(m[4] || "bo3"), TEAM1:club(m[1]), TEAM2:club(m[2]), LOGO1:A.getLogo(m[1]), LOGO2:A.getLogo(m[2]),
       HERO:hero1 || hero2, SOLO:hero1 || hero2 ? "solo" : "nosolo",
       HERO1:both ? hero1 : "", HERO2:both ? hero2 : "", WITH:both ? "faces" : "nofaces"   // віч-на-віч: або обидва портрети, або обидва логотипи
     };
@@ -216,7 +218,7 @@ const BUILD = {
     if(!players) throw new InputError(`❌ Команди «${team}» немає в base.json`);
     const photos = await Promise.all(players.map(A.playerPhoto));
     return {
-      TEAM:up(team), TOURNAMENT:up(lines[0]), TEAM_LOGO:A.getLogo(team),
+      TEAM:club(team), TOURNAMENT:up(lines[0]), TEAM_LOGO:A.getLogo(team),
       PLAYERS:photos.map((src, i)=>A.pic(`cut p${i+1}`, src)).join("\n"),
       WORD:read("champions-word.svg")
     };
@@ -243,8 +245,8 @@ const BUILD = {
     const [nick, from, to, status] = lines.map(l=>(l || "").trim());
     if(!nick || !to) throw new InputError("❌ Потрібно: нік, звідки, куди, статус. Якщо команди немає, постав -");
     const p = await needPlayer(nick);
-    const club = (t)=>!t || /^[-?]$/.test(t) ? `<div class="free num2">${t === "?" ? "?" : ""}</div><b>${t === "?" ? "Невідомо" : "Без команди"}</b>` : `<img src="${A.getLogo(t)}"><b>${up(t)}</b>`;
-    return { NICK:up(p.name), VISUAL:await cutOf(p), FROM:club(from), TO:club(to), STATUS:up(status || "Перехід") };
+    const crest = (t)=>!t || /^[-?]$/.test(t) ? `<div class="free num2">${t === "?" ? "?" : ""}</div><b>${t === "?" ? "Невідомо" : "Без команди"}</b>` : `<img src="${A.getLogo(t)}"><b>${club(t)}</b>`;
+    return { NICK:up(p.name), VISUAL:await cutOf(p), FROM:crest(from), TO:crest(to), STATUS:up(status || "Перехід") };
   },
 
   async news19(lines){
@@ -268,7 +270,7 @@ const BUILD = {
     const five = await A.teamPlayers(name);
     if(!five) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
     const shots = await Promise.all(five.map(x=>A.playerPhoto(x))), place = [[540, 14, 640, 5], [340, 44, 560, 4], [740, 44, 560, 4], [150, 70, 520, 3], [930, 70, 520, 3]];
-    return { ...shared, MODE:"team", TITLE:`<span class="w">${up(name)}</span>`, TITLE_W:680,
+    return { ...shared, MODE:"team", TITLE:`<span class="w">${club(name)}</span>`, TITLE_W:680,
       VISUAL:`<div class="abs cell five">${shots.map((src, i)=>src ? `<img class="cut" style="left:${place[i][0] - 60}px;--t:${place[i][1]}px;--s:${place[i][2]}px;z-index:${place[i][3]}" src="${src}">` : "").join("")}</div><img class="abs badge" src="${A.getLogo(name)}">` };
   },
 
