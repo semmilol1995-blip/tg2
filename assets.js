@@ -33,7 +33,13 @@ function index(dir){
 const NICE = { pv:"PARIVISION", vp:"Virtus.pro", bb:"BetBoom", thd:"THUNDER dOWNUNDER", hotu:"HOTU", saw:"SAW", voca:"Voca", gg:"Gaimin Gladiators", flyquest:"FlyQuest", eyeballers:"EYEBALLERS", gentlemates:"Gentle Mates", redcanids:"Red Canids", sharks:"Sharks", focus:"FOKUS", fokus:"FOKUS", themongolz:"The MongolZ" };
 // Короткі назви для карток, де повна завелика. Ключ: як у short(). Решта назв пишуться повністю
 const TAGS = { navi:"NAVI", nip:"NIP", gg:"GG", mongolz:"MONGOLZ", thd:"THD", gentlemates:"M8", gamerlegion:"GL", eyeballers:"EYE", pv:"PV", vp:"VP", innercircle:"IC", lynnvision:"LVG", redcanids:"RED", passionua:"PASSION", rareatom:"RA", huns:"HUNS", chinggiswarriors:"CW" };
-const tag = (team)=>{ const k = short(team), own = Q.team(team); return own ? own.tag || own.name : Object.hasOwn(TAGS, k) ? TAGS[k] : team; };
+const LONG_NAME = 8;   // довші назви команд, які власник правив на сайті, на картках стають тегом
+// Напис команди на картці. Тег із вкладки «Команди» головніший за TAGS. Коротка назва лишається повною, навіть якщо власник додав їй тег
+const tag = (team)=>{
+  const k = short(team), own = Q.team(team);
+  if(!own) return Object.hasOwn(TAGS, k) ? TAGS[k] : team;
+  return own.tag && (own.name.length > LONG_NAME || Object.values(TAGS).includes(own.tag)) ? own.tag : own.name;
+};
 const LOGOS = index("logos");
 const OWN = path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "maps");   // мапи, які власник додав на сайті
 const MAPS = { ...index(OWN), ...index("maps") };
