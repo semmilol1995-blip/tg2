@@ -339,7 +339,7 @@ function view(){
   return {
     now:Date.now(), platforms:Object.fromEntries(PLATFORMS.map(k=>[k, { ...db.platforms[k], need:missing[k](), history:db.history[k] || {} }])),
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
-    drafts:[...drafts.filter(d=>d.status !== "filtered").slice(0, 60), ...noise.slice(0, 20)]
+    drafts:[...drafts.filter(d=>d.status !== "filtered").filter((d, i)=>i < 60 || d.video), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
     me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
@@ -429,6 +429,7 @@ const POST = {
   "cup-save":(b)=>events.put(b),
   "cup-remove":(b)=>events.remove(String(b.id)),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
+  "draft-video":(b)=>autopost.wantVideo(String(b.id), b.on === true),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
   "draft-clear":(b)=>({ gone:autopost.clear((Array.isArray(b.ids) ? b.ids : []).slice(0, 300).map(String), b.own === true) }),
   "draft-schedule":async (b)=>autopost.schedule(String(b.id), when(b.at)),

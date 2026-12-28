@@ -47,7 +47,7 @@ function save(){
   state.seen = state.seen.slice(-2000);
   const ids = Object.keys(state.drafts).map(Number).sort((a,b)=>a-b);
   const noise = ids.filter(id=>state.drafts[id].status === "filtered"), real = ids.filter(id=>!noise.includes(id));
-  for(const id of [...noise.slice(0, -60), ...real.slice(0, -200)]) if(!(state.drafts[id].publishAt && state.drafts[id].status === "new")) delete state.drafts[id];
+  for(const id of [...noise.slice(0, -60), ...real.slice(0, -200)]) if(!state.drafts[id].video && !(state.drafts[id].publishAt && state.drafts[id].status === "new")) delete state.drafts[id];
   fs.mkdirSync(DIR, { recursive:true });
   fs.writeFileSync(FILE + ".tmp", JSON.stringify(state));
   fs.renameSync(FILE + ".tmp", FILE);
@@ -660,6 +660,13 @@ async function publish(id){
   await clearButtons(d);
 }
 async function skip(id){ const d = editable(id); d.status = "skipped"; save(); await clearButtons(d); }
+// Позначка «потрібне відео». Така новина лишається на диску, навіть коли її опубліковано чи прибрано з борду
+function wantVideo(id, on){
+  const d = state.drafts[id];
+  if(!d) throw new Error("Новини вже немає");
+  if(on) d.video ||= Date.now(); else delete d.video;
+  save();
+}
 // «Очистити» на сайті: прибирає перелічені чернетки, що чекають. Заплановане, опубліковане й те, що з'явилося після натискання, лишається
 function clear(ids, own){
   const gone = ids.map(id=>state.drafts[id]).filter(d=>d?.status === "new" && !d.publishAt && (own || !isOwn(d)));
@@ -673,7 +680,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 // Зробив сам власник: з нуля або з турніру
 const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
-  own:isOwn(d), event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
+  own:isOwn(d), video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
@@ -715,4 +722,4 @@ function start(b, helpers){
   setInterval(run, EVERY);
 }
 
-module.exports = { place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
