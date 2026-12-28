@@ -63,7 +63,7 @@ AI.track(u=>{
 const spent = ()=>state.usage[today()]?.calls || 0;
 
 // Заголовок і перший рядок: за ними Claude впізнає ту саму подію з іншого джерела
-const brief = (d)=>[d.title, d.lead].filter(Boolean).map(strip).join(". ").slice(0, 300);
+const brief = (d)=>[d.title, d.lead].filter(Boolean).map(s=>strip(F.strip(s))).join(". ").slice(0, 300);
 const recent = ()=>Object.values(state.drafts).filter(d=>!d.event && ["new", "published", "publishing", "unsure", "skipped"].includes(d.status) && Date.now() - (d.madeAt || 0) < 3 * 864e5).map(brief).slice(-50);
 
 // Немає кого взяти з бази: шукаємо HD-фото, а Claude вирішує, чи воно доречне
@@ -219,24 +219,40 @@ function footer(){
 // Власник править один суцільний текст. Перший рядок зберігаємо окремо: за ним бот упізнає повтори
 const whole = (d)=>[d.lead, d.text].filter(Boolean).join("\n\n");
 function divide(body){
-  const [first, ...rest] = body.trim().split(/\n{2,}/), own = first.length > 300 || /\n|^(>|[-•] )/.test(first);
+  const [first, ...rest] = body.trim().split(/\n{2,}/), own = F.strip(first).length > 300 || /\n|^(>|[-•] )/.test(first);
   return own ? { lead:"", text:body.trim() } : { lead:first, text:rest.join("\n\n") };
 }
+// Текст із явними смайлами: такий власник бачить у редакторі. Поки він його не правив, смайли розставляє бот
+function placed(d){
+  if(d.placed || !whole(d)) return whole(d);
+  const url = d.showSource !== false && d.item.url || "", f = F.formatter({ url, names:state.emoji, own:isSelf(d) });
+  if(!d.lead && !onCard(d)) f.line(strip(d.title), true);                 // смайли із заголовка в тексті не повторюємо
+  const html = f.text(whole(d));
+  return F.toMarkup(front(d, html), url);
+}
+// Розставляє смайли в тексті чернетки; id немає, коли пост ще не збережено
+function place(id, body, showSource){
+  const d = state.drafts[id] || { item:{ id:"site" } };
+  return placed({ ...d, ...divide(body), placed:false, emoji:"", showSource:showSource ?? d.showSource });
+}
+const isSelf = (d)=>d.item.id === "site" || d.translated === false;
+// Акцент на початок, якщо допис не починається зі смайла, цитати чи списку
+const front = (d, html)=>d.emoji && html && !F.startsKnown(html) && !/^(<blockquote|— )/.test(html) ? F.accent(d.emoji) + " " + html : html;
 const LIMIT = 1024;              // стільки видимих символів Telegram дозволяє під фото
 // Перший рядок, деталі, цитата, кінцівка. Заголовок уже є на картці, тож у допис він іде, лише якщо картка його не показує або більше нема чого сказати
 // Заголовок чи дані вже є на картці, тож допис їх не повторює: без тексту лишаються тільки посилання
 const onCard = (d)=>C.FORMS[cardOf(d).key].kind !== "frame";
 function caption(d){
-  const url = d.showSource !== false && d.item.url || "", own = d.item.id === "site" || d.translated === false;
+  const url = d.showSource !== false && d.item.url || "", own = isSelf(d);
   const build = (body)=>{
-    const f = F.formatter({ url, names:state.emoji, own }), title = strip(d.title);
-    const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${f.line(title.replace(/[[\]]/g, ""), true)}</b>`;
-    const rest = f.text(body), accent = (html)=>d.emoji && html && !F.startsKnown(html) && !/^(<blockquote|— )/.test(html) ? F.accent(d.emoji) + " " + html : html;
+    const f = F.formatter({ url, names:state.emoji, own, placed:!!d.placed }), title = strip(d.title);
+    const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${(d.placed ? F.formatter({ names:state.emoji }) : f).line(title.replace(/[[\]]/g, ""), true)}</b>`;
+    const rest = f.text(body), accent = (html)=>d.placed ? html : front(d, html);
     return [accent(lead), lead ? rest : accent(rest),
       url && (own || !F.hasLink(`${d.lead || ""}\n${body}`)) ? `<a href="${esc(url)}">Джерело: ${esc(d.item.source)}</a>` : "", footer()].filter(Boolean).join("\n\n");
   };
   let body = d.text || "", html = build(body);
-  for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).trimEnd() + (body.length > over + 2 ? "…" : "");
+  for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).replace(/\{[^{}]*$/, "").trimEnd() + (body.length > over + 2 ? "…" : "");
   return html;
 }
 // Кольорова кнопка під дописом у каналі веде в чат
@@ -475,11 +491,11 @@ async function onMessage(msg){
 
 // Зміна однієї чернетки з чату: ті самі правила, що й на сайті
 async function change(id, { body, ...v }){
-  await put(id, { ...(body !== undefined && divide(body)), ...v });
+  await put(id, { ...(body !== undefined && { ...divide(body), placed:true, emoji:"" }), ...v });
   await update(id);
 }
 const chat = require("./news-chat")({
-  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:whole, site:()=>siteUrl(), hasAI:AI.hasKey,
+  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:placed, place, html:(d)=>F.formatter({ url:d.showSource !== false && d.item.url || "", own:isSelf(d), placed:true }).text(placed(d)), site:()=>siteUrl(), hasAI:AI.hasKey,
   revise:(id, wish)=>revise(id, state.drafts[id], wish),
   photo:async (msg)=>P.keep(Buffer.from((await photoBase64(msg)).split(",")[1], "base64"), MEDIA),
   photoLink:(url)=>P.link(url, MEDIA),
@@ -582,9 +598,10 @@ const edited = (d)=>({ tpl:cardOf(d).key, caption:caption(d), look:lookOf(d), v:
 async function revise(id, now, wish){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
   if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
-  const out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:now.body ?? whole(now) }, wish);
+  // Замість смайлів Claude бачить позначки {1}, {2}, тож ваші смайли лишаються біля своїх слів
+  const { text, back } = F.park(now.body ?? placed(now)), out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:text }, wish);
   save();
-  return out;
+  return { ...out, body:place(id, back(out.body), now.showSource) };
 }
 // Чернетка з турніру (events.js): створюється й оновлюється без повідомлення в чат. Уже надіслану лише перемальовуємо.
 async function quiet(id, v){
@@ -607,7 +624,7 @@ async function rewrite(id, text){
   if(!item.title && !item.body) throw new Error("Вставте текст новини");
   const { verdict, reason, photoFile, photoMime, credit, ...out } = await compose(item, true);
   save();
-  return { ...out, body:whole(out), photo:photoFile ? { file:photoFile, mime:photoMime, credit } : null };
+  return { ...out, body:placed({ ...out, item }), emoji:"", photo:photoFile ? { file:photoFile, mime:photoMime, credit } : null };
 }
 // Відсіяну новину власник усе ж хоче взяти
 async function restore(id){
@@ -655,7 +672,7 @@ function schedule(id, at){ const d = editable(id); if(at) d.publishAt = at; else
 function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.error = error; save(); }
 // Зробив сам власник: з нуля або з турніру
 const isOwn = (d)=>d.item.id === "site" || !!d.event;
-const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:whole(d), status:d.status, error:d.error || "",
+const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
   own:isOwn(d), event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false,
   seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
@@ -691,11 +708,11 @@ function start(b, helpers){
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
-  E.start(bot, ()=>[...F.IDS, ...require("./emoji-seen.json"), ...Object.values(state.emoji).map(x=>x.id)]);
+  E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
   setTimeout(run, 5000);
   setInterval(run, EVERY);
 }
 
-module.exports = { start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };

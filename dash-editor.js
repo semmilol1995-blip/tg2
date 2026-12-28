@@ -1,19 +1,19 @@
 /* Редактор поста. Ліворуч (на телефоні вгорі) сам пост: торкнулися тексту, він редагується на місці. Поруч усе про картку.
    Кожна зміна зберігається сама, тож закрити вікно можна будь-коли. Допоміжні функції дає dash-app.js */
 window.newsEditor = (app)=>{
-const { $, esc, link, api, sheet, toast, refresh, forms:F, send, local, nextHour, full, ICON } = app;
+const { smile, pics, $, esc, link, api, sheet, toast, refresh, forms:F, send, local, nextHour, full, ICON } = app;
 const M = window.matchCard(app);
 const wide = matchMedia("(min-width:700px)");
 
 /* ---------- ТЕКСТ: НАША РОЗМІТКА <-> ОФОРМЛЕННЯ ---------- */
-// *жирне*, [слово](адреса), [слово] на джерело, «> » цитата, «- » список
+// {🇺🇦:123} преміум-емодзі, *жирне*, [слово](адреса), [слово] на джерело, «> » цитата, «- » список
 function toHtml(src, own){
-  const inline = (s)=>s.split(/(\[[^\s[\]][^[\]\n]{0,59}\](?:\(https?:\/\/[^\s()]+\))?)/).map((p, i)=>{
+  const inline = (s)=>s.split(/(\[[^\s[\]][^[\]\n]{0,159}\](?:\(https?:\/\/[^\s()]+\))?)/).map((p, i)=>{
     const m = i % 2 && p.match(/^\[(.+?)\](?:\((.+)\))?$/);
     if(m && (m[2] || !own)) return `<a ${m[2] ? `href="${esc(m[2])}"` : `data-source="1" href="#"`}>${bold(m[1])}</a>`;
     return bold(p);
   }).join("");
-  const bold = (s)=>esc(s).replace(/(^|[^\p{L}\p{N}])\*(?=\S)([^*\n]*?[^*\s])\*/gu, "$1<b>$2</b>");
+  const bold = (s)=>esc(s).replace(/(^|[^\p{L}\p{N}])\*(?=\S)([^*\n]*?[^*\s])\*/gu, "$1<b>$2</b>").replace(/\{([^\s{}:]{1,16}):(\d{10,25})\}/gu, (_, char, id)=>smile(id, char));
   const rows = String(src || "").split("\n");
   let html = "";
   for(let i = 0; i < rows.length; i++){
@@ -41,6 +41,7 @@ function toMarkup(root){
     line = [];
   };
   const walk = (n, st)=>{
+    if(n.nodeName === "IMG"){ if(n.dataset.emoji) line.push({ t:`{${n.alt}:${n.dataset.emoji}}`, b:st.b, a:st.a }); return; }
     if(n.nodeType === 3){ const t = n.data.replace(/[\n\r\u200b]+/g, ""); if(t) line.push({ t, b:st.b, a:st.a }); return; }
     if(n.nodeName === "BR") return flush(st.q);
     const block = /^(DIV|P|BLOCKQUOTE|LI|UL|OL|H\d)$/.test(n.nodeName), weight = n.style?.fontWeight;
@@ -128,8 +129,7 @@ function edit(d, seed = {}){
     ${part("title", `<div data-lines><div class="fields" id="e-fields"></div></div>
       <div data-kinds="news fact quote frame"><label for="e-title" id="l-title">Заголовок на картці</label><textarea id="e-title" class="one" rows="2" maxlength="140"></textarea><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
       ${row("quote", `<label for="e-author">Чия цитата</label><input id="e-author" maxlength="40">`)}
-      <div class="pair">${row("news frame", `<label for="e-tag">Рубрика</label><input id="e-tag" maxlength="20" list="e-tags"><datalist id="e-tags">${["НОВИНА", "ТРАНСФЕР", "ОНОВЛЕННЯ", "РЕЗУЛЬТАТ", "ТУРНІР", "ЧУТКИ"].map(t=>`<option value="${t}">`).join("")}</datalist>`)}
-      <div><label for="e-emoji">Емодзі на початку</label><select id="e-emoji">${opt("", "Без емодзі", "")}${S.emoji.map(e=>opt(e, e, "")).join("")}</select></div></div>
+      <div class="pair">${row("news frame", `<label for="e-tag">Рубрика</label><input id="e-tag" maxlength="20" list="e-tags"><datalist id="e-tags">${["НОВИНА", "ТРАНСФЕР", "ОНОВЛЕННЯ", "РЕЗУЛЬТАТ", "ТУРНІР", "ЧУТКИ"].map(t=>`<option value="${t}">`).join("")}</datalist>`)}</div>
       ${source ? `<label class="check"><input type="checkbox" id="e-source"><span>Посилання на джерело<small>${esc(d.source)}</small></span></label>` : ""}`)}
     ${part("look", `<h3>Дизайн</h3><div id="e-looks"></div><small id="e-lookhint"></small>`)}
     ${part("photo", `<div class="now"><h3>Фото</h3><button class="btn" type="button" id="e-off">Прибрати</button></div><p class="soft" id="e-state"></p>
@@ -142,7 +142,7 @@ function edit(d, seed = {}){
       <div class="find"><input id="e-wish" maxlength="300" aria-label="Що змінити" placeholder="Або напишіть, що змінити" enterkeyhint="send"><button class="btn" type="button" id="e-ask">Змінити</button></div>` : `<p class="soft">Потрібен ANTHROPIC_API_KEY.</p>`}
       ${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}<p>${esc(d.original)}</p>${link(source) ? `<p><a href="${link(source)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${S.can.claude ? `<button class="btn" type="button" id="e-again">Написати заново з оригіналу</button>` : ""}</details>` : ""}`)}
     </div></div>
-  <div class="ed-tools"><div class="tools" id="e-tools"><button type="button" data-mark="bold" aria-label="Жирне"><b>Ж</b></button><button type="button" data-mark="link" aria-label="Посилання">${ICON.link}</button><button type="button" data-mark="quote" aria-label="Цитата">${ICON.quote}</button><button type="button" data-mark="list" aria-label="Список">${ICON.list}</button><span id="e-count"></span><button type="button" class="ok" id="e-ok">Готово</button></div>
+  <div class="ed-tools"><div class="tools" id="e-tools"><button type="button" data-mark="bold" aria-label="Жирне"><b>Ж</b></button><button type="button" data-mark="link" aria-label="Посилання">${ICON.link}</button><button type="button" data-mark="quote" aria-label="Цитата">${ICON.quote}</button><button type="button" data-mark="list" aria-label="Список">${ICON.list}</button><button type="button" data-mark="emoji" aria-label="Преміум-смайл">${ICON.smile}</button><span id="e-count"></span><button type="button" class="ok" id="e-ok">Готово</button></div>
     <div class="tools" id="e-link" hidden>${source ? `<button type="button" class="ok" data-href="source">На джерело</button>` : ""}<input id="e-url" type="url" inputmode="url" placeholder="https://" aria-label="Адреса посилання"><button type="button" class="ok" data-href="url">Додати</button><button type="button" data-href="off" aria-label="Без посилання">${ICON.close}</button></div></div>
   <div class="foot"><div class="btns" id="e-do"><button class="icon" type="button" id="e-skip" aria-label="Пропустити новину">${ICON.bin}</button><button class="btn" type="button" id="e-when"></button><button class="btn main" id="e-pub">Опублікувати</button></div>
     <div id="e-ask-pub" hidden><p>Пост одразу побачать усі підписники каналу.</p><div class="btns"><button class="btn" type="button" data-back>Ще ні</button><button class="btn main" type="button" id="e-yes">Так, опублікувати</button></div></div>
@@ -164,7 +164,7 @@ function edit(d, seed = {}){
     status("Зберігаю…"); img.classList.add("wait");
     const sent = { ...cur };
     try{
-      const r = await api.act("draft", { ...cur, id, title:autoTitle() || cur.title, look:own });
+      const r = await api.act("draft", { ...cur, placed:true, id, title:autoTitle() || cur.title, look:own });
       id = r.id; look = r.look;
       if(!again && r.tpl !== cur.tpl && forms[r.tpl]){ cur.tpl = r.tpl; own = 0; }     // розклад на один матч сервер робить афішею
       failed = ""; dirty = again;
@@ -207,15 +207,17 @@ function edit(d, seed = {}){
     img.src = api.card ? api.card(F.lookKey(cur.tpl, own || look || S.looks?.[cur.tpl] || 1)) : ""; $("#e-example").hidden = false; err.textContent = "";
     caption("");
   }
+  let shown = ["", null];         // останній вигляд допису з сервера і текст, до якого він належить
   const caption = (html)=>{
-    view.innerHTML = html || (cur.body ? toHtml(cur.body, !source) : "");
+    if(html) shown = [html, cur.body]; else if(shown[1] === cur.body) html = shown[0];
+    view.innerHTML = html ? pics(html) : (cur.body ? toHtml(cur.body, !source) : "");
     if(!cur.body) view.insertAdjacentHTML("afterbegin", `<span class="soft">Торкніться, щоб написати текст</span>\n\n`);
     view.querySelectorAll("a").forEach(a=>{ a.tabIndex = -1; });
   };
 
   /* поля */
   function fill(){
-    $("#e-title").value = cur.title; $("#e-author").value = cur.author; $("#e-tag").value = cur.tag; $("#e-emoji").value = cur.emoji; $("#e-hero").value = cur.hero;
+    $("#e-title").value = cur.title; $("#e-author").value = cur.author; $("#e-tag").value = cur.tag; $("#e-hero").value = cur.hero;
     if($("#e-source")) $("#e-source").checked = cur.showSource;
     drawFields();
   }
@@ -280,7 +282,7 @@ function edit(d, seed = {}){
 
   /* текст на місці */
   const writing = ()=>root.dataset.mode === "text";
-  const count = ()=>{ const n = text.innerText.trim().length; $("#e-count").textContent = `${n} з 900`; $("#e-count").classList.toggle("bad", n > 900); };
+  const count = ()=>{ const n = text.innerText.trim().length + 2 * text.querySelectorAll("img").length; $("#e-count").textContent = n > 700 ? `${n}/900` : n; $("#e-count").classList.toggle("bad", n > 900); };
   function write(){
     if(writing()) return;
     mode("text");
@@ -294,7 +296,13 @@ function edit(d, seed = {}){
     if(!writing()) return;
     read(); text.hidden = true; view.hidden = $("#e-pen").hidden = false; $("#e-link").hidden = true; $("#e-tools").hidden = false;
     mode("post"); caption(""); changed();
+    // У новому дописі смайли біля назв один раз ставить бот, далі їх видно в тексті й можна міняти
+    if(!unplaced || !cur.body) return;
+    unplaced = false;
+    const was = cur.body;
+    if(!/\{[^\s{}:]+:\d{10,}\}/.test(was)) api.act("draft-emoji", { id, body:was, showSource:cur.showSource }).then(r=>{ if(root.isConnected && !writing() && cur.body === was && r.body !== was){ cur.body = r.body; caption(""); changed(); } }).catch(()=>{});
   }
+  let unplaced = !d;
   view.onclick = (e)=>{ e.preventDefault(); write(); };
   view.onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); write(); } };
   $("#e-pen").onclick = write;
@@ -311,17 +319,24 @@ function edit(d, seed = {}){
     for(const k of ["bold", "italic"]) if(document.queryCommandState(k)) document.execCommand(k);
     document.execCommand("insertText", false, e.data);
   });
-  text.onpaste = (e)=>{ e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); };
+  text.onpaste = (e)=>{ 
+    e.preventDefault();
+    // Скопійоване тут само повертається зі смайлами, чужий текст лише літерами
+    const html = e.clipboardData.getData("text/html"), page = html.includes("data-emoji") && new DOMParser().parseFromString(html, "text/html");
+    if(page) document.execCommand("insertHTML", false, toHtml(toMarkup(page.body), !source).replace(/^<div>|<\/div>$/g, ""));
+    else document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+  };
   text.onclick = (e)=>{ if(e.target.closest("a")) e.preventDefault(); };
   // Кнопки не мають забирати курсор із тексту
   $(".ed-tools", sheet).onmousedown = (e)=>{ if(e.target.closest("button")) e.preventDefault(); };
-  root.addEventListener("click", (e)=>{ if(writing() && !e.target.closest(".ed-text,.ed-tools,.ed-view,.ed-pen")) finish(); }, true);
+  root.addEventListener("click", (e)=>{ if(writing() && !e.target.closest(".ed-text,.ed-tools,.ed-view,.ed-pen,.picker")) finish(); }, true);
   const inside = (tag)=>getSelection().anchorNode?.parentElement?.closest(tag);
   let range = null;
   $("#e-tools").onclick = (e)=>{
     const k = e.target.closest("[data-mark]")?.dataset.mark;
     if(!k) return;
     text.focus();
+    if(k === "emoji") return smiles();
     if(k === "bold") document.execCommand("bold");
     if(k === "quote") document.execCommand("formatBlock", false, inside("blockquote") ? "div" : "blockquote");
     if(k === "list"){
@@ -354,7 +369,6 @@ function edit(d, seed = {}){
   for(const k of ["title", "author", "tag", "hero"]) $("#e-" + k).oninput = (e)=>{ cur[k] = e.target.value.replace(/\n/g, " ").trimStart(); if(k === "hero") hints(); clearTimeout(timer); if(k !== "hero") timer = setTimeout(changed, 900); };
   for(const k of ["title", "author", "tag", "hero"]) $("#e-" + k).onchange = ()=>{ cur[k] = cur[k].trim(); changed(); };
   $("#e-title").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); e.target.blur(); } };
-  $("#e-emoji").onchange = (e)=>{ cur.emoji = e.target.value; changed(); };
   if($("#e-source")) $("#e-source").onchange = (e)=>{ cur.showSource = e.target.checked; changed(); };
   const hints = ()=>{
     const q = $("#e-hero").value.trim().toLowerCase(), hit = !q ? [] : names.filter(n=>n.toLowerCase().startsWith(q)).concat(names.filter(n=>n.toLowerCase().indexOf(q) > 0)).slice(0, 8);
@@ -412,6 +426,47 @@ function edit(d, seed = {}){
     };
   }
 
+  /* вибір смайла: спершу для назв із тексту, далі недавні й самі набори */
+  let packs = null;
+  async function smiles(){
+    const s = getSelection(), at = s.rangeCount && text.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null, box = document.createElement("div");
+    const last = (()=>{ try{ return JSON.parse(localStorage.getItem("last-emoji")) || []; }catch(e){ return []; } })();
+    box.className = "picker smiles";
+    box.innerHTML = `<div class="top"><h2>Смайли</h2><button class="icon" type="button" data-shut aria-label="Закрити">${ICON.close}</button></div><div class="ask"><input type="search" placeholder="Команда, гравець, турнір або 🔥" aria-label="Пошук смайла" autocomplete="off" autocapitalize="off"></div><div class="slide tabs" role="group" aria-label="Набори"></div><div class="ed-scroll" aria-live="polite"><p class="soft">Завантажую…</p></div><div class="foot"><button class="btn" type="button" data-auto>Розставити біля назв</button></div>`;
+    text.blur(); root.append(box);
+    const q = $("input", box), body = $(".ed-scroll", box), tabs = $(".tabs", box);
+    const one = ([id, char, name])=>`<button type="button" data-id="${esc(id)}" data-char="${esc(char)}" aria-label="${esc(name || char)}">${smile(id, char).replace("<img ", '<img loading="lazy" ')}${name ? `<span>${esc(name)}</span>` : ""}</button>`;
+    const group = (title, list)=>list.length ? `<h3>${esc(title)}</h3><div class="emo${list[0][2] ? " named" : ""}">${list.map(one).join("")}</div>` : "";
+    let tab = -1;
+    const show = ()=>{
+      const s = q.value.trim().toLowerCase(), plain = text.innerText, words = { has:(n)=>new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(plain) };
+      tabs.innerHTML = [["Для тексту", -1], ...packs.sets.map((x, i)=>[x.title, i])].map(([n, i])=>`<button type="button" data-tab="${i}" aria-pressed="${!s && i === tab}">${esc(n)}</button>`).join("");
+      body.innerHTML = s ? group("Назви", packs.known.filter(x=>x.slice(2).some(n=>n.toLowerCase().includes(s)))) + packs.sets.map(x=>group(x.title, x.items.filter(e=>s.includes(e[1])))).join("") || `<p class="soft">Нічого не знайдено. Спробуйте назву латиницею або звичайний смайл.</p>`
+        : tab < 0 ? group("У цьому дописі", packs.known.filter(x=>x.slice(2).some(n=>words.has(n)))) + group("Недавні", last) + group(packs.sets[0]?.title || "", packs.sets[0]?.items || [])
+        : group(packs.sets[tab].title, packs.sets[tab].items);
+      body.scrollTop = 0;
+    };
+    const back = ()=>{ box.remove(); text.focus(); if(at){ const s = getSelection(); s.removeAllRanges(); s.addRange(at); } };
+    box.onclick = async (e)=>{
+      const b = e.target.closest("[data-id]"), t = e.target.closest("[data-tab]");
+      if(e.target.closest("[data-shut]")) return back();
+      if(t){ tab = +t.dataset.tab; q.value = ""; const x = tabs.scrollLeft; show(); tabs.scrollLeft = x; return; }
+      if(b){
+        const { id:pick, char } = b.dataset;
+        try{ localStorage.setItem("last-emoji", JSON.stringify([[pick, char], ...last.filter(x=>x[0] !== pick)].slice(0, 16))); }catch(x){}
+        back(); document.execCommand("insertHTML", false, smile(pick, char)); return text.oninput();
+      }
+      if(e.target.closest("[data-auto]")){
+        e.target.disabled = true;
+        try{ read(); const r = await api.act("draft-emoji", { id, body:cur.body, showSource:cur.showSource }); box.remove(); text.innerHTML = toHtml(r.body, !source) || "<div><br></div>"; text.focus(); getSelection().selectAllChildren(text); getSelection().collapseToEnd(); text.oninput(); }
+        catch(x){ e.target.disabled = false; toast(x.message); }
+      }
+    };
+    q.oninput = ()=>{ if(packs) show(); };
+    q.onkeydown = (e)=>{ if(e.key === "Enter") e.preventDefault(); };
+    try{ packs ||= await api.emoji(); if(box.isConnected) show(); if(!packs.sets.length) packs = null; }catch(x){ body.innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+  }
+
   /* фото й Claude */
   const work = async (b, wait, fn)=>{
     const was = b.textContent;
@@ -436,7 +491,7 @@ function edit(d, seed = {}){
     status("Claude пише, це до хвилини…");
     root.querySelectorAll("[data-wish],#e-ask,#e-again").forEach(b=>{ b.disabled = true; });
     try{
-      if(wish){ const r = await api.act("draft-revise", { id, title:cur.title, body:cur.body, wish }); cur.title = r.title; cur.body = r.body; }
+      if(wish){ const r = await api.act("draft-revise", { id, title:cur.title, body:cur.body, showSource:cur.showSource, wish }); cur.title = r.title; cur.body = r.body; }
       else{
         const r = await api.act("draft-rewrite", { id });
         for(const k of ["tag", "title", "body", "author", "hero", "emoji"]) cur[k] = r[k];
