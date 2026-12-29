@@ -989,10 +989,10 @@ function start(b, helpers){
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
   // Разово: власник попросив переробити новину про FURIA. Якщо він уже змінив її сам, не чіпаємо
-  if(state.redo !== "furia2") setTimeout(async ()=>{
-    state.redo = "furia2"; save();
+  if(state.redo !== "furia3") setTimeout(async ()=>{
+    state.redo = "furia3"; save();
     const d = state.drafts["290"];
-    if(d?.status !== "new" || !/^Наближаємо фінішну/.test(whole(d))) return console.log("FURIA NOW", d?.status, JSON.stringify(d && { tpl:d.tpl, lines:d.lines, body:whole(d), wishes:d.wishes, showSource:d.showSource, photo:!!d.photoFile, at:d.madeAt }));
+    if(d?.status !== "new" || d.tpl !== "news16" || !whole(d).startsWith("Рік добігає кінця, тож згадаймо сезон")) return console.log("FURIA NOW", d?.status, JSON.stringify(d && { tpl:d.tpl, lines:d.lines, body:whole(d), wishes:d.wishes, showSource:d.showSource, photo:!!d.photoFile, at:d.madeAt }));
     const body = `{🔥:${F.ACCENTS["🔥"]}} *Рік добігає кінця*, і завершує його __на першому місці в усіх рейтингах__ *FURIA*\n\n` + F.points("- *Цього року FURIA перемогли на:* TPick World Championship, PGL Masters Bucharest, BLAST Rivals Season 2 і, головне, на PGL Major Singapore\n- *Ще двічі команда дійшла до фіналу*, де посіла друге місце\n- FURIA зіграли *аж на 20 турнірах за рік*, тож відпочивати гравцям було ніколи") + `\n\n${F.HEART} — якщо віриш, що наступного року вони збудують власну еру\n\n#ПідсумкиРоку`;
     await change("290", { tpl:"news20", lines:"FURIA\nза 2026 рік\n246 | мап зіграно\n145 | перемог\n101 | поразка\n59% | вінрейт\n1.06 | загальне K/D\n1.07 | рейтинг 3.0", body:place("290", body, d.showSource) });
     console.log("FURIA:", JSON.stringify({ tpl:state.drafts["290"].tpl, body:placed(state.drafts["290"]) }));
