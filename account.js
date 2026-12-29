@@ -93,6 +93,8 @@ async function logout(){
 }
 const send = (png, html)=>act({ op:"send", session:session(), png, html });
 
+const resign = async (id, emoji, name)=>{ const { session:_, ...r } = await act({ op:"resign", session:session(), id, emoji, name }); return r; };
+
 // on: публікуємо від акаунта. Якщо Telegram завершив вхід, on лишається, щоб бот не опублікував мовчки без преміум-смайлів
 const status = ()=>({ ready:ready(), on:!!saved, lost:!!saved?.lost, name:saved?.name || "", premium:!!saved?.premium, step:step(), app:!!pending?.app });
-module.exports = { status, code, sign, password, logout, send, reset:()=>{ pending = null; }, _test:{ api, lock, unlock } };
+module.exports = { status, code, sign, password, logout, send, resign, reset:()=>{ pending = null; }, _test:{ api, lock, unlock } };

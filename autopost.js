@@ -228,11 +228,11 @@ async function card(d){
 }
 
 /* ---------- ПІДПИС ---------- */
-// Кінцівка кожного допису: посилання власника з його емодзі
-// Підпис під текстом: перше посилання з налаштувань. Друге стає кнопкою під дописом
+// Підпис під текстом: смайл власника й перше посилання з налаштувань. Друге стає кнопкою під дописом
+const SIGN = { char:"🧑‍🍳", id:"5195248615118881963" };
 function footer(){
   const own = cfg().links[0];
-  return own ? `<a href="${esc(own.url)}"><b>${esc(own.text)}</b></a>` : "";
+  return own ? `${F.tg(SIGN)}<a href="${esc(own.url)}"><b>${esc(own.text)}</b></a>` : "";
 }
 // Власник править один суцільний текст. Перший рядок зберігаємо окремо: за ним бот упізнає повтори
 const whole = (d)=>[d.lead, d.text].filter(Boolean).join("\n\n");
@@ -870,7 +870,16 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
+  // Разово: смайл у підписі двох дописів, що вже вийшли. Правимо від акаунта власника, бо від бота зникли б преміум-смайли
+  const redo = async ()=>{
+    if(state.redo === "sign" || !Account.status().on || Account.status().lost) return;
+    state.redo = "sign"; save();
+    for(const id of [3746, 3747]) try{
+      console.log("SIGN", id, JSON.stringify(await Account.resign(id, SIGN, cfg().links[0].text)));
+      await bot.editMessageReplyMarkup(channelButtons().reply_markup, { chat_id:CHANNEL, message_id:id }).catch(e=>console.log("SIGN BUTTON", id, e.message));
+    }catch(e){ console.log("SIGN", id, e.message); }
+  };
+  const run = ()=>refresh().then(redo).catch(e=>console.log("SIGN:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
   bot.getMe?.().then(me=>bot.getChatMember(CHANNEL, me.id)).then(m=>console.log("RIGHTS", m.status, "edit:", !!m.can_edit_messages)).catch(e=>console.log("RIGHTS:", e.message));
