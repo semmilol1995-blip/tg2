@@ -139,7 +139,7 @@ function todayPanel(list){
   const today = iso(new Date()), groups = list.map(c=>[c, (K.byDay(c.matches)[today] || []).filter(m=>m.ta || m.tb)]).filter(([, l])=>l.length);
   return `<section class="panel"><div class="head"><h2>Сьогодні, ${show(today)}</h2></div>${groups.map(([c, l])=>`<div class="of-cup"><h3>${esc(c.name)}</h3>${l.some(m=>m.ta && m.tb) ? `<button class="btn sm" type="button" data-do="cup-post" data-v="news8 ${esc(c.id)}">Зробити розклад</button>` : ""}</div>${l.map(m=>row({ ...m, cupId:c.id, stage:going(m) ? "Триває" : m.stage })).join("")}`).join("") || `<p class="soft">Матчів сьогодні немає</p>`}</section>`;
 }
-const DOTS = { grid:"--accent", cup:"--warn", teams:"--main", score:"--good" };
+const DOTS = { grid:"--main", cup:"--warn", teams:"--main", score:"--good" };
 const stamp = (t)=>{ const d = new Date(t); return iso(d) === iso(new Date()) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`; };
 const logPanel = ()=>store.feed?.log.length ? `<section class="panel cup-log"><div class="head"><h2>Що додалося саме</h2></div><ul class="feed">${store.feed.log.map(x=>`<li><time>${stamp(x.at)}</time><span class="dot" style="--c:var(${DOTS[x.type]})"></span><div><b>${esc(x.name)}</b><small>${esc(x.text)}</small></div></li>`).join("")}</ul></section>` : "";
 function feedSheet(){
