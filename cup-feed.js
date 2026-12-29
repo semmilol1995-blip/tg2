@@ -25,7 +25,7 @@ async function bdl(path, params){
   last = Date.now();
   return get("https://api.balldontlie.io/cs/v1/" + path, { Authorization:env.BALLDONTLIE_KEY }, params);
 }
-const cupOf = (t)=>({ id:t.id, name:text(t.name), tier:TIER[String(t.tier || "").toLowerCase()] || 0, start:date(t.start_date), end:date(t.end_date), place:text([t.location, t.country].filter(Boolean).join(" "), 40) || (t.is_online ? "онлайн" : ""), state:t.status_state || "" });
+const cupOf = (t)=>({ id:t.id, name:text(t.name), tier:TIER[String(t.tier || "").toLowerCase()] || 0, raw:text(t.tier, 12), start:date(t.start_date), end:date(t.end_date), place:text([t.location, t.country].filter(Boolean).join(" "), 40) || (t.is_online ? "онлайн" : ""), state:t.status_state || "" });
 // Турніри, які тривають або попереду. Список іде від найновіших, тож кількох сторінок досить
 async function cups(today){
   const out = [];
@@ -37,6 +37,9 @@ async function cups(today){
     cursor = d.meta?.next_cursor;
     if(!cursor) break;
   }
+  // У журнал: що прийшло і що з цього ще попереду. Без цього не видно, чому список порожній
+  const soon = out.filter(c=>!c.start || (c.end || c.start) >= today);
+  console.log(`FEED: BALLDONTLIE дав ${out.length} турнірів, id ${out[0]?.id}–${out.at(-1)?.id}, попереду ${soon.length}: ${soon.slice(0, 40).map(c=>[c.name, c.raw || "без рівня", c.start || "без дати", c.state].join(", ")).join("; ")}`);
   return out.filter(c=>c.id && c.name && c.tier && c.start && (c.end || c.start) >= today && !["canceled", "abandoned", "final"].includes(c.state));
 }
 const teams = async (id)=>((await bdl("tournament_teams", { tournament_id:id }))?.data || []).map(t=>text(t.name, 40)).filter(Boolean);

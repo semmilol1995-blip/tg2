@@ -284,7 +284,7 @@ async function resultDraft(ev, { m, maps }){
 }
 // Денний запас запитів GGScore
 const spend = ()=>{ const { today } = nowKyiv(); if(db.spent?.day !== today) db.spent = { day:today, n:0 }; if(db.spent.n >= feed.DAILY) return false; db.spent.n++; return true; };
-let pulling = false;
+let pulling = false, probed = false;
 /* Турніри двічі на день, команди з ними, рахунки щотри години, розклад щовісім. Матчі беремо, лише коли якийсь турнір уже близько.
    Запити йдуть поза чергою line, бо тривають хвилини; у черзі лише запис */
 async function pull(){
@@ -294,7 +294,7 @@ async function pull(){
   let trouble = "";
   const part = async (fn)=>{ try{ await fn(); db.fedAt = Date.now(); }catch(e){ trouble = e.message; console.log("FEED:", e.message); } };
   try{
-    if(feed.has.cups() && now - (db.pulledAt || 0) > 12 * H) await part(async ()=>{
+    if(feed.has.cups() && now - (db.pulledAt || 0) > (linked().length ? 12 : 0.4) * H) await part(async ()=>{
       const list = await feed.cups(nowKyiv().today);
       await line(async ()=>{ for(const c of list){ const r = takeCup(c); if(r?.made) news.push(`Новий турнір: ${r.ev.name}`); } db.pulledAt = now; save(); });
       for(const ev of linked()){
@@ -302,7 +302,10 @@ async function pull(){
         await line(async ()=>{ if(db.events[ev.id] !== ev) return; const n = takeTeams(ev, got); if(n) news.push(`${ev.name}: нових команд ${n}, усього ${ev.teams.length}`); save(); });
       }
     });
+    if(feed.has.cups() && !linked().length) trouble ||= "BALLDONTLIE поки не дав жодного турніру tier 1 чи tier 2";
     const near = linked().filter(e=>e.start && Date.parse(e.start) - now < 5 * S.DAY);
+    // Матчів ще нікуди додавати: один раз після запуску перевіряємо, чи сервіс приймає ключ і які турніри знає
+    if(feed.has.matches() && !near.length && !probed){ probed = true; await part(async ()=>{ const r = await feed.upcoming(spend); console.log(`FEED: GGScore дав ${r.list.length} матчів: ${[...new Set(r.list.map(m=>m.cup))].slice(0, 40).join("; ")}`); }); }
     if(feed.has.matches() && near.length){
       const live = near.some(e=>e.start <= nowKyiv().today), batch = [];
       let whole = "";
