@@ -4,17 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Смугастий дашборд</title>
-<meta name="theme-color" content="#0b0514">
+<meta name="theme-color" content="#150f20">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Смугастий">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/dash-manifest.json">
 <link rel="icon" href="/dash-icon.png">
 <link rel="apple-touch-icon" href="/dash-icon.png">
+<link rel="preload" href="/dash-inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/dash-inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/dash.css">
 </head>
 <body>
-<div id="app"><p class="boot">Завантажую статистику…</p></div>
+<div id="app"><div class="wait-page" role="status" aria-label="Завантажую статистику"><i></i><i></i><i></i><i></i></div></div>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
 <div id="toast" role="status"></div>
 <script src="/dash-cup-core.js"></script>

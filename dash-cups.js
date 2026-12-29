@@ -396,6 +396,8 @@ document.addEventListener("change", async (e)=>{
   try{ await save(x=>{ x.auto = on; }); toast(on ? "Чернетки з'являться в «Постах», категорія «Розклад»" : "Чернетки розкладу прибрано"); }catch(x){ toast(x.message); draw(); }
   busy = false;
 });
-document.addEventListener("drawn", ()=>{ draw(); store.load().then(draw).catch(x=>{ if($("#cups")) toast(x.message); }); });
+// Огляд теж показує матчі, тож про нові дані дізнається подією «cups»
+document.addEventListener("drawn", ()=>{ draw(); store.load().then(()=>{ draw(); document.dispatchEvent(new Event("cups")); }).catch(x=>{ if($("#cups")) toast(x.message); }); });
+return { show:(x)=>{ id = x; view = "days"; } };
 };
 }

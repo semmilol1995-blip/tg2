@@ -823,7 +823,7 @@ const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
   own:isOwn(d), ua:d.ua || [], video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false, origin:d.origin || null, showOrigin:!!originUrl(d),
-  seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
+  made:d.madeAt || 0, seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
   // ціна Claude Haiku 5.5 за мільйон токенів; для іншої моделі суму не вигадуємо
