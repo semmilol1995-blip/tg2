@@ -1,6 +1,7 @@
 // Усі картки: які є шаблони і як із рядків команди зібрати сторінку. Ними малюють і бот, і сайт.
 const { render, page, esc, strip, twoTone, read } = require("./render");
 const A = require("./assets");
+const O = require("./own");
 
 // Помилка у введених даних: текст бачить користувач
 class InputError extends Error {}
@@ -308,6 +309,7 @@ const BUILD = {
   }
 };
 
+BUILD.own = (lines)=>O.build(lines[0]).catch(e=>{ throw e instanceof O.SpecError ? new InputError("❌ Картка не склалася: " + e.message) : e; });
 BUILD.news26 = BUILD.news8;       // результати дня: той самий шаблон, що й розклад
 
 // Старі картки, які замінили нові. Їхні команди й збережені чернетки працюють далі
@@ -383,13 +385,16 @@ const FORMS = {
   news6:{ name:"Вето мап", group:"veto", kind:"lines", auto:"Вето мап: {0}", hint:"Пиши так: «inferno ban navi», «mirage pick falcons», «ancient decider».",
     example:"navi vs falcons\nblast\nbo3\ninferno ban navi\noverpass ban falcons\nanubis pick navi\nmirage pick falcons\nnuke ban navi\ndust2 ban falcons\nancient decider",
     fields:[F("Команди"), F("Турнір"), FORMAT], rows:{ label:"Мапи", cols:["Мапа, дія, команда"], min:1, max:9 } },
-  news11:{ name:"Чемпіони", group:"result", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] }
+  news11:{ name:"Чемпіони", group:"result", kind:"lines", auto:"{1} виграли {0}", example:"ESL PRO LEAGUE\nnavi", fields:[F("Турнір"), F("Команда", "team")] },
+  // унікальна картка під новину: опис складає Claude (own.js), у виборі типів її немає
+  own:{ name:"Унікальна картка", group:"news", kind:"own", hidden:true }
 };
 
 // Приклад картки для плитки на сайті. Картки, де потрібне фото, беруть мапу
 // key: «news16» або «news16_2» для другого дизайну
 async function sample(name, later){
   const [key, look] = name.split("_");
+  if(FORMS[key].hidden) return buildCard(key, [JSON.stringify(O.examples([])[0].card)], "", { later });
   const lines = FORMS[key].example.split("\n");
   // Фото гравця не завантажилось: приклад цитати все одно малюється, із силуетом
   const visual = FORMS[key].kind === "quote" ? await A.visual({ hero:lines[1] }) || A.pic("logo", A.getLogo("default")) : "";

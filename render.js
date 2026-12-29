@@ -80,7 +80,7 @@ function twoTone(s){
 }
 
 // Відбиток вигляду карток: змінився шаблон чи стиль, і старі готові картинки вже не годяться
-const LOOK = crypto.createHash("md5").update(["cards.js", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d+(-\d)?-template\.html$/.test(f)).sort()].map(read).join("")).digest("hex").slice(0, 8);
+const LOOK = crypto.createHash("md5").update(["cards.js", "own.js", "own-template.html", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d+(-\d)?-template\.html$/.test(f)).sort()].map(read).join("")).digest("hex").slice(0, 8);
 
 const LIMIT = 10000, TRIES = 3;       // звичайна картка малюється за 1-3 секунди
 const REST = 60 * 1000;               // без роботи браузер закривається: він займає близько 370 МБ

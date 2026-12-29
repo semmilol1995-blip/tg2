@@ -42,7 +42,7 @@ module.exports = (ctx)=>{
   const MENU = {
     text:(id, d)=>[[...(ctx.titled(d) ? [b("Заголовок на картці", `title:${id}`)] : []), b("Текст допису", `body:${id}`)],
       ...(ctx.hasAI() ? [Object.entries(WISHES).slice(0, ctx.titled(d) ? 2 : 1).map(([k, [name]])=>b(name, `ai:${id}:${k}`)), [b(WISHES.l[0], `ai:${id}:l`), b("✨ Своє побажання", `wish:${id}`)]] : []), back(id)],
-    look:(id, d)=>{ const { names, now } = ctx.looks(d); return [names.length ? [b("◀️", `turn:${id}:-1`), b(`${now} з ${names.length}: ${names[now - 1]}`, `turn:${id}:1`), b("▶️", `turn:${id}:1`)] : [b("У цієї картки один дизайн", `back:${id}`)], [b("‹ Готово", `back:${id}`)]]; },
+    look:(id, d)=>{ const { names, now } = ctx.looks(d); return [names.length ? [b("◀️", `turn:${id}:-1`), b(`${now} з ${names.length}: ${names[now - 1]}`, `turn:${id}:1`), b("▶️", `turn:${id}:1`)] : [b(ctx.own(d) ? "Повернути мій шаблон" : "У цієї картки один дизайн", ctx.own(d) ? `own:${id}:back` : `back:${id}`)], ...(ctx.hasAI() ? [[b(ctx.own(d) ? "✨ Інший варіант" : "✨ Унікальна картка", `own:${id}`)]] : []), [b("‹ Готово", `back:${id}`)]]; },
     photo:(id, d)=>[...(d.photo || d.photoFile || d.hero ? [[b("Прибрати фото", `nophoto:${id}`)]] : []), back(id)],
     when:(id, d)=>[...[["h1", "h3"], ["e", "m"], ["n", "t"]].map(r=>r.filter(k=>SLOTS[k][1]() > Date.now()).map(k=>b(SLOTS[k][0], `at:${id}:${k}`))).filter(r=>r.length), [b("Свій час", `time:${id}`), ...(d.publishAt ? [b("Зняти з розкладу", `at:${id}:off`)] : [])], back(id)]
   };
@@ -97,6 +97,12 @@ module.exports = (ctx)=>{
       if(names.length < 2) return say("");
       say("");
       return ctx.change(id, { look:(now - 1 + +arg + names.length) % names.length + 1 });
+    }
+    if(action === "own"){
+      if(arg === "back"){ say(""); return ctx.unique(id, true); }
+      say("Claude складає картку, це до хвилини");
+      await ctx.unique(id);
+      return done(chat, q.message.message_id, "✨ Картку складено");
     }
     if(action === "nophoto"){ open.delete(id); await ctx.change(id, { photo:null, hero:"" }); return say("Фото прибрано"); }
     if(action === "time"){ await ask(q, id, "time", "🕒 Коли опублікувати? Наприклад: <code>20:30</code>, <code>завтра 12:00</code> або <code>28.12 18:00</code>. Час за Києвом.", "20:30"); return say(""); }

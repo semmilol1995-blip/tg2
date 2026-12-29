@@ -456,7 +456,7 @@ addEventListener("hashchange", ()=>{ render(true); scrollTo(0, 0); });
 
 /* ---------- ТИПИ КАРТОК ---------- */
 // Плитки з прикладами: на сторінці постів (act) і в редакторі (cur)
-const tiles = (g, cur, act)=>`<div class="tiles">${Object.entries(S.forms).filter(([, f])=>f.group === g).map(([k, f])=>`<button type="button" class="tile" ${act ? `data-do="${act}" data-v="${k}"` : `data-tpl="${k}" aria-pressed="${k === cur}"`}><span>${api.card ? `<img loading="lazy" src="${esc(api.card(k))}" alt="">` : ""}</span>${esc(f.name)}</button>`).join("")}</div>`;
+const tiles = (g, cur, act)=>`<div class="tiles">${Object.entries(S.forms).filter(([, f])=>f.group === g && !f.hidden).map(([k, f])=>`<button type="button" class="tile" ${act ? `data-do="${act}" data-v="${k}"` : `data-tpl="${k}" aria-pressed="${k === cur}"`}><span>${api.card ? `<img loading="lazy" src="${esc(api.card(k))}" alt="">` : ""}</span>${esc(f.name)}</button>`).join("")}</div>`;
 // Дизайни одного типу картки. Перший лежить під назвою типу, решта під «тип_номер»
 const lookKey = (k, n)=>n > 1 ? `${k}_${n}` : k;
 const lookTiles = (k, cur)=>`<div class="tiles">${S.forms[k].looks.map((name, i)=>`<button type="button" class="tile" data-look="${i + 1}" aria-pressed="${i + 1 === cur}"><span>${api.card ? `<img loading="lazy" src="${esc(api.card(lookKey(k, i + 1)))}" alt="">` : ""}</span>${esc(name)}</button>`).join("")}</div>`;
