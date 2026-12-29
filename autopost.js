@@ -14,6 +14,7 @@ const F = require("./news-format");
 const E = require("./emoji-packs");
 const Account = require("./account");
 const Y = require("./news-style");
+const M = require("./news-emoji");
 
 const env = process.env;
 const ADMINS = (env.ADMIN_ID || "").split(",").map(s=>s.trim()).filter(Boolean);
@@ -38,7 +39,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), digest:{ day:"", note:"" }, talk:{}, group:0 };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), marks:null, digest:{ day:"", note:"" }, talk:{}, group:0 };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -106,10 +107,11 @@ async function transfer(w, { hero, title, lead }){
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
-  const w = await AI.write(item, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style), rules:Y.guide(state.style, "news", false) });
+  const w = await AI.write(item, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style) + M.guide(marks()), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
     tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), ua:w.ukrainians.map(s=>s.trim().slice(0, 40)).filter(Boolean).slice(0, 6), translated:true, ...originOf(item.links?.[w.origin]) };
-  out.ai = { title:out.title, body:whole(out) };      // як написав Claude: з цим порівняємо те, що вийде після правок
+  for(const k of ["lead", "text"]) out[k] = M.fill(out[k], marks());
+  out.ai = { title:out.title, body:whole(out), emoji:w.emoji };      // як написав Claude: з цим порівняємо те, що вийде після правок
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
   if(w.card === "transfer"){ Object.assign(out, await transfer(w, out)); out.ai.body = whole(out); }
@@ -234,6 +236,26 @@ function footer(){
   const own = cfg().links[0];
   return own ? `${F.tg(SIGN)}<a href="${esc(own.url)}"><b>${esc(own.text)}</b></a>` : "";
 }
+// Смайли, яких бот навчився з правок
+const marks = ()=>state.marks ||= M.blank();
+const smiles = ()=>M.table(state.emoji, marks());
+// d: наша новина, яка вийшла; body: її текст у розмітці, зокрема після правки в самому Telegram
+function learnSmiles(d, body = placed(d)){
+  const url = "https://x", was = d.ai && !d.digest ? F.toMarkup(F.formatter({ url, names:smiles() }).text(d.ai.body), url) : "";
+  const news = M.learn(state.emoji, marks(), { body, was, accent:d.ai?.emoji, post:d.postId });
+  if(news.length) console.log("SMILES", d.postId, JSON.stringify(news));
+  save();
+}
+// Допис у каналі, який власник написав або виправив просто в Telegram
+function onPost(m){
+  if(m.forward_origin || (String(m.chat.id) !== CHANNEL && `@${m.chat.username}`.toLowerCase() !== CHANNEL.toLowerCase())) return;
+  const text = m.text || m.caption, body = text && F.fromMessage(text, m.entities || m.caption_entities), d = Object.values(state.drafts).find(d=>d.postId === m.message_id);
+  if(!body) return;
+  if(d) return learnSmiles(d, body);
+  const news = M.learn(state.emoji, marks(), { body, post:m.message_id, ours:false });
+  if(news.length){ console.log("SMILES", m.message_id, JSON.stringify(news)); save(); }
+}
+function forgetSmile(name){ delete state.emoji[name]; delete marks().off[name]; save(); }
 // Власник править один суцільний текст. Перший рядок зберігаємо окремо: за ним бот упізнає повтори
 const whole = (d)=>[d.lead, d.text].filter(Boolean).join("\n\n");
 function divide(body){
@@ -243,7 +265,7 @@ function divide(body){
 // Текст із явними смайлами: такий власник бачить у редакторі. Поки він його не правив, смайли розставляє бот
 function placed(d){
   if(d.placed || !whole(d)) return whole(d);
-  const url = mainUrl(d) || d.item.url || "", f = F.formatter({ url, names:state.emoji, own:isSelf(d) });      // [слово] лишається, навіть коли посилання вимкнено
+  const url = mainUrl(d) || d.item.url || "", f = F.formatter({ url, names:smiles(), own:isSelf(d) });      // [слово] лишається, навіть коли посилання вимкнено
   if(!d.lead && !onCard(d)) f.line(strip(d.title), true);                 // смайли із заголовка в тексті не повторюємо
   const html = f.text(whole(d));
   return F.toMarkup(front(d, html), url);
@@ -265,8 +287,8 @@ function caption(d){
   // Власник міг сам поставити джерело на вибране слово, тоді [слово] лишається для першоджерела
   const chosen = d.item.url && whole(d).includes(`](${d.item.url})`), url = origin || (chosen ? "" : source);
   const build = (body)=>{
-    const f = F.formatter({ url, names:state.emoji, own, placed:!!d.placed }), title = strip(d.title);
-    const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${(d.placed ? F.formatter({ names:state.emoji }) : f).line(title.replace(/[[\]]/g, ""), true)}</b>`;
+    const f = F.formatter({ url, names:smiles(), own, placed:!!d.placed }), title = strip(d.title);
+    const lead = d.lead ? f.line(d.lead) : onCard(d) ? "" : `<b>${(d.placed ? F.formatter({ names:smiles() }) : f).line(title.replace(/[[\]]/g, ""), true)}</b>`;
     const rest = f.text(body), accent = (html)=>d.placed ? html : front(d, html);
     let post = [accent(lead), lead ? rest : accent(rest)].filter(Boolean).join("\n\n");
     // Вимкнене посилання знімаємо зі слова, увімкнене без свого слова ставимо на вільне. Окремим рядком воно йде, лише коли тексту немає
@@ -558,6 +580,7 @@ async function onMessage(msg){
     const e = (msg.entities || []).find(x=>x.type === "custom_emoji"), name = (e ? msg.text.slice(6, e.offset) + msg.text.slice(e.offset + e.length) : "").trim();
     if(!name || name.length > 40) return bot.sendMessage(msg.chat.id, "Надішли так: /emoji Назва і преміум-емодзі. Наприклад: /emoji Gentle Mates 🇫🇷");
     state.emoji[name] = { char:msg.text.slice(e.offset, e.offset + e.length), id:e.custom_emoji_id };
+    delete marks().off[name];
     save();
     return bot.sendMessage(msg.chat.id, `Запам'ятав: ${F.tg(state.emoji[name])}<b>${esc(name)}</b>`, { parse_mode:"HTML" });
   }
@@ -750,7 +773,7 @@ async function publish(id){
   }
   const e = Y.edit(d, { title:d.title, body:whole(d) });
   if(e) Y.remember(state.style, e);
-  save();
+  learnSmiles(d);
   shown(cardOf(d).key, lookOf(d));
   if(e) learn();
   await talkButton(d.postId);
@@ -771,7 +794,8 @@ function learn(){
     }while(more);
   })().catch(e=>console.log("STYLE:", e.message)).finally(()=>{ learning = null; });
 }
-const style = ()=>({ rules:state.style.rules.map(r=>r.text), total:state.style.total, digest:state.digest.note });
+const style = ()=>({ rules:state.style.rules.map(r=>r.text), total:state.style.total, digest:state.digest.note,
+  smiles:[...Object.entries(state.emoji).map(([name, x])=>({ name, ...x })), ...Object.keys(marks().off).filter(n=>smiles()[n]?.mute).map(name=>({ name }))] });
 function saveStyle(was, now){ Y.save(state.style, was, now); save(); }
 
 /* ---------- РАНКОВИЙ ДАЙДЖЕСТ ---------- */
@@ -907,6 +931,7 @@ function start(b, helpers){
   }));
   bot.on("message", m=>onCopy(m).catch(e=>console.log("TALK:", e.message)));
   bot.on("message", onComment);
+  for(const e of ["channel_post", "edited_channel_post"]) bot.on(e, m=>{ try{ onPost(m); }catch(x){ console.log("SMILES:", x.message); } });
   bot.on("message", m=>inTalk(m) || onMessage(m).catch(e=>{
     console.log("ADMIN:", e.message);
     bot.sendMessage(m.chat.id, "❌ " + e.message).catch(()=>{});
@@ -917,12 +942,11 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: коротка назва кнопки на вже опублікованих дописах
-  if(state.redo !== "short") setTimeout(async ()=>{
-    state.redo = "short"; save();
-    for(const id of [3746, 3747]) await talkButton(id);
-    console.log("SHORT", JSON.stringify([3746, 3747].map(id=>channelButtons(id).reply_markup?.inline_keyboard[0].map(b=>b.text))));
-  }, 4000);
+  // Разово: вчимося на новинах, які вже вийшли
+  if(!state.marks) for(const d of Object.values(state.drafts).filter(d=>d.postId && d.status === "published" && !d.digest).sort((a, b)=>a.postId - b.postId)){
+    if(d.postId > 3745) console.log("SMILES WAS", d.postId, JSON.stringify({ bot:d.ai?.body, out:placed(d) }));
+    learnSmiles(d);
+  }
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
@@ -935,4 +959,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { tell, inTalk, digestNow, style, saveStyle, wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
