@@ -4,6 +4,8 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const zlib = require("zlib");
+const { promisify } = require("util");
 const { pipeline } = require("stream/promises");
 const S = require("./dash-sources");
 const { advice, topics } = require("./dash-advice");
@@ -502,6 +504,37 @@ async function media(req, url){
   return { id };
 }
 
+/* ---------- ШВИДКІСТЬ ---------- */
+// Файли сайту стискаємо один раз на запуск. Адреса в dash.html має версію за вмістом, тож браузер тримає їх у себе й не перепитує
+const br = promisify(zlib.brotliCompress), gz = promisify(zlib.gzip), hash = (b)=>crypto.createHash("sha1").update(b).digest("base64url").slice(0, 16);
+const accepts = (req, k)=>new RegExp(`\\b${k}\\b`).test(req.headers["accept-encoding"] || "");
+const packed = {};
+const asset = (p)=>packed[p] ||= (async ()=>{
+  let body = await fs.promises.readFile(path.join(__dirname, FILES[p][0]));
+  if(p === "/"){
+    let html = body.toString();
+    for(const [, f] of html.matchAll(/(?:src|href)="(\/dash[\w-]*\.(?:js|css))"/g)) html = html.replace(`"${f}"`, `"${f}?v=${(await asset(f)).tag}"`);
+    body = Buffer.from(html);
+  }
+  const text = /^(text|application)\//.test(FILES[p][1]);
+  return { body, tag:hash(body), ...(text && { br:await br(body, { params:{ [zlib.constants.BROTLI_PARAM_QUALITY]:9 } }), gz:await gz(body) }) };
+})().catch(e=>{ delete packed[p]; throw e; });
+async function file(req, res, p, versioned){
+  const a = await asset(p), tag = `"${a.tag}"`, kind = a.br && accepts(req, "br") ? "br" : a.gz && accepts(req, "gzip") ? "gz" : "";
+  const head = { "Content-Type":FILES[p][1], ETag:tag, Vary:"Accept-Encoding", "Cache-Control":versioned === a.tag ? "public, max-age=31536000, immutable" : /\.(woff2|png)$/.test(p) ? "public, max-age=2592000" : "no-cache" };
+  if((req.headers["if-none-match"] || "").includes(a.tag)){ res.writeHead(304, head); return res.end(); }
+  res.writeHead(200, { ...head, ...(kind && { "Content-Encoding":kind === "gz" ? "gzip" : "br" }) });
+  res.end(kind ? a[kind] : a.body);
+}
+// Стан сайту: якщо з минулого разу нічого не змінилося, відповідаємо 304 без даних
+async function stateReply(req, res, v){
+  const { now, ...rest } = v, tag = `W/"${hash(JSON.stringify(rest))}"`, head = { "Content-Type":"application/json", "Cache-Control":"no-store", ETag:tag, Vary:"Accept-Encoding" };
+  if(req.headers["if-none-match"] === tag){ res.writeHead(304, head); return res.end(); }
+  const body = JSON.stringify(v), zip = accepts(req, "gzip") && await gz(body);
+  res.writeHead(200, { ...head, ...(zip && { "Content-Encoding":"gzip" }) });
+  res.end(zip || body);
+}
+
 async function route(req, res){
   const url = new URL(req.url, "http://x"), p = url.pathname;
   const send = (code, body, type = "application/json", extra = {})=>{ res.writeHead(code, { "Content-Type":type, "Cache-Control":"no-store", ...extra }); res.end(body); };
@@ -510,7 +543,7 @@ async function route(req, res){
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
 
-  if(req.method === "GET" && FILES[p]){ const [f, type] = FILES[p]; return send(200, fs.readFileSync(path.join(__dirname, f)), type, { "Cache-Control":"no-cache" }); }
+  if(req.method === "GET" && FILES[p])return file(req, res, p, url.searchParams.get("v"));
   // чужий сайт не може додати цей заголовок без дозволу
   if(req.method !== "GET" && req.headers["x-dash"] !== "1") throw new Bad("Заборонено", 403);
   const cookie = (v, age)=>({ "Set-Cookie":`dash=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${req.headers["x-forwarded-proto"] === "https" ? "; Secure" : ""}` });
@@ -554,7 +587,7 @@ async function route(req, res){
     collect(app === "google" ? "youtube" : "tiktok");
     return go("?ok=1");
   }
-  if(req.method === "GET" && p === "/api/state") return ok(editor ? editorView() : view());
+  if(req.method === "GET" && p === "/api/state") return stateReply(req, res, editor ? editorView() : view());
   const pic = p.match(/^\/api\/draft\/(\d+)\.(?:webp|png)$/);
   if(req.method === "GET" && pic){ if(editor) editorDraft(pic[1]); const r = await autopost.thumb(pic[1]); if(!r) throw new Bad("Немає", 404); return send(200, r.data, "image/webp", r.key && r.key === url.searchParams.get("v") ? FOREVER : {}); }
   const icon = p.match(/^\/api\/(logo|map)\/([^/]{1,60})\.webp$/);

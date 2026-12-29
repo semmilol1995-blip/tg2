@@ -203,4 +203,5 @@ function team(t){
 // Портрет не завантажився: лишається літера
 document.addEventListener("error", (e)=>{ if(e.target.matches?.(".face img")) e.target.remove(); }, true);
 document.addEventListener("drawn", ()=>{ if(!kind()) return; draw(); load().then(draw).catch(x=>toast(x.message)); });
+return { find:(k, s)=>{ q[k] = s; only[k] = ""; more = 60; } };
 };
