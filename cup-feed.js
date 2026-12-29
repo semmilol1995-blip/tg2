@@ -70,7 +70,7 @@ const results = async (spend)=>{ const r = await pages("matches", { played_from:
 
 /* ---------- ТОЙ САМИЙ ТУРНІР У ДВОХ СЕРВІСАХ ----------
    Назви різняться: «Intel Extreme Masters Kraków 2027» і «IEM Krakow 2027», «BLAST Bounty Winter 2027» і «BLAST Bounty 2027 Season 1» */
-const LOOSE = /^(\d+|s\d+|season|series|stage|phase|winter|spring|summer|fall|autumn|group|groups|playoffs?|main|event|finals?|cs2|cs|counter|strike|the|by|online|lan|opening|#\d+)$/;
+const LOOSE = /^(\d+|premier|s\d+|season|series|stage|phase|winter|spring|summer|fall|autumn|group|groups|playoffs?|main|event|finals?|cs2|cs|counter|strike|the|by|online|lan|opening|#\d+)$/;
 const words = (s)=>new Set(String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[łŁ]/g, "l").toLowerCase().replace(/intel extreme masters/g, "iem").replace(/electronic sports league/g, "esl").replace(/play-offs?/g, "playoffs").split(/[^a-z0-9#]+/).filter(Boolean));
 // Наскільки назви схожі: 0 означає різні турніри. Усе, що не збігається, має бути дрібницею на кшталт року чи пори
 function alike(a, b){
@@ -79,4 +79,24 @@ function alike(a, b){
   return real && rest.every(w=>LOOSE.test(w)) ? real * 10 + both.length : 0;
 }
 
-module.exports = { has, cups, teams, upcoming, results, alike, DAILY, _test:{ cupOf, coming, ended } };
+/* ---------- ОГОЛОШЕНИЙ КАЛЕНДАР ----------
+   Великі події організатори оголошують за рік, а безкоштовні сервіси дізнаються про них пізно. Тому їхні дати лежать у cup-calendar.json.
+   aka: інші назви того самого турніру */
+let plans = require("./cup-calendar.json"), plansAt = 0;
+const calendar = (today)=>plans.filter(c=>c.end >= today);
+/* Свіжий календар лежить в окремій гілці cup-calendar: його оновлення не перезапускає бота. Немає гілки або файл зламаний: працює той, що в коді */
+const FRESH = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/cup-calendar/cup-calendar.json";
+const good = (c)=>/^cal-[\w-]{1,40}$/.test(c?.id) && typeof c.name === "string" && c.name === text(c.name) && c.name && [1, 2].includes(c.tier) && date(c.start) === c.start && date(c.end) === c.end && c.start && c.start <= c.end
+  && (c.count === undefined || c.count >= 0 && c.count <= 64) && ["aka", "teams"].every(k=>c[k] === undefined || Array.isArray(c[k]) && c[k].length <= 64 && c[k].every(t=>typeof t === "string" && t && t.length <= 60)) && ["", undefined, "single", "double", "triple", "round", "swiss", "gsl"].includes(c.format);
+async function refresh(){
+  if(Date.now() - plansAt < 6 * 3600e3) return;
+  plansAt = Date.now();
+  try{
+    const l = (await axios.get(FRESH, { timeout:20000 })).data;
+    if(!Array.isArray(l) || !l.length || !l.every(good) || new Set(l.map(c=>c.id)).size !== l.length) throw new Error("файл календаря зламаний");
+    plans = l.map(c=>({ ...c, place:text(c.place) }));
+    console.log(`FEED: календар оновлено, турнірів ${l.length}`);
+  }catch(e){ if(e.response?.status !== 404) console.log("FEED: календар:", e.message); }
+}
+
+module.exports = { has, calendar, refresh, cups, teams, upcoming, results, alike, DAILY, _test:{ cupOf, coming, ended, good } };
