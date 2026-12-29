@@ -205,18 +205,30 @@ const over = (ev)=>!!ev.end && ev.end < nowKyiv().today;
 const linked = ()=>Object.values(db.events).filter(e=>e.src && !e.src.off && !over(e));
 
 // Турнір із сервісу: новий або оновлення того, що є. Власний турнір з тією ж назвою стає пов'язаним, другого не створюємо
+const meets = (e, c)=>e.start && e.start <= (c.end || c.start) && (e.end || e.start) >= c.start;
+const alike = (e, name)=>Math.max(...[e.name, ...(e.src?.aka || e.aka || [])].map(n=>feed.alike(n, name)));
+const own = (ev, id)=>ev.src?.id === id || !!ev.src?.also?.includes(id);
+const planned = (id)=>/^cal-/.test(id);
+/* Джерел кілька: календар організаторів (id із cal-) і BALLDONTLIE. Один турнір із різних джерел це один запис:
+   друге джерело лише дописується в src.also й дає команди, а назву й дати веде перше */
 function takeCup(c){
-  if((db.gone || []).includes(c.id)) return null;
+  const gone = db.gone || [];
+  if(gone.includes(c.id) || feed.calendar("").some(p=>gone.includes(p.id) && meets(p, c) && alike(p, c.name))) return null;
   const all = Object.values(db.events);
-  let ev = all.find(e=>e.src?.id === c.id);
+  let ev = all.find(e=>own(e, c.id));
   if(!ev && !conf()["t" + c.tier]) return null;
-  const made = !ev && !(ev = all.find(e=>!e.src && e.start && e.start <= (c.end || c.start) && (e.end || e.start) >= c.start && feed.alike(e.name, c.name)));
+  // BALLDONTLIE інколи ділить турнір на етапи: усі вони йдуть в один запис календаря
+  const free = (e)=>!e.src || (planned(c.id) ? ![e.src.id, ...(e.src.also || [])].some(planned) : planned(e.src.id));
+  const made = !ev && !(ev = all.find(e=>free(e) && meets(e, c) && Math.max(alike(e, c.name), ...(c.aka || []).map(n=>alike(e, n)))));
   if(made){ ev = fresh("f" + c.id, c.name); ev.auto = conf().drafts; db.events[ev.id] = ev; }
   ev.src ||= { id:c.id, seen:{ ...(made && { name:c.name }) }, teams:[] };
+  if(planned(c.id)) ev.src.aka = c.aka;
+  if(!own(ev, c.id)) (ev.src.also ||= []).push(c.id);
   if(ev.src.off) return null;
+  if(ev.src.id !== c.id) return { ev, made };
   const was = ev.start + ev.end;
-  const moved = ["name", "tier", "start", "end", "place"].filter(k=>take(ev, ev.src.seen, k, c[k]));
-  if(made) note("cup", ev, `Новий турнір: ${ev.name}`, "Команди додам, щойно їх оголосять");
+  const moved = ["name", "tier", "start", "end", "place", "count", "format"].filter(k=>take(ev, ev.src.seen, k, c[k]));
+  if(made) note("cup", ev, `Новий турнір: ${ev.name}`, c.teams?.length ? `Уже відомо команд: ${c.teams.length}` : "Команди додам, щойно їх оголосять");
   else if(was !== ev.start + ev.end) note("cup", ev, `${ev.name}: нові дати`, `${human(ev.start)} – ${human(ev.end || ev.start)}`);
   if(moved.length) ev.rev = (ev.rev || 0) + 1;
   return { ev, made };
@@ -288,21 +300,35 @@ let pulling = false, probed = false;
 /* Турніри двічі на день, команди з ними, рахунки щотри години, розклад щовісім. Матчі беремо, лише коли якийсь турнір уже близько.
    Запити йдуть поза чергою line, бо тривають хвилини; у черзі лише запис */
 async function pull(){
-  if(pulling || !feed.has.cups() && !feed.has.matches()) return;
+  if(pulling) return;
   pulling = true;
   const news = [], now = Date.now(), H = 3600e3, club = await names();
   let trouble = "";
   const part = async (fn)=>{ try{ await fn(); db.fedAt = Date.now(); }catch(e){ trouble = e.message; console.log("FEED:", e.message); } };
+  const newTeams = (ev, n)=>n && news.push(`${ev.name}: нових команд ${n}, усього ${ev.teams.length}`);
   try{
-    if(feed.has.cups() && now - (db.pulledAt || 0) > (linked().length ? 12 : 0.1) * H) await part(async ()=>{
+    await feed.refresh();
+    await part(()=>line(async ()=>{
+      for(const c of feed.calendar(nowKyiv().today)){
+        const r = takeCup(c);
+        if(r?.made) news.push(`Новий турнір: ${r.ev.name}`);
+        // Щойно команди дав сервіс, він свіжіший за календар
+        if(r && c.teams && !r.ev.src.live){ const n = takeTeams(r.ev, c.teams.map(club)); if(!r.made) newTeams(r.ev, n); }
+      }
+      save();
+    }));
+    if(feed.has.cups() && now - (db.pulledAt || 0) > 12 * H) await part(async ()=>{
       const list = await feed.cups(nowKyiv().today);
       await line(async ()=>{ for(const c of list){ const r = takeCup(c); if(r?.made) news.push(`Новий турнір: ${r.ev.name}`); } db.pulledAt = now; save(); });
       for(const ev of linked()){
-        const got = (await feed.teams(ev.src.id)).map(club);
-        await line(async ()=>{ if(db.events[ev.id] !== ev) return; const n = takeTeams(ev, got); if(n) news.push(`${ev.name}: нових команд ${n}, усього ${ev.teams.length}`); save(); });
+        const ids = [ev.src.id, ...(ev.src.also || [])].filter(id=>!planned(id)), got = [];
+        if(!ids.length) continue;
+        for(const id of ids) got.push(...(await feed.teams(id)).map(club));
+        // Сервіс знає менше команд, ніж календар: лишаємо календар
+        if(!ev.src.live && got.length < ev.src.teams.length) continue;
+        await line(async ()=>{ if(db.events[ev.id] !== ev) return; if(got.length) ev.src.live = true; newTeams(ev, takeTeams(ev, got)); save(); });
       }
     });
-    if(feed.has.cups() && !linked().length) trouble ||= "BALLDONTLIE поки не дав жодного турніру tier 1 чи tier 2";
     const near = linked().filter(e=>e.start && Date.parse(e.start) - now < 5 * S.DAY);
     // Матчів ще нікуди додавати: один раз після запуску перевіряємо, чи сервіс приймає ключ і які турніри знає
     if(feed.has.matches() && !near.length && !probed){ probed = true; await part(async ()=>{ const r = await feed.upcoming(spend); console.log(`FEED: GGScore дав ${r.list.length} матчів: ${[...new Set(r.list.map(m=>m.cup))].slice(0, 40).join("; ")}`); }); }
@@ -314,7 +340,7 @@ async function pull(){
       if(batch.length) await line(async ()=>{
         const of = new Map();
         for(const g of batch){
-          const day = S.kyivDay(g.at), best = near.filter(e=>day >= e.start && day <= (e.end || e.start)).map(e=>[feed.alike(e.name, g.cup), e]).filter(([n])=>n).sort((p, q)=>q[0] - p[0])[0];
+          const day = S.kyivDay(g.at), best = near.filter(e=>day >= e.start && day <= (e.end || e.start)).map(e=>[alike(e, g.cup), e]).filter(([n])=>n).sort((p, q)=>q[0] - p[0])[0];
           if(best) of.set(best[1], [...(of.get(best[1]) || []), g]);
         }
         for(const [ev, l] of of){
@@ -384,7 +410,7 @@ const put = (b)=>line(async ()=>{
   save();
   return { cup:open(ev), notes:await plan(ev) };
 });
-const remove = (id)=>line(async ()=>{ const ev = need(id); await dropAll(ev); if(ev.src) db.gone = [...(db.gone || []), ev.src.id].slice(-300); delete db.events[ev.id]; save(); });
+const remove = (id)=>line(async ()=>{ const ev = need(id); await dropAll(ev); if(ev.src) db.gone = [...(db.gone || []), ev.src.id, ...(ev.src.also || [])].slice(-300); delete db.events[ev.id]; save(); });
 // Прибрати лише чернетки розкладу, сам турнір лишається
 const stop = (id)=>line(async ()=>{ const ev = need(id); ev.auto = false; await dropAll(ev); save(); });
 

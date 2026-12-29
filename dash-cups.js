@@ -146,7 +146,7 @@ function feedSheet(){
   const f = store.feed || {}, li = (ok, b, note)=>`<li class="${ok ? "" : "late"}">${ok ? OK : ICON.clock}<span><b>${b}</b><small>${note}</small></span></li>`;
   const sw = (k, b, note)=>`<label class="switch"><span><b>${b}</b><small>${note}</small></span><input type="checkbox" role="switch" name="${k}" ${f[k] ? "checked" : ""}></label>`;
   app.open("Автододавання турнірів", `${sw("t1", "Tier 1", "Мейджори, IEM, BLAST, PGL та інші події рівня S")}${sw("t2", "Tier 2", "Події рівня A")}${sw("tell", "Писати в чат бота", "Коли з'явився турнір або команди")}${sw("drafts", "Чернетки для нових турнірів", "Розклад на день і результат після матчу")}
-    <ul class="have">${li(f.cups, "Турніри й команди", f.cups ? "BALLDONTLIE, двічі на день" : "Впишіть BALLDONTLIE_KEY у Railway")}${li(f.matches, "Матчі й рахунки", f.matches ? "GGScore, рахунки що 3 години" : "Впишіть GGSCORE_KEY у Railway")}</ul>${f.error ? `<p class="bad">${esc(f.error)}</p>` : ""}<p class="soft">Прибраний турнір сам не повертається.</p>`, async ()=>{
+    <ul class="have">${li(true, "Великі турніри", "Оголошений календар ESL, BLAST, PGL та інших")}${li(f.cups, "Інші турніри й команди", f.cups ? "BALLDONTLIE, двічі на день" : "Впишіть BALLDONTLIE_KEY у Railway")}${li(f.matches, "Матчі й рахунки", f.matches ? "GGScore, рахунки що 3 години" : "Впишіть GGSCORE_KEY у Railway")}</ul>${f.error ? `<p class="bad">${esc(f.error)}</p>` : ""}<p class="soft">Прибраний турнір сам не повертається.</p>`, async ()=>{
       const v = Object.fromEntries(["t1", "t2", "tell", "drafts"].map(k=>[k, $(`[name=${k}]`, sheet).checked]));
       store.feed = (await api.act("feed-save", v)).feed; draw(); toast(store.feed.cups ? "Збережено, шукаю турніри" : "Збережено");
     }, "Зберегти");
