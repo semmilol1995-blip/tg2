@@ -294,7 +294,7 @@ async function pull(){
   let trouble = "";
   const part = async (fn)=>{ try{ await fn(); db.fedAt = Date.now(); }catch(e){ trouble = e.message; console.log("FEED:", e.message); } };
   try{
-    if(feed.has.cups() && now - (db.pulledAt || 0) > (linked().length ? 12 : 0.4) * H) await part(async ()=>{
+    if(feed.has.cups() && now - (db.pulledAt || 0) > (linked().length ? 12 : 0.1) * H) await part(async ()=>{
       const list = await feed.cups(nowKyiv().today);
       await line(async ()=>{ for(const c of list){ const r = takeCup(c); if(r?.made) news.push(`Новий турнір: ${r.ev.name}`); } db.pulledAt = now; save(); });
       for(const ev of linked()){
