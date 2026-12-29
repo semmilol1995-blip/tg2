@@ -27,7 +27,7 @@ async function send(name, body){
 
 /* ---------- СПИСКИ ---------- */
 // Склад змінено вручну, а в рейтингу Valve він інший
-const differs = (t)=>!!(t.hand && t.valve?.length && [...t.valve].sort().join() !== [...t.players].sort().join());
+const differs = (t)=>!!(t.hand && t.players.length && t.valve?.length && [...t.valve].sort().join() !== [...t.players].sort().join());
 const day = (d)=>new Date(d.length > 10 ? d : d + "T12:00:00").toLocaleDateString("uk-UA", { day:"numeric", month:"long", year:"numeric" }).replace(/\s*р\.$/, "");
 function source(){
   const v = base.valve;
@@ -38,11 +38,11 @@ const FILTERS = {
   teams:{ "":["Усі", ()=>true], logo:["Без лого", (t)=>!t.hasLogo], five:["Без гравців", (t)=>!t.players.length], other:["Інший у рейтингу", (t)=>differs(t)] },
   players:{ "":["Усі", ()=>true], face:["Без фото", (p)=>!p.face], free:["Без команди", (p)=>!teamOf(p.id)] }
 };
-const teamCard = (t)=>`<button class="unit" type="button" data-team="${t.id}">${logo(t)}<span><b>${esc(t.name)}</b><small>${esc([t.tag && `[${t.tag}]`, !t.hasLogo && "немає лого"].filter(Boolean).join(" "))}</small><small>${t.players.length ? esc(t.players.map(id=>person(id).nick).join(", ")) : "Склад порожній"}</small>${t.coach ? `<small>Тренер: ${esc(person(t.coach).nick)}</small>` : ""}${differs(t) ? `<small class="late">У рейтингу інший склад</small>` : ""}</span></button>`;
+const teamCard = (t)=>`<button class="unit" type="button" data-team="${t.id}">${logo(t)}<span><b>${esc(t.name)}</b><small>${esc([t.tag && `[${t.tag}]`, !t.hasLogo && !t.need && "немає лого"].filter(Boolean).join(" "))}${t.need ? ` <span class="err">додайте лого</span>` : ""}</small><small>${t.players.length ? esc(t.players.map(id=>person(id).nick).join(", ")) : "Склад порожній"}</small>${t.coach ? `<small>Тренер: ${esc(person(t.coach).nick)}</small>` : ""}${differs(t) ? `<small class="late">У рейтингу інший склад</small>` : ""}</span></button>`;
 const playerCard = (p)=>{ const t = teamOf(p.id); return `<button class="unit" type="button" data-player="${p.id}">${face(p)}<span><b>${esc(p.nick)}</b>${p.name ? `<small>${esc(p.name)}</small>` : ""}<small>${t ? `${esc(t.name)}${t.coach === p.id ? ", тренер" : ""}` : "Без команди"}</small></span></button>`; };
 function rows(k){
   const s = q[k], fits = FILTERS[k][only[k]][1];
-  const l = k === "teams" ? base.teams.filter(t=>fits(t) && [t.name, t.tag, ...t.players.map(id=>person(id).nick)].some(x=>has(x, s))).sort((a, b)=>byName(a.name, b.name))
+  const l = k === "teams" ? base.teams.filter(t=>fits(t) && [t.name, t.tag, ...t.players.map(id=>person(id).nick)].some(x=>has(x, s))).sort((a, b)=>!!b.need - !!a.need || byName(a.name, b.name))
     : base.players.filter(p=>fits(p) && [p.nick, p.name, teamOf(p.id)?.name || ""].some(x=>has(x, s))).sort((a, b)=>byName(a.nick, b.nick));
   if(!l.length) return `<section class="panel"><div class="empty"><b>Нічого не знайдено</b>Змініть пошук або додайте ${k === "teams" ? "нову команду" : "нового гравця"}.</div></section>`;
   return `<div class="units">${l.slice(0, more).map(k === "teams" ? teamCard : playerCard).join("")}</div>${l.length > more ? `<button class="btn" type="button" data-more>Показати ще ${l.length - more}</button>` : ""}`;
@@ -159,7 +159,7 @@ function team(t){
     $("[data-coach]", sheet).innerHTML = coach ? line(coach, 0) : "";
     addMain(); addCoach();
     const five = (t?.valve || []).filter(id=>id !== coach), was = five.length && !auto && [...five].sort().join() !== [...list].sort().join();
-    $("[data-valve]", sheet).innerHTML = t?.hand && was ? `<p class="soft">Цей склад змінили ви, тому бот його не чіпає. У рейтингу Valve: ${esc(five.map(id=>person(id).nick).join(", "))}.</p><button class="btn" type="button" data-take>Взяти склад із рейтингу</button>`
+    $("[data-valve]", sheet).innerHTML = t?.hand && was ? `<p class="soft">${t.auto && !list.length ? "Команду додав бот із турніру. Гравців впишіть самі або візьміть готовий склад." : "Цей склад змінили ви, тому бот його не чіпає."} У рейтингу Valve: ${esc(five.map(id=>person(id).nick).join(", "))}.</p><button class="btn" type="button" data-take>Взяти склад із рейтингу</button>`
       : t?.hand || !t?.listed ? "" : `<p class="soft">Склад із рейтингу Valve, оновлюється сам. Якщо зміните його, далі бот цю команду не чіпатиме.</p>`;
     const take = $("[data-take]", sheet);
     if(take) take.onclick = ()=>{ list.splice(0, list.length, ...five); auto = true; paint(); };

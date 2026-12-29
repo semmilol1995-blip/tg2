@@ -28,6 +28,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 #nav :is([aria-current],.on){color:var(--link)}
 #nav i{position:absolute;top:4px;left:calc(50% + 5px);min-width:19px;padding:0 5px;border-radius:10px;background:var(--pink);color:#2b0413;font:700 12px/19px Inter,sans-serif;text-align:center}
 #nav :is(.brand,h2,.kid,.deep){display:none}
+.pick i.n{display:inline-block;min-width:19px;margin-left:4px;padding:0 5px;border-radius:10px;background:var(--pink);color:#2b0413;font:700 12px/19px Inter,sans-serif;text-align:center}
 #bar{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));background:var(--side);border-bottom:1px solid var(--line)}
 .here{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;white-space:nowrap}
 .here img,.brand img{border-radius:9px;flex:none}
@@ -454,6 +455,7 @@ progress{width:100%;height:8px;accent-color:var(--main)}
   html:not(.rail) #nav>a:not(.kid){display:flex;align-items:center;gap:11px;min-height:40px;margin:0 0 2px;padding:0 10px;font-size:14.5px}
   html:not(.rail) #nav svg{width:19px;height:19px}
   html:not(.rail) #nav i{position:static;margin-left:auto}
+  #nav i.small{display:none}
   html:not(.rail) #nav .long::after{content:none}
   html:not(.rail) #nav .kid{display:flex;align-items:center;min-height:34px;padding:0 10px 0 40px;position:relative;font-size:13.5px;font-weight:450;border-radius:9px}
   html:not(.rail) #nav .kid::before{content:"";position:absolute;left:19px;width:9px;height:2px;border-radius:2px;background:var(--field)}
@@ -578,6 +580,7 @@ progress{width:100%;height:8px;accent-color:var(--main)}
 .tree .col.join .slot:nth-child(odd)::after{height:50%;border-right:2px solid var(--field);border-top-right-radius:6px}
 .tree .col.join .slot:nth-child(even)::after{top:auto;bottom:50%;height:50%;border-top:0;border-bottom:2px solid var(--field);border-right:2px solid var(--field);border-bottom-right-radius:6px}
 .tree .col+.col .slot::before{content:"";position:absolute;right:100%;top:50%;width:13px;border-top:2px solid var(--field)}
+.tree .col.out .slot::after,.tree .col.in .slot::before{display:none}
 .tree+h4{margin-top:14px}
 .tree.swiss .slot{flex:none;padding:4px 0}
 .tree.swiss .slot::before,.tree.swiss .slot::after{display:none}

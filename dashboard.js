@@ -330,7 +330,10 @@ async function warm(){
   for(const [key, f] of Object.entries(FORMS)) for(const name of [key, ...(f.looks || []).slice(1).map((_, i)=>`${key}_${i + 2}`)]) await example(name, true).catch(()=>{});
 }
 // Списки команд і гравців для редактора постів. rev змінюється з кожною правкою, щоб браузер узяв новий логотип
-async function refreshKnown(){ const [n, clubs, base] = await Promise.all([A.names(), A.clubs(), A.squads()]); known = { ...n, clubs, own:A.ownMaps(), rev:base.rev }; return base; }
+async function refreshKnown(){ const [n, clubs, base] = await Promise.all([A.names(), A.clubs(), A.squads()]); const play = new Set(events.playing().map(A.short));
+  // Лого чекають команди, які додав бот, і ті, що грають у найближчих турнірах
+  for(const t of base.teams) t.need = !t.hasLogo && (t.auto || play.has(t.id) || play.has(A.short(t.name)));
+  known = { ...n, clubs, own:A.ownMaps(), need:base.teams.filter(t=>t.need).length, rev:base.rev }; return base; }
 // Правка бази з фото: media це id завантаженого файла, "" прибирає своє фото
 async function squad(act, b){
   const m = b.media ? uploads.get(b.media) : null;
@@ -342,6 +345,7 @@ async function squad(act, b){
 const maps = ()=>(known = { ...known, maps:A.mapNames(), own:A.ownMaps() }, { maps:known.maps, own:known.own });
 let known = { players:[], teams:[], maps:[], own:[], clubs:[], rev:0 };
 function view(){
+  if(known.rev !== Q.version()) refreshKnown().catch(e=>console.log("DASH:", e.message));     // бот додав команду сам
   const drafts = autopost.list(), noise = drafts.filter(d=>d.status === "filtered");
   return {
     now:Date.now(), platforms:Object.fromEntries(PLATFORMS.map(k=>[k, { ...db.platforms[k], need:missing[k](), history:db.history[k] || {} }])),

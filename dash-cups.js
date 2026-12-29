@@ -69,7 +69,10 @@ function tree(list){
   const cols = [];
   for(const m of list) (cols[m.col] ||= []).push(m);
   const l = cols.filter(Boolean);
-  return `<div class="tree">${l.map((c, i)=>`<div class="col ${l[i + 1] && l[i + 1].length < c.length ? "join" : ""}"><small class="soft">${esc(c[0].group ? "" : c[0].stage.replace(/ (верхньої|середньої|нижньої) сітки/, ""))}</small><div class="slots">${c.map(node).join("")}</div></div>`).join("")}</div>`;
+  // Матчі стоять навпроти того, куди йде переможець: справжні пари могли поміняти порядок
+  for(let i = l.length - 2; i >= 0; i--){ const to = l[i + 1].flatMap(m=>[m.fa?.m, m.fb?.m]), at = new Map(l[i].map((m, k)=>[m, to.includes(m.id) ? to.indexOf(m.id) : 99 + k])); l[i].sort((a, b)=>at.get(a) - at.get(b)); }
+  const lost = (i)=>l[i]?.some(m=>m.wait);
+  return `<div class="tree">${l.map((c, i)=>`<div class="col ${l[i + 1] && l[i + 1].length < c.length ? "join" : ""} ${lost(i) ? "in" : ""} ${lost(i + 1) ? "out" : ""}"><small class="soft">${esc(c[0].group ? "" : c[0].stage.replace(/ (верхньої|середньої|нижньої) сітки/, ""))}</small><div class="slots">${c.map(node).join("")}</div></div>`).join("")}</div>`;
 }
 function bracket(all){
   const of = (s)=>all.filter(m=>m.side === s), up = of("u"), mid = of("m"), low = of("l"), last = of("f"), third = of("t");
@@ -84,12 +87,12 @@ function swiss(b, list){
   for(const m of list) ((cols[m.col] ||= {})[m.rec] ||= []).push(m);
   return `<div class="tree swiss">${cols.map((c, i)=>`<div class="col"><small class="soft">Раунд ${i + 1}</small>${Object.entries(c).map(([rec, l])=>`${i ? `<b class="rec">${rec.replace("-", "–")}</b>` : ""}${l.map(node).join("")}`).join("")}</div>`).join("")}</div>
     <table class="mini board" style="margin-top:14px"><tr><th>Команда</th><th class="num">В–П</th><th class="num">Buchholz</th></tr>${rows.map(r=>`<tr class="${r.win === to ? "in" : r.lose === to ? "out" : ""}"><td>${logo(r.team)}${esc(r.team)}</td><td class="num">${r.win}–${r.lose}</td><td class="num">${r.diff > 0 ? "+" : ""}${r.diff}</td></tr>`).join("")}</table>
-    <p class="soft" style="margin-top:10px">Щойно вписано всі рахунки раунду, наступні пари складаються за правилами мейджорів. Якщо жеребкування було інше, змініть команди в матчі.</p>`;
+    <p class="soft" style="margin-top:10px">${list.some(m=>m.wait) ? "" : "Щойно вписано всі рахунки раунду, наступні пари складаються за правилами мейджорів. Якщо жеребкування було інше, змініть команди в матчі."}</p>`;
 }
 function block(b, all){
   const list = all.filter(m=>m.block === b.id);
   const head = `<div class="head"><h2>${esc(b.name || FORMATS[K.format(b)][0])}</h2><div class="btns"><button class="btn" type="button" data-cup-do="redo" data-v="${esc(b.id)}">Змінити</button><button class="btn" type="button" data-cup-do="cut" data-v="${esc(b.id)}">Прибрати</button></div></div>`;
-  if(b.type !== "groups") return `<section class="panel">${head}${b.type === "swiss" ? swiss(b, list) : bracket(list)}</section>`;
+  if(b.type !== "groups") return `<section class="panel">${head}${b.type === "swiss" ? swiss(b, list) : bracket(list)}${list.some(m=>m.wait) ? `<p class="soft" style="margin-top:10px">TBD: справжню пару ще не оголошено. Вона з'явиться сама, щойно буде в розкладі.</p>` : ""}</section>`;
   return `<section class="panel">${head}<div class="days">${b.groups.map(g=>{ const l = list.filter(m=>m.group === g.name), t = K.standings(l, [...new Set([...g.teams, ...l.flatMap(m=>[m.ta, m.tb])])].filter(Boolean));
     return `<div><h4>Група ${esc(g.name)}</h4><table class="mini board"><tr><th>Команда</th><th class="num">В–П</th><th class="num">Мапи</th></tr>${t.map((r, i)=>`<tr class="${i < 2 && r.win ? "in" : ""}"><td>${logo(r.team)}${esc(r.team)}</td><td class="num">${r.win}–${r.lose}</td><td class="num">${r.diff > 0 ? "+" : ""}${r.diff}</td></tr>`).join("")}</table>
       ${b.mode === "double" ? `<div style="margin-top:12px">${bracket(l)}</div>` : `<details><summary>Матчі групи (${l.length})</summary>${l.map(m=>row(m, true)).join("")}</details>`}</div>`; }).join("")}</div></section>`;
@@ -139,16 +142,16 @@ function todayPanel(list){
   const today = iso(new Date()), groups = list.map(c=>[c, (K.byDay(c.matches)[today] || []).filter(m=>m.ta || m.tb)]).filter(([, l])=>l.length);
   return `<section class="panel"><div class="head"><h2>Сьогодні, ${show(today)}</h2></div>${groups.map(([c, l])=>`<div class="of-cup"><h3>${esc(c.name)}</h3>${l.some(m=>m.ta && m.tb) ? `<button class="btn sm" type="button" data-do="cup-post" data-v="news8 ${esc(c.id)}">Зробити розклад</button>` : ""}</div>${l.map(m=>row({ ...m, cupId:c.id, stage:going(m) ? "Триває" : m.stage })).join("")}`).join("") || `<p class="soft">Матчів сьогодні немає</p>`}</section>`;
 }
-const DOTS = { grid:"--main", cup:"--warn", teams:"--main", score:"--good" };
+const DOTS = { grid:"--main", base:"--warn", cup:"--warn", teams:"--main", score:"--good" };
 const stamp = (t)=>{ const d = new Date(t); return iso(d) === iso(new Date()) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`; };
 const logPanel = ()=>store.feed?.log.length ? `<section class="panel cup-log"><div class="head"><h2>Що додалося саме</h2></div><ul class="feed">${store.feed.log.map(x=>`<li><time>${stamp(x.at)}</time><span class="dot" style="--c:var(${DOTS[x.type]})"></span><div><b>${esc(x.name)}</b><small>${esc(x.text)}</small></div></li>`).join("")}</ul></section>` : "";
 function feedSheet(){
   const f = store.feed || {}, li = (ok, b, note)=>`<li class="${ok ? "" : "late"}">${ok ? OK : ICON.clock}<span><b>${b}</b><small>${note}</small></span></li>`;
   const sw = (k, b, note)=>`<label class="switch"><span><b>${b}</b><small>${note}</small></span><input type="checkbox" role="switch" name="${k}" ${f[k] ? "checked" : ""}></label>`;
   app.open("Автододавання турнірів", `${sw("t1", "Tier 1", "Мейджори, IEM, BLAST, PGL та інші події рівня S")}${sw("t2", "Tier 2", "Події рівня A")}${sw("tell", "Писати в чат бота", "Коли з'явився турнір або команди")}${sw("grid", "Складати сітку", "Коли відомі формат і всі пари. Вашу сітку бот не чіпає")}${sw("drafts", "Чернетки для нових турнірів", "Розклад на день і результат після матчу")}
-    <ul class="have">${li(true, "Великі турніри", "Оголошений календар ESL, BLAST, PGL та інших")}${li(f.cups, "Інші турніри й команди", f.cups ? "BALLDONTLIE, двічі на день" : "Впишіть BALLDONTLIE_KEY у Railway")}${li(f.matches, "Матчі й рахунки", f.matches ? "GGScore, рахунки що 3 години" : "Впишіть GGSCORE_KEY у Railway")}</ul>${f.error ? `<p class="bad">${esc(f.error)}</p>` : ""}<p class="soft">Прибраний турнір сам не повертається.</p>`, async ()=>{
+    <ul class="have">${li(true, "Великі турніри", "Оголошений календар ESL, BLAST, PGL та інших")}${li(f.matches, "Матчі й рахунки", f.matches ? "GGScore, рахунки що 3 години" : "Впишіть GGSCORE_KEY у Railway")}</ul>${f.error ? `<p class="bad">${esc(f.error)}</p>` : ""}<p class="soft">Прибраний турнір сам не повертається.</p>`, async ()=>{
       const v = Object.fromEntries(["t1", "t2", "tell", "drafts", "grid"].map(k=>[k, $(`[name=${k}]`, sheet).checked]));
-      store.feed = (await api.act("feed-save", v)).feed; draw(); toast(store.feed.cups ? "Збережено, шукаю турніри" : "Збережено");
+      store.feed = (await api.act("feed-save", v)).feed; draw(); toast("Збережено");
     }, "Зберегти");
 }
 function listPage(){
@@ -297,7 +300,7 @@ function editMatch(c, mid){
       });
     }, "Зберегти");
   const paint = ()=>{
-    $("#m-duo").innerHTML = [0, 1].map(i=>`<button type="button" class="team" data-side="${i}" aria-pressed="${i === at}">${pick[i] ? `${logo(pick[i])}<span>${esc(pick[i])}</span>` : `<i>+</i><span class="soft">${esc(wait(i ? m?.fb : m?.fa) || "Команда")}</span>`}</button>`).join("<i>VS</i>");
+    $("#m-duo").innerHTML = [0, 1].map(i=>`<button type="button" class="team" data-side="${i}" aria-pressed="${i === at}">${pick[i] ? `${logo(pick[i])}<span>${esc(pick[i])}</span>` : `<i>+</i><span class="soft">${esc(!m?.wait && wait(i ? m?.fb : m?.fa) || "Команда")}</span>`}</button>`).join("<i>VS</i>");
     const own = [0, 1].filter(i=>fed[i] && pick[i] && pick[i] !== auto[i]);
     $("#m-hint").hidden = !own.length;
     $("#m-hint").textContent = own.length ? `${own.map(i=>pick[i]).join(" і ")}: вписано вручну, результати попередніх матчів цього не змінять. Щоб повернути як у сітці, виберіть команду вгорі й торкніться ще раз.` : "";
@@ -370,7 +373,7 @@ function passed(c){
 function stage(c, old, f = old ? K.format(old) : c.blocks.length ? "single" : c.format || "single"){
   const id_ = old?.id || "b" + uid(), was = old && K.seeds(old, c.matches), before = !old && passed(c), known_ = old && K.format(old);
   const v = { size:0, n:0, legs:old?.legs || 1, bo:"mix", third:!!old && c.matches.some(m=>m.block === old.id && m.side === "t") }, rows = [];
-  const sizes = ()=>pools(f) ? [1, 2, 4, 8] : f === "swiss" ? [8, 16, 32] : [...new Set([...(v.size === 2 ? [2] : []), 4, 8, 16])];
+  const sizes = ()=>pools(f) ? [1, 2, 4, 8] : f === "swiss" ? [8, 16, 32] : [...new Set([...(v.size === 2 ? [2] : []), ...(f === "single" ? [4, 6, 8, 12, 16] : [4, 8, 16])])];
   const spread = (l)=>Array.from({ length:v.n }, (_, g)=>l.filter((_, i)=>i % v.n === g));
   // Команди етапу підряд і ті, хто поза ним
   const flat = ()=>{ const g = rows.slice(0, -1), l = []; for(let i = 0; g.some(x=>i < x.length); i++) for(const x of g) if(i < x.length) l.push(x[i]); return l; };
@@ -402,11 +405,11 @@ function stage(c, old, f = old ? K.format(old) : c.blocks.length ? "single" : c.
     count(l.length || 8);
     place(before || old ? l : halves(l), c.teams);
   }
-  const make = ()=>{ const g = rows.slice(0, -1); return pools(f) ? { id:id_, type:"groups", mode:f === "gsl" ? "double" : "round", legs:v.legs, name:old?.name || "", groups:g.map((l, i)=>({ name:"ABCDEFGH"[i], teams:l.filter(Boolean) })) }
-    : { id:id_, type:f, size:v.size, name:old?.name || "", teams:g[0], third:f === "single" && v.third, mix:v.bo === "mix" }; };
+  const make = ()=>{ const g = rows.slice(0, -1); return pools(f) ? { id:id_, type:"groups", mode:f === "gsl" ? "double" : "round", legs:v.legs, cut:known_ === f ? old.cut : 0, name:old?.name || "", groups:g.map((l, i)=>({ name:"ABCDEFGH"[i], teams:l.filter(Boolean) })) }
+    : { id:id_, type:f, size:v.size, cut:known_ === f ? old.cut : 0, name:old?.name || "", teams:g[0], third:f === "single" && v.third, mix:v.bo === "mix" }; };
   app.open(old ? "Змінити етап" : c.blocks.length ? "Новий етап" : "Сітка турніру", `<div class="fields"><div><label>Формат</label>${formats(f)}</div><div id="s-set" class="fields"></div><div id="s-rows"></div><div id="s-more"></div><p class="soft" id="s-lost" hidden></p></div>`, async ()=>{
     const b = make();
-    if(f === "gsl" && b.groups.some(x=>x.teams.length !== 4)) throw new Error("У GSL в кожній групі має бути 4 команди");
+    if(f === "gsl" && b.groups.some(x=>x.teams.length !== 4 && !(b.cut && x.teams.length === 8))) throw new Error("У GSL в кожній групі має бути 4 команди");
     if(f === "round" && b.groups.some(x=>x.teams.length < 2 || x.teams.length > 12)) throw new Error("У групі має бути від 2 до 12 команд");
     await put(b, rows.slice(0, -1).flat());
   }, old ? "Зберегти" : "Створити");
@@ -414,7 +417,7 @@ function stage(c, old, f = old ? K.format(old) : c.blocks.length ? "single" : c.
   const changed = ()=>{ if(!pools(f)) rows[1] = [...rows[1].filter(Boolean), ""]; warn(c, old, make()); };
   const paint = arrange($("#s-rows"), rows, (chip, line)=>pools(f)
     ? `<small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями, або команди й «Сюди», щоб перенести її в іншу групу.</small><div style="display:grid;gap:12px">${rows.map((_, g)=>`<div><b>${g < rows.length - 1 ? `Група ${"ABCDEFGH"[g]}` : "Не грають у групах"}</b>${line(g)}</div>`).join("")}</div>`
-    : `<label>Пари першого раунду</label><small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями. Команди, яких ще не знаєте, лишіть як TBD.</small>${rows[0].map((_, i)=>i % 2 ? "" : `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${chip(0, i)}<small>VS</small>${chip(0, i + 1)}</div>`).join("")}<div style="margin-top:14px"><b>Поза етапом</b>${line(1)}</div>`, changed, ()=>pools(f));
+    : `<label>Пари першого раунду</label><small class="soft" style="display:block;margin-bottom:10px">Торкніться двох команд, щоб поміняти їх місцями. Команди, яких ще не знаєте, лишіть як TBD.</small>${rows[0].map((_, i)=>f === "single" && rows[0].length % 3 === 0 && i >= rows[0].length / 3 * 2 ? `${i === rows[0].length / 3 * 2 ? `<label style="margin-top:12px">Починають із другого раунду</label>` : ""}<div style="margin-bottom:8px">${chip(0, i)}</div>` : i % 2 ? "" : `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${chip(0, i)}<small>VS</small>${chip(0, i + 1)}</div>`).join("")}<div style="margin-top:14px"><b>Поза етапом</b>${line(1)}</div>`, changed, ()=>pools(f));
   const settings = ()=>{
     const one = (label, html)=>`<div><label>${label}</label>${html}</div>`;
     $("#s-set").innerHTML = (pools(f) ? one("Скільки груп", seg("n", [...new Set([...sizes(), v.n])].sort((a, b)=>a - b).map(n=>[n, n]), v.n)) : one("Скільки команд", seg("size", sizes().map(n=>[n, n]), v.size)))

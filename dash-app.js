@@ -409,7 +409,8 @@ const tab = ()=>{ if(isEditor()) return "posts"; const h = location.hash.slice(1
 // Сторінка складається з трьох частин: меню, верхня смуга, вміст. Перемальовується лише та, що змінилася
 const put = (sel, html, force)=>{ if(drawn[sel] === html && !force) return false; drawn[sel] = html; $(sel).innerHTML = html; return true; };
 function menu(t, n){
-  const item = (k, v, more = "")=>`<a href="#${k}" class="${more}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}<span>${v}</span>${k === "posts" && n ? `<i>${n}</i>` : ""}</a>`;
+  const need = S.known?.need || 0;       // команди, яким треба лого
+  const item = (k, v, more = "")=>`<a href="#${k}" class="${more}" ${k === t ? 'aria-current="page"' : ""}>${ICON[k]}<span>${v}</span>${k === "posts" && n ? `<i>${n}</i>` : k === "teams" && need ? `<i title="Команди без лого">${need}</i>` : k === "cups" && need ? `<i class="small">${need}</i>` : ""}</a>`;
   const kid = (href, data, v, on, n)=>`<a href="#${href}" class="kid" ${data} ${on ? 'aria-current="true"' : ""}>${v}${n ? `<em>${n}</em>` : ""}</a>`;
   if(isEditor()) return `<span class="brand"><img src="/dash-icon.png" alt="" width="34" height="34"><b>Смугастий</b></span>${item("posts", "Новини")}`;
   const count = (k)=>waiting().filter(d=>S.forms[d.tpl]?.group === k).length;
@@ -437,7 +438,7 @@ function render(force){
   // Збережений на пристрої стан лише видно: натиснути можна, коли прийде свіжий
   $("#main").inert = stale;
   const y = scrollY;
-  if(!put("#main", `<div class="title"><div><h1>${title}</h1>${note}</div>${side ? `<div class="acts">${side}</div>` : ""}</div><div class="wrap">${t in ARENA ? `<div class="pick sub">${Object.entries(ARENA).map(([k, v])=>`<button type="button" data-do="arena" data-v="${k}" aria-pressed="${k === t}">${v}</button>`).join("")}</div>` : ""}${body}</div>`, force)) return;
+  if(!put("#main", `<div class="title"><div><h1>${title}</h1>${note}</div>${side ? `<div class="acts">${side}</div>` : ""}</div><div class="wrap">${t in ARENA ? `<div class="pick sub">${Object.entries(ARENA).map(([k, v])=>`<button type="button" data-do="arena" data-v="${k}" aria-pressed="${k === t}">${v}${k === "teams" && S.known?.need ? ` <i class="n">${S.known.need}</i>` : ""}</button>`).join("")}</div>` : ""}${body}</div>`, force)) return;
   ro.disconnect();
   document.querySelectorAll(".chart").forEach(c=>ro.observe(c));
   document.querySelectorAll("#main .pick [aria-pressed=true]").forEach(b=>{ const p = b.parentElement; if(p.scrollWidth > p.clientWidth) p.scrollLeft = b.offsetLeft - 40; });

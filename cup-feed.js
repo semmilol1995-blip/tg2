@@ -1,49 +1,20 @@
-// Турніри CS2 із двох безкоштовних сервісів. BALLDONTLIE: турніри, рівень, дати, команди. GGScore: розклад матчів і рахунки.
-// Формату й сітки там немає: їх вибирає власник, а матчі events.js розставляє по сітці сам. HLTV і Liquipedia не чіпаємо: їхні правила це забороняють
+// Турніри CS2: оголошений календар великих подій (cup-calendar.json) і GGScore: розклад матчів і рахунки.
+// HLTV і Liquipedia не чіпаємо: їхні правила забороняють збір
 const axios = require("axios");
 
 const env = process.env, DAY = 864e5;
-const has = { cups:()=>!!env.BALLDONTLIE_KEY, matches:()=>!!env.GGSCORE_KEY };
-const TIER = { s:1, a:2 };                  // S і A це великі події, B і нижче не беремо
+const has = { matches:()=>!!env.GGSCORE_KEY };
 const DAILY = 14;                           // GGScore дає безкоштовно 15 запитів на добу, один лишаємо про запас
-const PAUSE = 13e3;                         // BALLDONTLIE дозволяє 5 запитів на хвилину
-const sleep = (ms)=>new Promise(r=>setTimeout(r, ms));
 const text = (v, max = 60)=>String(v ?? "").replace(/[|,\s]+/g, " ").trim().slice(0, max);
 const date = (v)=>(String(v ?? "").match(/^20\d\d-\d\d-\d\d/) || [""])[0];
 
 async function get(url, headers, params){
   try{ return (await axios.get(url, { headers, params, timeout:20000 })).data; }
   catch(e){
-    const s = e.response?.status, who = /balldontlie/.test(url) ? "BALLDONTLIE" : "GGScore";
+    const s = e.response?.status, who = "GGScore";
     throw new Error(s === 401 || s === 403 ? `${who} не прийняв ключ` : s === 429 ? `${who}: ліміт запитів вичерпано, спробую пізніше` : `${who} не відповідає${s ? ` (${s})` : ""}`);
   }
 }
-let last = 0;
-async function bdl(path, params){
-  const wait = last + PAUSE - Date.now();
-  if(wait > 0) await sleep(wait);
-  last = Date.now();
-  return get("https://api.balldontlie.io/cs/v1/" + path, { Authorization:env.BALLDONTLIE_KEY }, params);
-}
-const cupOf = (t)=>({ id:t.id, name:text(t.name), tier:TIER[String(t.tier || "").toLowerCase()] || 0, raw:text(t.tier, 12), start:date(t.start_date), end:date(t.end_date), place:text([t.location, t.country].filter(Boolean).join(" "), 40) || (t.is_online ? "онлайн" : ""), state:t.status_state || "" });
-// Турніри, які тривають або попереду. Список іде за номером, а не за датою: великі події заводять заздалегідь, тож їхні номери малі
-// й лежать у кінці. Тому читаємо весь список (двічі на добу, по 13 секунд на сторінку)
-async function cups(today){
-  const out = [];
-  let cursor;
-  for(let i = 0; i < 60; i++){
-    const d = await bdl("tournaments", { per_page:100, ...(cursor && { cursor }) });
-    if(!Array.isArray(d?.data)) throw new Error("BALLDONTLIE відповів незнайомо");
-    out.push(...d.data.map(cupOf));
-    cursor = d.meta?.next_cursor;
-    if(!cursor) break;
-  }
-  // У журнал: що прийшло і що з цього ще попереду. Без цього не видно, чому список порожній
-  const soon = out.filter(c=>!c.start || (c.end || c.start) >= today);
-  console.log(`FEED: BALLDONTLIE дав ${out.length} турнірів, id ${out[0]?.id}–${out.at(-1)?.id}, попереду ${soon.length}: ${soon.slice(0, 40).map(c=>[c.name, c.raw || "без рівня", c.start || "без дати", c.state].join(", ")).join("; ")}`);
-  return out.filter(c=>c.id && c.name && c.tier && c.start && (c.end || c.start) >= today && !["canceled", "abandoned", "final"].includes(c.state));
-}
-const teams = async (id)=>((await bdl("tournament_teams", { tournament_id:id }))?.data || []).map(t=>text(t.name, 40)).filter(Boolean);
 
 const title = (t)=>text(typeof t === "string" ? t : t?.title, 40), known = (t)=>/^(tbd|tba|unknown|winner|loser)\b/i.test(t) ? "" : t;
 const bo = (k)=>{ const n = +(String(typeof k === "string" ? k : k?.title || "").match(/bo\s*(\d)/i) || [])[1]; return [1, 3, 5].includes(n) ? n : 3; };
@@ -88,7 +59,8 @@ const calendar = (today)=>plans.filter(c=>c.end >= today);
 const FRESH = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/cup-calendar/cup-calendar.json";
 const good = (c)=>/^cal-[\w-]{1,40}$/.test(c?.id) && typeof c.name === "string" && c.name === text(c.name) && c.name && [1, 2].includes(c.tier) && date(c.start) === c.start && date(c.end) === c.end && c.start && c.start <= c.end
   && (c.count === undefined || c.count >= 0 && c.count <= 64) && ["aka", "teams"].every(k=>c[k] === undefined || Array.isArray(c[k]) && c[k].length <= 64 && c[k].every(t=>typeof t === "string" && t && t.length <= 60)) && ["", undefined, "single", "double", "triple", "round", "swiss", "gsl"].includes(c.format)
-  && (c.stages === undefined || Array.isArray(c.stages) && c.stages.length <= 4 && c.stages.every(s=>["swiss", "gsl", "single", "double"].includes(s?.type) && (s.size === undefined || [4, 8, 16, 32].includes(s.size))));
+  && (c.stages === undefined || Array.isArray(c.stages) && c.stages.length <= 4 && c.stages.every(s=>["swiss", "gsl", "round", "single", "double"].includes(s?.type) && (s.size === undefined || [4, 6, 8, 12, 16, 24, 32].includes(s.size)) && [undefined, 1, 2].includes(s.cut)
+    && (s.groups === undefined || Array.isArray(s.groups) && s.groups.length <= 8 && s.groups.every(g=>Array.isArray(g) && g.length <= 12 && g.every(t=>typeof t === "string" && t)))));
 async function refresh(){
   if(Date.now() - plansAt < 6 * 3600e3) return;
   plansAt = Date.now();
@@ -100,4 +72,4 @@ async function refresh(){
   }catch(e){ if(e.response?.status !== 404) console.log("FEED: календар:", e.message); }
 }
 
-module.exports = { has, calendar, refresh, cups, teams, upcoming, results, alike, DAILY, _test:{ cupOf, coming, ended, good } };
+module.exports = { has, calendar, refresh, upcoming, results, alike, DAILY, _test:{ coming, ended, good } };

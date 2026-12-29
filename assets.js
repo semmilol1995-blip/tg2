@@ -241,6 +241,7 @@ async function squads(){
   const b = await people();
   return { teams:[...b.teams.values()].map(({ logo, ...t })=>({ ...t, ownLogo:!!logo })), players:[...b.players.values()].map(p=>({ id:p.id, nick:p.nick, name:p.name, face:!!(p.photo || p.img), ownPhoto:!!p.photo })), valve:Q.valve() ? { day:Q.valve().day, checked:Q.valve().checked, diff:Q.valve().diff } : null, rev:Q.version() };
 }
+const addTeams = async (names)=>Q.addTeams(await people(), names);
 // Маленьке фото гравця для списків. Портрети з бази вантажаться по чотири й лежать на диску
 const faces = {};
 let slots = 4;
@@ -268,4 +269,4 @@ const icon = (kind, name)=>{
   return file && (small[file] ||= sharp(file).resize(kind === "map" ? { width:300, height:200, fit:"cover" } : { width:96, height:96, fit:"inside" }).webp({ quality:80 }).toBuffer());
 };
 
-module.exports = { refreshRosters, squads, people, face, stamp:Q.stamp, clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
+module.exports = { refreshRosters, squads, addTeams, people, face, stamp:Q.stamp, clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
