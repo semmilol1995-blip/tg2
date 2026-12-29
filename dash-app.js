@@ -375,12 +375,14 @@ const VIEW = {
   players:()=>({ body:`<div id="squads" data-kind="players"></div>` }),
 
   setup(){
+    const A = S.account;
     const acc = (k, on, d, b = "")=>`<li><h3 class="name">${dot(k)}${NETS[k]}</h3>${on ? badge("ok", "Підключено") : badge("", k === "youtube" ? "Можна додати потім" : "Не підключено")}<div class="wide soft">${d}</div>${b ? `<div class="wide btns">${b}</div>` : ""}</li>`;
     const oauth = (a, name)=>{ const c = S.connect[a]; return c.on ? `<button class="btn" data-do="disconnect" data-v="${a}">Від'єднати</button>` : c.ready && c.redirect ? `<a class="btn main" href="/auth/${a}">Увійти через ${name}</a>` : ""; };
     const need = (a, keys)=>S.connect[a].on ? "" : S.connect[a].ready ? "Ключі є, залишилося увійти." : `Додайте в Railway: ${keys}.${S.connect[a].redirect ? ` Адреса повернення: ${esc(S.connect[a].redirect)}` : " Також додайте PUBLIC_URL."}`;
     const t = (id, label, v, hint)=>`<div><label for="${id}">${label}</label><textarea id="${id}">${esc(v.join("\n"))}</textarea><small>${hint}</small></div>`;
     return { body:`<section class="panel"><div class="head"><h2>Підключення</h2></div><ul class="list">
       ${acc("telegram", !S.platforms.telegram.error && S.platforms.telegram.at, S.can.telegram ? "Бот публікує в канал, перегляди беруться з його публічної сторінки." : "Додайте CHANNEL_ID, щоб публікувати з дашборда.")}
+      <li><h3 class="name">${dot("telegram")}Telegram, ваш акаунт</h3>${A.on ? A.lost ? badge("no", "Потрібен вхід") : badge("ok", "Підключено") : badge("", "Не підключено")}<div class="wide soft">${A.on && !A.lost ? `Дописи виходять від акаунта «${esc(A.name)}», тому преміум-смайли лишаються.${A.premium ? "" : " Але зараз на ньому немає Telegram Premium, тож смайли будуть звичайними."}` : A.lost ? "Telegram завершив вхід. Поки не увійдете знову, дописи не виходитимуть." : `Потрібен, щоб преміум-смайли лишалися в каналі. ${A.ready ? "Бот отримає повний доступ до акаунта, а використовує його лише для публікації в канал." : "Додайте в Railway: TELEGRAM_API_ID і TELEGRAM_API_HASH з my.telegram.org."}`}</div>${A.ready || A.on ? `<div class="wide btns">${A.ready && (!A.on || A.lost) ? `<button class="btn main" data-do="account">${A.step ? "Продовжити вхід" : "Увійти"}</button>` : ""}${A.on ? `<button class="btn" data-do="account-off">Від'єднати</button>` : ""}</div>` : ""}</li>
       ${acc("youtube", !S.platforms.youtube.need, need("google", "GOOGLE_CLIENT_ID і GOOGLE_CLIENT_SECRET") || "Статистика, час перегляду й публікація відео.", oauth("google", "Google"))}
       ${acc("tiktok", !S.platforms.tiktok.need, need("tiktok", "TIKTOK_CLIENT_KEY і TIKTOK_CLIENT_SECRET") || "Статистика й надсилання відео в чернетки.", oauth("tiktok", "TikTok"))}
       ${acc("twitch", !S.platforms.twitch.need, S.platforms.twitch.need ? "Додайте в Railway: TWITCH_CLIENT_ID і TWITCH_CLIENT_SECRET." : "Підписники, стрими, онлайн і кліпи.")}</ul></section>
@@ -610,6 +612,18 @@ const ask = (title, body, label, fn)=>open(title, `<p>${body}</p>`, fn, label);
 
 /* ---------- ДІЇ ---------- */
 const DO = {
+  // Вхід у три кроки: номер, код, пароль. Що вже зроблено, пам'ятає сервер
+  account:()=>{
+    const { step, app } = S.account, next = ()=>setTimeout(()=>S.account.step ? DO.account() : S.account.on && toast("Акаунт підключено"), 50);
+    const field = (label, attrs, hint = "")=>`<div><label for="a-v">${label}</label><input id="a-v" required ${attrs}>${hint ? `<small>${hint}</small>` : ""}</div>`;
+    const [title, html, name, key, label] = step === "password" ? ["Пароль Telegram", field("Хмарний пароль", `type="password" autocomplete="off"`, "Той, що ви задали для двоетапної перевірки."), "account-password", "password", "Увійти"]
+      : step === "code" ? ["Код із Telegram", field("Код", `inputmode="numeric" autocomplete="one-time-code" maxlength="10"`, app ? "Прийшов повідомленням від Telegram у самому застосунку." : "Прийшов в SMS."), "account-sign", "code", "Далі"]
+      : ["Вхід у ваш акаунт", `<p>Бот отримає повний доступ до акаунта. Використовує він його лише, щоб публікувати в канал. Забрати доступ можна тут або в Telegram: Settings, Devices.</p>${field("Номер телефону", `type="tel" autocomplete="tel" placeholder="+380…"`)}`, "account-code", "phone", "Надіслати код"];
+    open(title, html, async ()=>{ await api.act(name, { [key]:$("#a-v").value }); next.go = true; }, label);
+    sheet.addEventListener("close", ()=>{ if(next.go) refresh(true).then(next); }, { once:true });
+    if(step) $("#sheet-cancel").onclick = async ()=>{ sheet.close(); await api.act("account-reset"); refresh(true); };
+  },
+  "account-off":()=>ask("Від'єднати акаунт?", "Дописи знову виходитимуть від бота, а преміум-смайли в каналі стануть звичайними.", "Від'єднати", async ()=>{ const r = await api.act("account-logout"); toast(r.left ? "Акаунт від'єднано" : "Ключ видалено, але Telegram не відповів. Завершіть сеанс ZBR4 NEWS у Telegram: Settings, Devices"); }),
   reload:()=>refresh(true), net:(v)=>{ net = v; render(true); }, days:(v)=>{ days = +v; render(true); }, feed:(v)=>{ feed = v; render(true); }, queue:(v)=>{ queue = v; render(true); },
   refresh:()=>go("refresh", { what:"stats" }, "Оновлюю статистику"), niche:()=>go("refresh", { what:"niche" }, "Аналізую нішу"),
   plan:async ()=>{ toast("Claude складає план, це до хвилини"); await go("plan", {}, "План готовий"); },

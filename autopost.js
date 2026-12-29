@@ -12,6 +12,7 @@ const AI = require("./news-ai");
 const P = require("./news-photo");
 const F = require("./news-format");
 const E = require("./emoji-packs");
+const Account = require("./account");
 const Y = require("./news-style");
 
 const env = process.env;
@@ -679,6 +680,16 @@ async function restore(id){
   await sendDraft(id).catch(e=>console.log("DRAFT:", e.message));
   save();
 }
+// Від акаунта власника: преміум-смайли в каналі лишаються, а кнопку чату до готового допису додає бот
+async function asOwner(png, d){
+  const { id, premium } = await Account.send(png, caption(d)), { reply_markup } = channelButtons();
+  console.log("OWNER POST", id, "premium:", premium);
+  if(reply_markup && id) await bot.editMessageReplyMarkup(reply_markup, { chat_id:CHANNEL, message_id:id }).catch(e=>{
+    console.log("CHANNEL BUTTON:", e.message);
+    tell("⚠️ Допис вийшов, але кнопку чату не додано. Перевір, чи бот має в каналі право редагувати дописи.");
+  });
+  return { message_id:id };
+}
 async function publish(id){
   const d = editable(id);
   if(!CHANNEL) throw new Error("Не задано CHANNEL_ID у Railway");
@@ -687,11 +698,11 @@ async function publish(id){
   try{
     const png = await image(id);
     sending = true;
-    const m = await post(CHANNEL, png, d, channelButtons(), { filename:"news.png", contentType:"image/png" });
+    const m = Account.status().on ? await asOwner(png, d) : await post(CHANNEL, png, d, channelButtons(), { filename:"news.png", contentType:"image/png" });
     Object.assign(d, { status:"published", publishedAt:Date.now(), postId:m.message_id });
   }catch(e){
     // відмова Telegram означає, що поста немає; обрив зв'язку нічого не гарантує
-    const lost = sending && e.code !== "ETELEGRAM";
+    const lost = sending && e.code !== "ETELEGRAM" && !e.refused;
     Object.assign(d, { status:lost ? "unsure" : "new", error:lost ? UNSURE : e.message });
     delete d.publishAt;
     save();
@@ -859,16 +870,10 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  // Разово: допис про Dawy з новим підписом і кнопкою. Редагування не надсилає сповіщення
-  const redo = async ()=>{
-    const d = Object.values(state.drafts).find(d=>d.postId === 3746);
-    if(!d || state.redo === "3746b") return;
-    state.redo = "3746b"; save();
-    const m = await bot.editMessageCaption(caption(d), { chat_id:CHANNEL, message_id:3746, parse_mode:"HTML", ...channelButtons() });
-    console.log("REDO", JSON.stringify({ button:m.reply_markup, caption:m.caption }));
-  };
-  const run = ()=>refresh().then(redo).catch(e=>console.log("REDO:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
+  // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
+  bot.getMe?.().then(me=>bot.getChatMember(CHANNEL, me.id)).then(m=>console.log("RIGHTS", m.status, "edit:", !!m.can_edit_messages)).catch(e=>console.log("RIGHTS:", e.message));
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
   setTimeout(run, 5000);

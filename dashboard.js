@@ -10,6 +10,7 @@ const { pipeline } = require("stream/promises");
 const S = require("./dash-sources");
 const { advice, topics } = require("./dash-advice");
 const autopost = require("./autopost");
+const Account = require("./account");
 const events = require("./events");
 const photo = require("./news-photo");
 const A = require("./assets");
@@ -352,7 +353,7 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").filter((d, i)=>i < 60 || d.video), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), style:autopost.style(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    me:mine(), account:Account.status(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), style:autopost.style(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -459,6 +460,11 @@ const POST = {
   "player-remove":(b)=>squad((now)=>Q.removePlayer(now, String(b.id)), {}),
   "cup-save":(b)=>events.put(b),
   "cup-remove":(b)=>events.remove(String(b.id)),
+  "account-code":(b)=>Account.code(b.phone),
+  "account-sign":(b)=>Account.sign(b.code),
+  "account-password":(b)=>Account.password(b.password),
+  "account-reset":()=>Account.reset(),
+  "account-logout":async ()=>({ left:await Account.logout() }),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "digest":async (b)=>({ news:await autopost.digestNow(b.day !== "today") }),
   "draft-video":(b)=>autopost.wantVideo(String(b.id), b.on === true),
