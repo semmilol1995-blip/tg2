@@ -37,13 +37,6 @@ function start(b){
   const run = ()=>refresh().then(()=>console.log(`EMOJI: наборів ${data.sets.length}, смайлів ${all().length}`)).catch(e=>console.log("EMOJI:", e.message));
   if(!same || Date.now() - data.at > DAY) setTimeout(run, 5000).unref();
   setInterval(run, DAY).unref();
-  // Разово: аркуш набору Dots Icons, щоб вибрати білі іконки
-  setTimeout(async ()=>{ try{
-    const items = data.sets.find(s=>s.name === "DotsIcons").items, put = [];
-    for(const [n, x] of items.entries()) put.push({ input:await sharp(await picture(x.id)).resize(52, 52).png().toBuffer(), left:n % 13 * 56 + 2, top:Math.floor(n / 13) * 56 + 2 });
-    const b = (await sharp({ create:{ width:13 * 56, height:6 * 56, channels:3, background:"#202838" } }).composite(put).webp({ quality:70 }).toBuffer()).toString("base64");
-    for(let n = 0; n * 4000 < b.length; n++) console.log("DOTS", n, b.slice(n * 4000, n * 4000 + 4000));
-  }catch(e){ console.log("DOTS:", e.message); } }, 12000).unref();
 }
 
 const busy = {};

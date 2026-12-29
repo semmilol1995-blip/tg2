@@ -992,6 +992,25 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
+  // Разово: білі смайли в новинах, які чекають, і текст про FURIA, який власник схвалив у чаті
+  if(state.redo !== "white") setTimeout(async ()=>{
+    state.redo = "white"; save();
+    for(const x of Object.values(state.emoji)) if(F.WHITE[x.id]) x.id = F.WHITE[x.id];
+    for(const [id, d] of Object.entries(state.drafts)) if(d.status === "new") try{
+      const was = whole(d);
+      if(id === "290"){
+        d.kept = { title:d.title, body:was };                        // попередній текст, якщо власник захоче його повернути
+        const body = `{🔥:${F.ACCENTS["🔥"]}} *Ми виходимо на фінішну пряму* й зараз дивимося на команду, яка завершує рік на __першому місці в усіх рейтингах__ — *FURIA*\n\n` + F.points("- *Цього року FURIA змогли перемогти на:* TPick World Championship, PGL Masters Bucharest, BLAST Rivals Season 2 і, найголовніше, вирвати перемогу на PGL Major Singapore.\n- *Команда також дійшла ще до двох фіналів, де посіла друге місце.*\n- Не забуваймо, що FURIA взяла участь аж у *20 турнірах цього року, а гравці не відпочивали від слова зовсім.*") + `\n\n${F.HEART} — наступного року побудують власну еру.`;
+        await change(id, { body:place(id, body, d.showSource) });
+        console.log("WHITE 290", d.tpl, JSON.stringify({ was, now:caption(state.drafts[id]) }));
+      }else if(F.whiten(was) !== was){
+        d.lead = F.whiten(d.lead); d.text = F.whiten(d.text);
+        if(d.ai) d.ai.body = F.whiten(d.ai.body);
+        save(); await update(id);
+        console.log("WHITE", id);
+      }
+    }catch(e){ console.log("WHITE:", id, e.message); }
+  }, 5000).unref();
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
