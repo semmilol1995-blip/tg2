@@ -893,6 +893,15 @@ function start(b, helpers){
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
   // У групі коментарів бот лише слухає копії дописів каналу
   bot.getChat?.(CHANNEL).then(c=>{ group = c.linked_chat_id; }).catch(e=>console.log("TALK:", e.message));
+  // Разово: копії дописів, які вийшли до того, як група коментарів стала публічною
+  if(state.redo !== "talk1") setTimeout(async ()=>{
+    state.redo = "talk1";
+    Object.assign(state.talk, { 3746:{ id:102809, group:"zbr4_comments" }, 3747:{ id:102817, group:"zbr4_comments" } });
+    save();
+    for(const id of [3746, 3747]) await talkButton(id);
+    const me = await bot.getMe();
+    console.log("TALK DONE", me.username, await bot.getChatMember("@zbr4_comments", me.id).then(m=>m.status, e=>e.message));
+  }, 3000);
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
