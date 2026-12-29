@@ -397,6 +397,7 @@ const POST = {
     const rules = (v)=>list(v, 30, s=>s.replace(/\s+/g, " ").slice(0, 200));
     autopost.saveStyle(rules(b.was), rules(b.now));
   },
+  "smile-forget":(b)=>autopost.forgetSmile(text(b.name, 40)),
   "draft":async (b)=>{
     return autopost.put(b.id ? String(b.id) : "", fields(b));
   },

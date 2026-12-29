@@ -401,6 +401,8 @@ const VIEW = {
       <section class="panel"><div class="head"><div><h2>Ваш стиль</h2><p class="soft">Бот порівнює свій текст із тим, що ви опублікували після правок, і складає правила, за якими пише далі. ${S.style?.total ? `Враховано правок: ${num(S.style.total)}.` : "Правок ще не було."}</p></div></div><form id="style-form" data-was="${esc(JSON.stringify(S.style?.rules || []))}">
         ${t("y-rules", "Правила", S.style?.rules || [], "Одне в рядку. Можна виправити, прибрати або дописати своє. Прибране бот не поверне.")}
         <button class="btn main">Зберегти</button></form></section>
+      <section class="panel"><div class="head"><div><h2>Ваші смайли</h2><p class="soft">Бот дивиться, які смайли ви додаєте, міняєте чи прибираєте біля назв, у редакторі й просто в каналі, і далі ставить їх так само. ${S.style?.smiles?.length ? "Натисніть назву, щоб бот її забув." : "Поки він нічого нового не запам'ятав."}</p></div></div>
+        ${S.style?.smiles?.length ? `<div class="btns">${S.style.smiles.map(x=>`<button class="btn" data-do="smile-forget" data-v="${esc(x.name)}">${x.id ? smile(x.id, x.char) : ""} ${esc(x.name)}${x.id ? "" : ": без смайла"}</button>`).join("")}</div>` : ""}</section>
       <section class="btns"><button class="btn" data-do="logout">Вийти</button></section>` };
   }
 };
@@ -628,6 +630,7 @@ const DO = {
   refresh:()=>go("refresh", { what:"stats" }, "Оновлюю статистику"), niche:()=>go("refresh", { what:"niche" }, "Аналізую нішу"),
   plan:async ()=>{ toast("Claude складає план, це до хвилини"); await go("plan", {}, "План готовий"); },
   latest:async ()=>{ await api.act("news-latest"); fresh = true; queue = "wait"; toast("Готую до 4 свіжих новин з HLTV і dust2.us. Вони з'являтимуться тут по одній."); await refresh(true); },
+  "smile-forget":async (v)=>{ await api.act("smile-forget", { name:v }); toast(`Забув: ${v}`); refresh(true); },
   digest:()=>open("Сформувати дайджест", `<p>5 новин, які набрали в каналі найбільше переглядів, або всі, якщо їх менше. Дайджест прийде чернеткою і сам у канал не вийде.</p>
     <fieldset><legend>За який день</legend>${[["yesterday", "За вчора"], ["today", "За сьогодні"]].map(([k, n], i)=>`<label class="check"><input type="radio" name="day" value="${k}" ${i ? "" : "checked"}><span>${n}${i ? "<small>Лише те, що вже вийшло</small>" : ""}</span></label>`).join("")}</fieldset>`,
     async ()=>{ toast("Claude складає дайджест, це до хвилини"); const r = await api.act("digest", { day:$("[name=day]:checked", sheet).value }); queue = "wait"; toast(`Дайджест готовий, новин у ньому: ${r.news}`); }, "Сформувати"),

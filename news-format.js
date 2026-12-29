@@ -123,6 +123,7 @@ const table = (s, event)=>s.split("\n").flatMap(l=>{
   return names.split(",").map(name=>[name, { char, id, event }]);
 });
 const BASE = new Map([...table(TEAMS), ...table(PLAYERS), ...table(EVENTS, true)]);
+const allNames = (names)=>new Map([...BASE, ...Object.entries(names)]);
 const tg = ({ char, id })=>`<tg-emoji emoji-id="${id}">${esc(char)}</tg-emoji>`;
 const accent = (e)=>ACCENTS[e] ? tg({ char:e, id:ACCENTS[e] }) : esc(e);
 
@@ -147,7 +148,7 @@ const EVENT_TAIL = /^(?:(?: (?:Season|Stage) \d+)|(?: [A-Z][\p{L}\d'-]*)|(?: 20\
 // own: текст, якого не писав Claude, у ньому [дужки] лишаються дужками
 // placed: смайли й жирне вже розставлені, виводимо текст точно таким, яким його бачить власник
 function formatter({ url = "", names = {}, own = false, placed = false } = {}){
-  const known = new Map([...BASE, ...Object.entries(names)]), re = finder(known), used = new Set();
+  const known = allNames(names), re = finder(known), used = new Set();
   // Назви в тексті: емодзі при першій згадці, жирний завжди
   const words = (s, bold)=>s.split(new RegExp(`(${TOKEN.source})`, "u")).length > 1 || placed ? marked(s, bold) : named(s, bold);
   const named = (s, bold, bare)=>{
@@ -160,7 +161,7 @@ function formatter({ url = "", names = {}, own = false, placed = false } = {}){
         const tail = s.slice(m.index + name.length).match(EVENT_TAIL)[0], next = tail.search(re);   // не забираємо сусідню команду
         name += next < 0 ? tail : tail.slice(0, next).trimEnd();
       }
-      out += esc(s.slice(at, m.index)) + (used.has(k.id) || bare && !s.slice(0, m.index).trim() ? "" : tg(k)) + (bold ? esc(name) : `<b>${esc(name)}</b>`);
+      out += esc(s.slice(at, m.index)) + (used.has(k.id) || k.mute || bare && !s.slice(0, m.index).trim() ? "" : tg(k)) + (bold ? esc(name) : `<b>${esc(name)}</b>`);
       used.add(k.id);
       at = m.index + name.length;
     }
@@ -249,4 +250,4 @@ function fromMessage(text, entities = []){
   return out;
 }
 
-module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, linkWord, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
+module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, table:allNames, linkWord, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
