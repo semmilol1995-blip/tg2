@@ -27,9 +27,9 @@ const obj = (properties)=>({ type:"object", additionalProperties:false, required
 const str = { type:"string" };
 const NEWS = obj({
   verdict:{ type:"string", enum:["news", "ad", "duplicate", "offtopic"] }, reason:str,
-  facts:{ type:"array", items:str }, event:str, picture:str, card:{ type:"string", enum:["news", "quote", "fact", "transfer"] },
+  facts:{ type:"array", items:str }, event:str, picture:str, card:{ type:"string", enum:["news", "quote", "fact", "transfer", "stats"] },
   tag:{ type:"string", enum:["НОВИНА", "ТРАНСФЕР", "ОНОВЛЕННЯ", "РЕЗУЛЬТАТ", "ТУРНІР", "ЧУТКИ", "ЦИТАТА", "ФАКТ"] },
-  title:str, lead:str, text:str, quote:str, author:str, emoji:{ type:"string", enum:["", ...Object.keys(ACCENTS)] }, hero:str, from:str, to:str, move:{ type:"string", enum:["", "official", "rumor"] }, photo_query:str, ukrainians:{ type:"array", items:str }, origin:{ type:"integer" }
+  title:str, lead:str, text:str, quote:str, author:str, emoji:{ type:"string", enum:["", ...Object.keys(ACCENTS)] }, hero:str, from:str, to:str, move:{ type:"string", enum:["", "official", "rumor"] }, photo_query:str, period:str, stats:{ type:"array", items:obj({ value:str, label:str }) }, ukrainians:{ type:"array", items:str }, origin:{ type:"integer" }
 });
 
 const PROMPT = `Ти редактор українського Telegram-каналу «Смугастий» про Counter-Strike 2. Тобі дають допис із чужого джерела і, якщо є, його картинку. Підготуй власну новину каналу.
@@ -95,7 +95,9 @@ reason: коротко чому, українською. Якщо verdict не n
 
 Картка:
 - picture: одним реченням, що видно на картинці. Імена бери лише з тексту допису або з написів на картинці, не впізнавай людей за обличчям. Без картинки лиши порожнім;
-- card: quote, якщо вся новина це одна цитата з кількох речень (тоді title це її найсильніша фраза до 120 символів, без лапок). Цитата з одного речення це card news, а title каже, хто і про що; fact, якщо це цікава статистика з одним головним числом (тоді це число цифрами має бути в title); transfer, якщо один гравець переходить у названу нову команду або пішов зі своєї, а нову називають чутки. Відхід, лава запасних чи кінець контракту без названої нової команди це news; інакше news;
+- card: quote, якщо вся новина це одна цитата з кількох речень (тоді title це її найсильніша фраза до 120 символів, без лапок). Цитата з одного речення це card news, а title каже, хто і про що; fact, якщо це цікава статистика з одним головним числом (тоді це число цифрами має бути в title); stats, якщо допис або картинка дає від трьох показників одного гравця чи однієї команди: підсумки року, турніру чи матчу; transfer, якщо один гравець переходить у названу нову команду або пішов зі своєї, а нову називають чутки. Відхід, лава запасних чи кінець контракту без названої нової команди це news; інакше news;
+- stats: від 2 до 6 показників того, хто вказаний у hero, якщо вони є в дописі або написані на картинці, для будь-якого типу картки. value: саме число точно як у джерелі, до 10 символів («246», «59%», «1.06»); label: підпис українською до 20 символів у відмінку, який пасує до числа («мап зіграно», «перемог», «поразка», «вінрейт», «загальне K/D», «рейтинг 3.0»). Найважливіші спершу, нічого не рахуй сам. Показники різних гравців чи команд сюди не йдуть. Менше двох, порожній список;
+- period: до stats, за що ці числа, до 40 символів: «за 2026 рік», «на PGL Major Singapore 2026». Інакше порожньо;
 - hero: хто або що має бути на картці. Точна назва з одного зі списків players, teams, maps. Гравець кращий за команду. Якщо потрібного там немає, лиши порожнім;
 - from і to: лише для card transfer, звідки й куди переходить гравець, назви зі списку teams. Якщо в дописі не сказано, лиши порожнім. Для інших карток порожні;
 - move: для card transfer: official, якщо перехід саме в нову команду вже оголосили; rumor, якщо нова команда відома лише з чуток, планів чи від інсайдерів, навіть коли відхід зі старої підтверджено. Для інших карток порожньо;
