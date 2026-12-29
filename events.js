@@ -129,7 +129,7 @@ async function dropAll(ev){
 const same = (a, b)=>A.norm(team(a)) === A.norm(team(b));
 // Матч турніру, про який ідеться у списку: { hit, flip }. flip: команди стоять навпаки
 function locate(ev, m, used){
-  const now = core.resolve(ev.matches), raw = new Map(ev.matches.map(x=>[x.id, x])), free = now.filter(x=>!x.won && !used.has(x.id));
+  const now = core.resolve(ev.matches, true), raw = new Map(ev.matches.map(x=>[x.id, x])), free = now.filter(x=>!x.won && !used.has(x.id));
   const straight = (x)=>same(x.ta, m.a) && same(x.tb, m.b), mirror = (x)=>same(x.ta, m.b) && same(x.tb, m.a);
   // У двох колах та сама пара грає двічі: спершу матч того ж дня, далі той, що ще без дати
   const met = m.a && m.b ? free.filter(x=>straight(x) || mirror(x)) : [], pair = met.find(x=>x.day === m.day) || met.find(x=>!x.day) || met[0], flip = !!pair && !straight(pair);
@@ -195,8 +195,8 @@ const add = (url, text, zone, day, cup)=>line(async ()=>{
    Сервіс дає значення, ми пам'ятаємо, що він дав минулого разу (seen). Поле міняємо, лише поки воно таке саме:
    щойно власник вписав своє, воно його. Так само з командами: прибрану власником команду не повертаємо */
 const conf = ()=>({ t1:true, t2:true, tell:true, drafts:false, grid:true, ...db.feed });
-const setFeed = (b)=>{ db.feed = Object.fromEntries(["t1", "t2", "tell", "drafts", "grid"].map(k=>[k, !!b[k]])); db.pulledAt = 0; save(); setTimeout(()=>pull().catch(e=>console.log("FEED:", e.message)), 100); return feedState(); };
-const feedState = ()=>({ ...conf(), cups:feed.has.cups(), matches:feed.has.matches(), at:db.fedAt || 0, error:db.feedError || "", log:(db.log || []).slice(0, 6) });
+const setFeed = (b)=>{ db.feed = Object.fromEntries(["t1", "t2", "tell", "drafts", "grid"].map(k=>[k, !!b[k]])); save(); setTimeout(()=>pull().catch(e=>console.log("FEED:", e.message)), 100); return feedState(); };
+const feedState = ()=>({ ...conf(), matches:feed.has.matches(), at:db.fedAt || 0, error:db.feedError || "", log:(db.log || []).slice(0, 6) });
 const note = (type, ev, name, text)=>{ db.log = [{ at:Date.now(), type, id:ev.id, name, text }, ...(db.log || [])].slice(0, 30); };
 // Нове значення поля, якщо власник його не міняв
 function take(o, seen, k, v){ if(v === undefined || v === "") return false; const mine = seen[k] === undefined ? o[k] !== "" && o[k] !== 0 && o[k] !== undefined : o[k] !== seen[k]; seen[k] = v; if(mine || o[k] === v) return false; o[k] = v; return true; }
@@ -207,25 +207,17 @@ const linked = ()=>Object.values(db.events).filter(e=>e.src && !e.src.off && !ov
 // Турнір із сервісу: новий або оновлення того, що є. Власний турнір з тією ж назвою стає пов'язаним, другого не створюємо
 const meets = (e, c)=>e.start && e.start <= (c.end || c.start) && (e.end || e.start) >= c.start;
 const alike = (e, name)=>Math.max(...[e.name, ...(e.src?.aka || e.aka || [])].map(n=>feed.alike(n, name)));
-const own = (ev, id)=>ev.src?.id === id || !!ev.src?.also?.includes(id);
-const planned = (id)=>/^cal-/.test(id);
-/* Джерел кілька: календар організаторів (id із cal-) і BALLDONTLIE. Один турнір із різних джерел це один запис:
-   друге джерело лише дописується в src.also й дає команди, а назву й дати веде перше */
+const own = (ev, id)=>ev.src?.id === id;
 function takeCup(c){
-  const gone = db.gone || [];
-  if(gone.includes(c.id) || feed.calendar("").some(p=>gone.includes(p.id) && meets(p, c) && alike(p, c.name))) return null;
+  if((db.gone || []).includes(c.id)) return null;
   const all = Object.values(db.events);
   let ev = all.find(e=>own(e, c.id));
   if(!ev && !conf()["t" + c.tier]) return null;
-  // BALLDONTLIE інколи ділить турнір на етапи: усі вони йдуть в один запис календаря
-  const free = (e)=>!e.src || (planned(c.id) ? ![e.src.id, ...(e.src.also || [])].some(planned) : planned(e.src.id));
-  const made = !ev && !(ev = all.find(e=>free(e) && meets(e, c) && Math.max(alike(e, c.name), ...(c.aka || []).map(n=>alike(e, n)))));
+  const made = !ev && !(ev = all.find(e=>!e.src && meets(e, c) && Math.max(alike(e, c.name), ...(c.aka || []).map(n=>alike(e, n)))));
   if(made){ ev = fresh("f" + c.id, c.name); ev.auto = conf().drafts; db.events[ev.id] = ev; }
   ev.src ||= { id:c.id, seen:{ ...(made && { name:c.name }) }, teams:[] };
-  if(planned(c.id)) ev.src.aka = c.aka;
-  if(!own(ev, c.id)) (ev.src.also ||= []).push(c.id);
+  ev.src.aka = c.aka;
   if(ev.src.off) return null;
-  if(ev.src.id !== c.id) return { ev, made };
   const was = ev.start + ev.end;
   const moved = ["name", "tier", "start", "end", "place", "count", "format"].filter(k=>take(ev, ev.src.seen, k, c[k]));
   if(made) note("cup", ev, `Новий турнір: ${ev.name}`, c.teams?.length ? `Уже відомо команд: ${c.teams.length}` : "Команди додам, щойно їх оголосять");
@@ -263,15 +255,15 @@ function takeMatches(ev, list, club, whole){
     if(!x){
       const { hit } = locate(ev, m, used);
       if((ev.src.cut || []).includes(g.id)) continue;
-      if(hit) x = raw(hit.id);
+      if(hit) (x = raw(hit.id)).wait = false;
       else{ x = core.match("p" + (ev.next = (ev.next || 0) + 1), "", {}); ev.matches.push(x); changed = true; }
       x.src = g.id;
     }
     used.add(x.id);
     const seen = x.seen ||= {}, r = core.resolve(ev.matches).find(y=>y.id === x.id), flip = !!(r.ta && same(r.ta, m.b) || r.tb && same(r.tb, m.a)), [a, b] = flip ? [m.b, m.a] : [m.a, m.b];
     // Команди: у сітці вони приходять із попередніх матчів, тож пишемо лише туди, де порожньо або стояло наше
-    if(!same(r.ta, a)) changed = take(x, seen, "a", a) || changed;
-    if(!same(r.tb, b)) changed = take(x, seen, "b", b) || changed;
+    if(!same(r.ta, a) || x.rec && !x.a) changed = take(x, seen, "a", a) || changed;
+    if(!same(r.tb, b) || x.rec && !x.b) changed = take(x, seen, "b", b) || changed;
     // Час початку після гри сервіс може дати інший, тому для зіграних його не чіпаємо
     if(!ended || !x.day) { if(!seen.bo) seen.bo = x.bo; for(const k of ["day", "time", "bo"]) changed = take(x, seen, k, m[k]) || changed; }
     if(!ended) continue;
@@ -289,10 +281,11 @@ function takeMatches(ev, list, club, whole){
 }
 /* ---------- СІТКА САМА ----------
    Етапи беремо з календаря (stages) або з формату, який вибрав власник. Пари беремо лише справжні, з розкладу: доки їх видно не всі, чекаємо.
+   Хто з ким зустрінеться в наступному раунді, теж показує розклад: до того місце позначене wait і команд не показує.
    src.grid: етапи, які склав бот. Щойно власник додав свій етап або прибрав наш, бот сітку більше не складає */
 const stagesOf = (ev)=>feed.calendar("").find(c=>own(ev, c.id))?.stages || (["swiss", "gsl", "single", "double"].includes(ev.format) ? [{ type:ev.format }] : []);
 const when = (m)=>`${m.day || "9"} ${m.time}`;
-const both = (m, t)=>same(m.a, t) || same(m.b, t);
+const loose = (ev)=>ev.matches.filter(m=>m.src && !m.block && m.a && m.b).sort((a, b)=>when(a) < when(b) ? -1 : 1);
 // Перші матчі команд: лише якщо пар рівно стільки, скільки треба, і кожна команда є в одній
 function opening(list, n){
   const seen = [], out = [];
@@ -303,92 +296,94 @@ function opening(list, n){
   }
   return out.length === n / 2 ? out : null;
 }
-/* Хто з ким у одній частині сітки, видно з наступних матчів: зводимо пари докупи, доки частин не стане parts.
-   strict: без справжнього матчу частини не зводимо */
-function joined(pairs, list, parts, strict){
-  let units = pairs;
-  while(units.length > parts){
-    const rest = [...units], next = [];
-    while(rest.length){
-      const u = rest.shift(), i = rest.findIndex(v=>list.some(m=>u.some(t=>both(m, t)) && v.some(t=>both(m, t))));
-      if(i < 0 && strict) return null;
-      next.push([u, i < 0 ? null : rest.splice(i, 1)[0]]);
-    }
-    const alone = next.filter(p=>!p[1]);
-    units = next.flatMap(p=>p[1] ? [[...p[0], ...p[1]]] : alone.indexOf(p) % 2 ? [] : [[...p[0], ...(alone[alone.indexOf(p) + 1]?.[0] || [])]]);
+// Групи, де кожен грає з кожним: хто з ким грає, той в одній групі
+function circles(list, n, size){
+  const out = [];
+  for(const m of list){
+    const at = out.filter(g=>g.some(t=>same(t, m.a) || same(t, m.b))), g = [...new Set([...at.flat(), ...[m.a, m.b].filter(t=>!at.flat().some(x=>same(x, t)))])];
+    out.splice(0, out.length, ...out.filter(x=>!at.includes(x)), g);
   }
-  return units;
+  return out.length === n && out.every(g=>g.length === size / n) ? out : null;
+}
+const round = (m)=>[m.block, m.group, m.side, m.col, m.rec].join();
+/* Розклад дав пару, якої за схемою немає: обидві команди в цьому раунді, але в різних матчах. Міняємо їхні місця,
+   а разом із ними й те, звідки туди приходить команда */
+function fit(ev, p){
+  const now = core.resolve(ev.matches, true), raw = new Map(ev.matches.map(m=>[m.id, m])), open = now.filter(m=>m.block && !m.rec && !m.won && !m.src);
+  for(const m of open) for(const i of ["a", "b"]) if(same(m["t" + i], p.a)){
+    const n = open.find(x=>x !== m && round(x) === round(m) && (same(x.ta, p.b) || same(x.tb, p.b)));
+    if(!n) continue;
+    const o = i === "a" ? "b" : "a", j = same(n.ta, p.b) ? "a" : "b", x = raw.get(m.id), y = raw.get(n.id);
+    for(const k of ["", "p", "f"]) [x[k + o], y[k + j]] = [y[k + j], x[k + o]];
+    return true;
+  }
+  return false;
 }
 // Матчі з розкладу, які стояли окремо, переходять на свої місця в сітці разом із часом, рахунком і правками власника
 function absorb(ev){
   const used = new Set();
   let n = 0;
-  for(const p of ev.matches.filter(m=>m.src && !m.block).sort((a, b)=>when(a) < when(b) ? -1 : 1)){
-    const { hit, flip } = locate({ ...ev, matches:ev.matches.filter(m=>m.block) }, p, used);
-    if(!hit) continue;
-    const x = ev.matches.find(m=>m.id === hit.id), turn = (o, a, b)=>flip && o ? { ...o, [a]:o[b], [b]:o[a] } : { ...o }, q = turn(p, "a", "b"), z = turn(q, "x", "y"), s = p.seen && turn(turn(p.seen, "a", "b"), "x", "y");
-    if(!same(hit.ta, z.a)) x.a = z.a;
-    if(!same(hit.tb, z.b)) x.b = z.b;
-    Object.assign(x, { day:z.day, time:z.time, bo:z.bo, x:z.x, y:z.y, src:p.src, seen:s });
+  for(const p of loose(ev)){
+    const find = ()=>{ const h = locate({ ...ev, matches:ev.matches.filter(m=>m.block) }, p, used); return h.hit && (h.hit.ta && h.hit.tb) ? h : null; };
+    const got = find() || fit(ev, p) && find();
+    if(!got) continue;
+    const { hit, flip } = got, x = ev.matches.find(m=>m.id === hit.id), turn = (o, a, b)=>flip && o ? { ...o, [a]:o[b], [b]:o[a] } : { ...o }, z = turn(turn(p, "a", "b"), "x", "y"), s = p.seen && turn(turn(p.seen, "a", "b"), "x", "y");
+    if(x.rec || !same(hit.ta, z.a)) x.a = z.a;
+    if(x.rec || !same(hit.tb, z.b)) x.b = z.b;
+    Object.assign(x, { day:z.day, time:z.time, bo:z.bo, x:z.x, y:z.y, src:p.src, seen:s, wait:false });
+    // Чого власник не міняв, те й далі наше; його правку лишаємо
+    if(s) for(const k of ["a", "b"]) if(s[k] === z[k]) s[k] = x[k]; else x[k] = z[k];
     used.add(x.id);
     ev.matches = ev.matches.filter(m=>m !== p);
     n++;
   }
+  // У раунді лишилося одне невідоме місце: туди йдуть ті, хто лишився
+  for(const m of ev.matches.filter(m=>m.wait)) if(ev.matches.filter(x=>x.wait && round(x) === round(m)).length === 1) m.wait = false;
   return n;
 }
-function grid(ev){
-  const plan = stagesOf(ev), made = ev.src.grid || [], at = ev.blocks.length, loose = ()=>ev.matches.filter(m=>m.src && !m.block && m.a && m.b).sort((a, b)=>when(a) < when(b) ? -1 : 1);
-  if(!conf().grid || !plan.length || made.length !== at || ev.blocks.some((b, i)=>b.id !== made[i])) return false;
-  let moved = at ? absorb(ev) > 0 : false;
-  const last = ev.blocks[at - 1], list = loose();
-  // Півфінали показали, що чвертьфінали стоять не в тому порядку
-  if(last && ["single", "double"].includes(last.type) && list.length){
-    const flat = core.seeds(last, ev.matches), pairs = flat.flatMap((t, i)=>i % 2 ? [] : [[t, flat[i + 1]]]), teams = joined(pairs, [...list, ...core.resolve(ev.matches).filter(m=>m.block === last.id && m.src && m.col > 0 && m.side === "u").map(m=>({ a:m.ta, b:m.tb }))], 1)[0];
-    if(teams.join("|") !== flat.join("|")){
-      const from = new Map(ev.matches.filter(m=>m.block === last.id).map(m=>[m.src, m])), b = { ...last, teams }, got = core.rebuild(b, ev.matches), old = core.resolve(ev.matches).filter(m=>m.src && m.ta && m.tb);
-      if(!got.lost){
-        for(const m of core.resolve(got.matches)){ const o = old.find(o=>o.block === last.id && same(o.ta, m.ta) && same(o.tb, m.tb)); if(o){ const x = got.matches.find(y=>y.id === m.id), p = from.get(o.src); Object.assign(x, { src:p.src, seen:p.seen }); } }
-        ev.matches = [...ev.matches.filter(m=>m.block !== last.id), ...got.matches];
-        ev.blocks = ev.blocks.map(x=>x === last ? b : x);
-        absorb(ev);
-        moved = true;
-      }
-    }
-  }
-  const s = plan[at];
-  if(!s) return moved;
-  let size = s.size || ev.count, through = null;
+// Наступний етап. Повертає true, якщо сітка змінилася
+function grow(ev){
+  const at = ev.blocks.length, made = ev.src.grid || [], s = stagesOf(ev)[at], last = ev.blocks[at - 1];
+  if(!s) return false;
+  let list = loose(ev), rows = [];
   if(last){
-    const now = core.resolve(ev.matches).filter(m=>m.block === last.id);
-    if(last.type !== "swiss" || !now.every(m=>m.won)) return moved;
-    through = core.ranks(now).filter(r=>r.win === core.SWISS[last.size]).map(r=>r.team);
-    size = s.size || through.length;
+    const now = core.resolve(ev.matches, true).filter(m=>m.block === last.id);
+    if(!now.every(m=>m.won)) return false;
+    rows = core.ranks(now);
+    const to = core.SWISS[last.size], of = (t)=>rows.find(r=>same(r.team, t));
+    if(last.type === "swiss") list = list.filter(m=>[m.a, m.b].every(t=>!of(t) || of(t).win === to));
   }
-  if(!(s.type === "swiss" ? [8, 16, 32] : [4, 8, 16]).includes(size)) return moved;
-  let pairs = opening(list.filter(m=>!through || [m.a, m.b].every(t=>through.some(x=>same(x, t)))), size), b;
-  if(!pairs) return moved;
-  const id = "g" + (at + 1), name = "";
-  if(s.type === "gsl"){
-    const groups = joined(pairs, list, size / 4, true);
-    if(!groups) return moved;
-    b = { id, name, type:"groups", mode:"double", legs:1, groups:groups.map((teams, i)=>({ name:"ABCDEFGH"[i], teams })) };
+  const size = s.size || (at ? 0 : ev.count), id = "g" + (at + 1), name = word(s.name || (s.type === "gsl" || s.cut && s.type === "double" || s.type === "round" ? "Групи" : at && s.type === "single" ? "Плей-оф" : "")), sizes = { swiss:[8, 16, 32], single:[4, 6, 8, 12, 16], double:[4, 8, 16], gsl:[4, 8, 16, 32], round:[4, 6, 8, 10, 12, 16, 24, 32] }[s.type];
+  if(!sizes.includes(size)) return false;
+  let b;
+  if(s.groups || s.type === "round"){
+    const groups = s.groups || circles(list, s.count || size / 4, size);
+    if(!groups) return false;
+    b = { id, name, type:"groups", mode:s.type === "round" ? "round" : "double", legs:1, cut:s.type === "round" ? 0 : s.cut || 1, groups:groups.map((teams, i)=>({ name:"ABCDEFGH"[i], teams })) };
   }else{
-    if(s.type !== "swiss"){
-      // Доки півфіналів не видно, ставимо пари за посівом: перші дві команди швейцарки в різних половинах
-      if(through){
-        const top = pairs.map(p=>[Math.min(...p.map(t=>through.findIndex(x=>same(x, t)))), p]).sort((p, q)=>p[0] - q[0]).map(p=>p[1]);
-        pairs = top.length === 4 ? [0, 3, 1, 2].map(i=>top[i]) : top;
-      }
-      pairs = [joined(pairs, list, 1)[0]];
-    }
-    b = { id, name, type:s.type, size, teams:pairs.flat(), third:!!s.third, mix:!!s.mix };
+    // 6 і 12 команд: першими грають дві третини, решту дає попередній етап: це ті, хто там не програв
+    const part = s.type === "single" && size % 3 === 0, pairs = opening(list, part ? size / 3 * 2 : size);
+    if(!pairs) return false;
+    const rest = part ? rows.filter(r=>!r.lose && !pairs.flat().some(t=>same(t, r.team))).map(r=>r.team) : [];
+    if(part && rest.length !== size / 3) return false;
+    // Група, склад якої не оголошено окремо, має ту саму схему, що й дві поразки без фіналу
+    b = { id, name, type:s.type === "gsl" ? "double" : s.type, size, cut:s.cut || (s.type === "gsl" ? 1 : 0), teams:[...pairs.flat(), ...rest], third:!!s.third, mix:!!s.mix };
   }
+  const l = core.build(b);
+  for(const m of l) if((m.fa || m.fb || m.rec && m.col) && l.filter(x=>round(x) === round(m)).length > 1) m.wait = true;
   ev.blocks = [...ev.blocks, b];
-  ev.matches = [...ev.matches, ...core.build(b)];
+  ev.matches = [...ev.matches, ...l];
   ev.src.grid = [...made, id];
   absorb(ev);
-  note("grid", ev, `${ev.name}: ${s.type === "swiss" ? "швейцарка" : s.type === "gsl" ? "групи" : at ? "плей-оф" : "сітка"}`, "Сітку складено за парами з розкладу");
+  note("grid", ev, `${ev.name}: ${(name || (s.type === "swiss" ? "швейцарка" : "сітка")).toLowerCase()}`, "Сітку складено за парами з розкладу");
   return true;
+}
+function grid(ev){
+  const made = ev.src.grid || [], ours = ()=>(ev.src.grid || []).length === ev.blocks.length && ev.blocks.every((b, i)=>b.id === ev.src.grid[i]);
+  if(!conf().grid || !stagesOf(ev).length || made.length && !ours() || !made.length && ev.blocks.length) return false;
+  let moved = made.length > 0 && absorb(ev) > 0;
+  while(grow(ev)) moved = true;
+  return moved;
 }
 // Чернетка результату: рахунок і зіграні мапи вже на місці
 async function resultDraft(ev, { m, maps }){
@@ -400,8 +395,10 @@ async function resultDraft(ev, { m, maps }){
 // Денний запас запитів GGScore
 const spend = ()=>{ const { today } = nowKyiv(); if(db.spent?.day !== today) db.spent = { day:today, n:0 }; if(db.spent.n >= feed.DAILY) return false; db.spent.n++; return true; };
 let pulling = false, probed = false;
-/* Турніри двічі на день, команди з ними, рахунки щотри години, розклад щовісім. Матчі беремо, лише коли якийсь турнір уже близько.
+/* Календар щоразу, рахунки щотри години, розклад щовісім. Матчі беремо, лише коли якийсь турнір уже близько.
    Запити йдуть поза чергою line, бо тривають хвилини; у черзі лише запис */
+// Команди турнірів із автододавання, які ще тривають або попереду
+const playing = ()=>[...new Set(linked().filter(e=>!(e.end && e.end < nowKyiv().today)).flatMap(e=>[...e.teams, ...e.matches.flatMap(m=>[m.a, m.b])]).filter(Boolean))];
 async function pull(){
   if(pulling) return;
   pulling = true;
@@ -415,23 +412,10 @@ async function pull(){
       for(const c of feed.calendar(nowKyiv().today)){
         const r = takeCup(c);
         if(r?.made) news.push(`Новий турнір: ${r.ev.name}`);
-        // Щойно команди дав сервіс, він свіжіший за календар
-        if(r && c.teams && !r.ev.src.live){ const n = takeTeams(r.ev, c.teams.map(club)); if(!r.made) newTeams(r.ev, n); }
+        if(r && c.teams){ const n = takeTeams(r.ev, c.teams.map(club)); if(!r.made) newTeams(r.ev, n); }
       }
       save();
     }));
-    if(feed.has.cups() && now - (db.pulledAt || 0) > 12 * H) await part(async ()=>{
-      const list = await feed.cups(nowKyiv().today);
-      await line(async ()=>{ for(const c of list){ const r = takeCup(c); if(r?.made) news.push(`Новий турнір: ${r.ev.name}`); } db.pulledAt = now; save(); });
-      for(const ev of linked()){
-        const ids = [ev.src.id, ...(ev.src.also || [])].filter(id=>!planned(id)), got = [];
-        if(!ids.length) continue;
-        for(const id of ids) got.push(...(await feed.teams(id)).map(club));
-        // Сервіс знає менше команд, ніж календар: лишаємо календар
-        if(!ev.src.live && got.length < ev.src.teams.length) continue;
-        await line(async ()=>{ if(db.events[ev.id] !== ev) return; if(got.length) ev.src.live = true; newTeams(ev, takeTeams(ev, got)); save(); });
-      }
-    });
     const near = linked().filter(e=>e.start && Date.parse(e.start) - now < 5 * S.DAY);
     // Матчів ще нікуди додавати: один раз після запуску перевіряємо, чи сервіс приймає ключ і які турніри знає
     if(feed.has.matches() && !near.length && !probed){ probed = true; await part(async ()=>{ const r = await feed.upcoming(spend); console.log(`FEED: GGScore дав ${r.list.length} матчів: ${[...new Set(r.list.map(m=>m.cup))].slice(0, 40).join("; ")}`); }); }
@@ -458,6 +442,8 @@ async function pull(){
         }
       });
     }
+    const added = await A.addTeams(playing());
+    if(added.length){ note("base", { id:"" }, `Нові команди у списку: ${added.length}`, `${added.slice(0, 8).join(", ")}. Додайте лого`); news.push(`Нові команди без лого: ${added.join(", ")}`); }
     db.feedError = trouble;
     save();
     if(news.length && conf().tell) autopost.tell(`🏆 Турніри\n${news.slice(0, 12).join("\n")}`);
@@ -479,13 +465,13 @@ const key = (v)=>/^[\w-]{1,40}$/.test(v) ? v : "";
 const score = (v)=>/^\d{1,2}$/.test(String(v ?? "")) ? String(+v) : "";
 const MOST = 400, FORMATS = ["single", "double", "triple", "round", "swiss", "gsl"];
 function tidy(b){
-  const name = word(b.name, 60), blocks = rows(b.blocks, 8).filter(x=>key(x?.id) && ["single", "double", "triple", "swiss", "groups"].includes(x.type)).map(x=>({ id:x.id, type:x.type, name:word(x.name), size:[2, 4, 8, 16, 32].includes(x.size) ? x.size : 0, mode:x.mode === "double" ? "double" : "round", legs:x.legs === 2 ? 2 : 1,
+  const name = word(b.name, 60), blocks = rows(b.blocks, 8).filter(x=>key(x?.id) && ["single", "double", "triple", "swiss", "groups"].includes(x.type)).map(x=>({ id:x.id, type:x.type, name:word(x.name), size:[2, 4, 6, 8, 12, 16, 32].includes(x.size) ? x.size : 0, cut:[1, 2].includes(x.cut) ? x.cut : 0, mode:x.mode === "double" ? "double" : "round", legs:x.legs === 2 ? 2 : 1,
     groups:rows(x.groups, 8).map(g=>({ name:word(g?.name, 2), teams:rows(g?.teams, 12).map(t=>word(t)).filter(Boolean) })) }));
   if(!name) throw new Error("Впишіть назву турніру");
   if(b.matches?.length > MOST) throw new Error(`У турнірі може бути до ${MOST} матчів. Зменште групи або кількість кіл`);
   const ids = new Set(blocks.map(x=>x.id)), seen = new Set();
   const matches = rows(b.matches, MOST).filter(m=>key(m?.id) && !seen.has(m.id) && seen.add(m.id) && (!m.block || ids.has(m.block))).map(m=>({ ...core.match(m.id, m.block || "", {}), group:word(m.group, 2), side:/^[umlstfr]$/.test(m.side) ? m.side : "", col:Math.min(20, Math.max(0, m.col | 0)),
-    stage:word(m.stage), day:day(m.day), time:/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time) ? m.time : "", a:word(m.a), b:word(m.b), bo:[1, 3, 5].includes(+m.bo) ? +m.bo : 3, x:score(m.x), y:score(m.y), fa:link(m.fa), fb:link(m.fb), rec:/^\d-\d$/.test(m.rec) ? m.rec : "", pa:!!m.pa, pb:!!m.pb }));
+    stage:word(m.stage), day:day(m.day), time:/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time) ? m.time : "", a:word(m.a), b:word(m.b), bo:[1, 3, 5].includes(+m.bo) ? +m.bo : 3, x:score(m.x), y:score(m.y), fa:link(m.fa), fb:link(m.fb), rec:/^\d-\d$/.test(m.rec) ? m.rec : "", pa:!!m.pa, pb:!!m.pb, wait:!!m.wait }));
   return { name, start:day(b.start), end:day(b.end), teams:[...new Set(rows(b.teams, 64).map(t=>word(t)).filter(Boolean))], blocks, matches, format:FORMATS.includes(b.format) ? b.format : "",
     // Сторінка, відкрита до оновлення, цих полів не надсилає
     ...("tier" in b && { tier:[1, 2].includes(b.tier) ? b.tier : 0, place:word(b.place), count:Math.min(64, Math.max(0, b.count | 0)) }) };
@@ -516,7 +502,7 @@ const put = (b)=>line(async ()=>{
   save();
   return { cup:open(ev), notes:await plan(ev) };
 });
-const remove = (id)=>line(async ()=>{ const ev = need(id); await dropAll(ev); if(ev.src) db.gone = [...(db.gone || []), ev.src.id, ...(ev.src.also || [])].slice(-300); delete db.events[ev.id]; save(); });
+const remove = (id)=>line(async ()=>{ const ev = need(id); await dropAll(ev); if(ev.src) db.gone = [...(db.gone || []), ev.src.id].slice(-300); delete db.events[ev.id]; save(); });
 // Прибрати лише чернетки розкладу, сам турнір лишається
 const stop = (id)=>line(async ()=>{ const ev = need(id); ev.auto = false; await dropAll(ev); save(); });
 
@@ -539,4 +525,4 @@ function start(){
   setInterval(go, EVERY);
 }
 
-module.exports = { start, add, put, remove, stop, list, cups, pool, setPool, zone:()=>db.zone || "kyiv", feed:feedState, setFeed, _test:{ pull, takeCup, takeTeams, takeMatches, parseLink, moment, stage, tick, db:()=>db } };
+module.exports = { start, add, put, remove, stop, list, cups, playing, pool, setPool, zone:()=>db.zone || "kyiv", feed:feedState, setFeed, _test:{ pull, takeCup, takeTeams, takeMatches, parseLink, moment, stage, tick, db:()=>db } };

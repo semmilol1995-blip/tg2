@@ -9,13 +9,13 @@ const HOME = process.env.DATA_DIR || path.join(__dirname, "data");
 const FILE = path.join(HOME, "squads.json"), DIR = path.join(HOME, "squads");
 const norm = (s)=>String(s || "").toLowerCase().replace(/[^a-z0-9]/g,"");
 // Повна назва й скорочення це одна команда: PARIVISION і pv, Natus Vincere і navi. Ключ: як пишуть, значення: ім'я файла в logos
-const SAME = { parivision:"pv", natusvincere:"navi", betboom:"bb", virtuspro:"vp", ninjasinpyjamas:"nip", gaimingladiators:"gg", thunderdownunder:"thd", fq:"flyquest", eye:"eyeballers", aur:"aurora", vit:"vitality", flc:"falcons", gl:"gamerlegion", ic:"innercircle", m8:"gentlemates", passion:"passionua", themongolz:"mongolz", focus:"fokus" };
+const SAME = { parivision:"pv", natusvincere:"navi", betboom:"bb", virtuspro:"vp", ninjasinpyjamas:"nip", gaimingladiators:"gg", thunderdownunder:"thd", fq:"flyquest", eye:"eyeballers", aur:"aurora", vit:"vitality", flc:"falcons", gl:"gamerlegion", ic:"innercircle", m8:"gentlemates", passion:"passionua", themongolz:"mongolz", focus:"fokus", betclicapogee:"betclic", apogeebetclic:"betclic", "100t":"100thieves" };
 const short = (s)=>{
   const n = norm(String(s || "").toLowerCase().replace(/^(the|team)\s+/,"").replace(/(\S)\s+(team|esports?|gaming|clan)$/,"$1"));
   return Object.hasOwn(SAME, n) ? SAME[n] : n;
 };
 
-/* teams[id]: { name, tag, logo, dark, players, hand, coach, hidden, rev }, id це short() першої назви. hand: склад власник змінив сам
+/* teams[id]: { name, tag, logo, dark, players, hand, coach, hidden, auto, rev }, auto: команду додав бот із турніру, id це short() першої назви. hand: склад власник змінив сам
    valve: { day, checked, rows, diff } останній рейтинг Valve, див. valve.js
    players[id]: { nick, name, photo, hidden, rev }, id це norm() першого ніка. Записано лише те, що змінив власник */
 let db = { teams:{}, players:{} };
@@ -69,7 +69,7 @@ function merge(repo, clubs, tags, list = db.valve){
   for(const [id, t] of Object.entries(db.teams)){
     if(t.hidden){ teams.delete(id); continue; }
     const was = teams.get(id) || { players:[], coach:"", hasLogo:false }, hand = byHand(t, was.players), own = !clubs.some(c=>c.id === id);
-    teams.set(id, { ...was, id, name:t.name, tag:t.tag, hasLogo:was.hasLogo || !!t.logo, logo:t.logo || "", players:hand ? t.players || [] : was.players, coach:t.coach || "", hand, own, core:was.core || own });
+    teams.set(id, { ...was, id, name:t.name, tag:t.tag, hasLogo:was.hasLogo || !!t.logo, logo:t.logo || "", players:hand ? t.players || [] : was.players, coach:t.coach || "", hand, own, auto:!!t.auto, core:was.core || own });
     for(const x of [...(hand ? t.players || [] : []), t.coach]) if(x) taken.add(x);
   }
   // Рейтинг: рядки йдуть за місцем. Якщо гравець стоїть у двох командах, він у вищій
@@ -218,8 +218,21 @@ const removeTeam = (now, id)=>line(async ()=>{
   const t = now.teams.get(id);
   if(!t) throw new Error("Команди вже немає у списку");
   wipe(t.logo);
-  if(t.own) delete db.teams[id]; else db.teams[id] = touch({ name:t.name, tag:t.tag, players:[], coach:"", hidden:true, rev:db.teams[id]?.rev });
+  if(t.own && !t.auto) delete db.teams[id]; else db.teams[id] = touch({ name:t.name, tag:t.tag, players:[], coach:"", hidden:true, auto:t.auto, rev:db.teams[id]?.rev });
   save();
+});
+/* Команди з турнірів, яких у списку ще немає. Склад лишаємо порожнім: гравців власник вписує сам, рейтинг його не чіпає.
+   Видалену власником команду не повертаємо */
+const addTeams = (now, names)=>line(async ()=>{
+  const out = [];
+  for(const n of names){
+    const name = word(n, 30), id = short(name);
+    if(id.length < 2 || /\b(tb[ad]|qualifiers?|winner|loser|invite|seed|slot|team \d+)\b/i.test(name) || team(name) || now.teams.has(id) || [...now.teams.values()].some(t=>short(t.name) === id)) continue;
+    db.teams[id] = touch({ name, tag:"", players:[], coach:"", hand:true, auto:true });
+    out.push(name);
+  }
+  if(out.length) save();
+  return out;
 });
 
 // Новий рейтинг. was і next: база до й після, щоб показати, хто куди перейшов
@@ -236,4 +249,4 @@ function stamp(text){
   return [...Object.entries(db.teams).filter(([id, t])=>hit(id, t.name, t.tag)), ...Object.entries(db.players).filter(([id, p])=>hit(id, p.nick))].map(([id, x])=>id + x.rev).join();
 }
 
-module.exports = { valve:()=>db.valve, setValve, checked, diff, norm, short, team, merge, at, stamp, version:()=>version, savePlayer, removePlayer, saveTeam, removeTeam };
+module.exports = { valve:()=>db.valve, setValve, checked, diff, norm, short, team, merge, at, stamp, version:()=>version, savePlayer, removePlayer, saveTeam, removeTeam, addTeams };

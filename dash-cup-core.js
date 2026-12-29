@@ -6,11 +6,16 @@ const match = (id, block, more)=>({ id, block, group:"", side:"", col:0, stage:"
 // Звідки прийде команда: переможець (win) або той, хто програв
 const from = (m, win = true)=>({ m:m.id, win });
 
-// Одна поразка. n: 2, 4, 8, 16 команд
+// Одна поразка. n: 2, 4, 8, 16 команд. 6 і 12: третина команд починає одразу з другого раунду, у build вони стоять після пар першого
 function single(block, n, third){
   const out = [];
   let prev = [];
-  for(let size = n / 2, col = 0; size >= 1; size /= 2, col++){
+  if(n % 3 === 0){
+    const k = n / 3, r1 = Array.from({ length:k }, (_, i)=>match(`${block}-u0-${i}`, block, { side:"u", stage:NAMES[k * 2] }));
+    prev = Array.from({ length:k }, (_, i)=>match(`${block}-u1-${i}`, block, { side:"u", col:1, stage:NAMES[k], fb:from(r1[i]) }));
+    out.push(...r1, ...prev);
+  }
+  for(let size = prev.length / 2 || n / 2, col = prev.length ? 2 : 0; size >= 1; size /= 2, col++){
     const now = Array.from({ length:size }, (_, i)=>match(`${block}-u${col}-${i}`, block, { side:"u", col, stage:NAMES[size], bo:size === 1 ? 5 : 3, ...(prev.length && { fa:from(prev[i * 2]), fb:from(prev[i * 2 + 1]) }) }));
     if(size === 1 && third && prev.length) out.push(match(`${block}-t`, block, { side:"t", col, stage:"Матч за 3-тє місце", fa:from(prev[0], false), fb:from(prev[1], false) }));
     out.push(...now);
@@ -85,19 +90,24 @@ function round(block, group, teams, legs = 1){
   return out;
 }
 // Формат етапу одним словом: single, double, triple, round, swiss, gsl
+/* Дві поразки без фіналу: cut раундів верхньої сітки після першого, і стільки нижньої, скільки до них належить.
+   Так грають групи: 1 означає, що з кожних чотирьох команд далі йдуть дві, 2: з кожних восьми три */
+const trim = (l, k)=>k ? l.filter(m=>m.side === "u" ? m.col <= k : m.side === "l" && m.col < k * 2).map(m=>m.side === "u" && !m.group ? { ...m, stage:`Раунд ${m.col + 1} верхньої сітки` } : m) : l;
 const format = (b)=>b.type !== "groups" ? b.type : b.mode === "double" ? "gsl" : "round";
 /* Етап турніру -> його матчі. type: single, double, triple, swiss, groups
    groups: [{ name, teams }], mode: round (кожен з кожним, legs кіл) або double (GSL: дві поразки, по 4 команди) */
 function build(b){
   if(b.type === "single") return seed(single(b.id, b.size, b.third), b.teams);
-  if(b.type === "double") return seed(double(b.id, b.size), b.teams);
+  if(b.type === "double") return seed(trim(double(b.id, b.size), b.cut), b.teams);
   if(b.type === "triple") return seed(triple(b.id, b.size), b.teams);
   if(b.type === "swiss") return seed(rounds(b.id, b.size, b.mix), b.teams);
-  return b.groups.flatMap(g=>b.mode === "double" ? seed(double(b.id, 4, { final:false, group:g.name }), g.teams) : round(b.id, g.name, g.teams, b.legs));
+  return b.groups.flatMap(g=>b.mode === "double" ? seed(trim(double(b.id, g.teams.length > 4 ? 8 : 4, { final:false, group:g.name }), b.cut), g.teams) : round(b.id, g.name, g.teams, b.legs));
 }
 // Матч, пару якого задають, коли складають етап
 const opens = (m)=>(m.side === "u" || m.side === "s") && m.col === 0;
-const seed = (l, teams = [])=>{ l.filter(opens).forEach((m, i)=>{ m.a = teams[i * 2] || ""; m.b = teams[i * 2 + 1] || ""; }); return l; };
+// Місце команди, яка починає з другого раунду
+const bye = (m)=>m.side === "u" && m.col === 1 && !m.fa && !!m.fb;
+const seed = (l, teams = [])=>{ const f = l.filter(opens); f.forEach((m, i)=>{ m.a = teams[i * 2] || ""; m.b = teams[i * 2 + 1] || ""; }); l.filter(bye).forEach((m, i)=>{ m.a = teams[f.length * 2 + i] || ""; }); return l; };
 
 const played = (m)=>m.x !== "" && m.y !== "" && +m.x !== +m.y;
 /* ---------- ШВЕЙЦАРКА ----------
@@ -162,8 +172,9 @@ function swiss(list){
   }
 }
 /* Матчі з командами, які вже відомі з попередніх результатів. ta, tb: команди, won: 1, 2 або 0
-   pa, pb: команду вписано вручну, результат попереднього матчу її не замінює */
-function resolve(matches){
+   pa, pb: команду вписано вручну, результат попереднього матчу її не замінює
+   wait: справжньої пари ще не оголошено, тому команд не показуємо. all: показати й ті, що стоять там за схемою */
+function resolve(matches, all){
   const by = new Map(matches.map(m=>[m.id, m])), ready = new Map();
   const cups = new Map();
   for(const m of matches) if(m.rec) cups.set(m.block, [...(cups.get(m.block) || []), m]);
@@ -180,11 +191,14 @@ function resolve(matches){
     ready.set(m.id, r);
     return r;
   };
-  return matches.map(m=>get(m));
+  return matches.map(m=>{
+    const r = get(m);
+    return !all && m.wait && !r.won ? { ...r, ta:m.pa || !m.fa && !m.rec ? r.ta : "", tb:m.pb || !m.fb && !m.rec ? r.tb : "" } : r;
+  });
 }
 // Команди етапу так, як вони стоять зараз: пари першого раунду могли змінити у вікні матчу
 function seeds(b, matches){
-  const list = matches.filter(m=>m.block === b.id), first = (l)=>l.filter(opens).flatMap(m=>[m.a, m.b]);
+  const list = matches.filter(m=>m.block === b.id), first = (l)=>[...l.filter(opens).flatMap(m=>[m.a, m.b]), ...l.filter(bye).map(m=>m.a)];
   if(b.type !== "groups") return first(list);
   return b.groups.map(g=>{
     const l = list.filter(m=>m.group === g.name);
