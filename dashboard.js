@@ -36,7 +36,7 @@ let db = {
 };
 const UA = require("./news-ua");
 // Джерела новин і кінцівка дописів. Поки власник не задав свій список, Telegram-канали ті самі, що в конкурентах
-const news = ()=>({ digest:true, button:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, ua:UA, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
+const news = ()=>({ digest:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, ua:UA, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
 function load(){
   try{ db = { ...db, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
   catch(e){ if(e.code !== "ENOENT"){ fs.copyFileSync(FILE, FILE + ".bad"); console.log("DASH LOAD:", e.message); } }
@@ -388,7 +388,7 @@ const POST = {
   "news-settings":async (b)=>{
     const links = (Array.isArray(b.links) ? b.links : []).slice(0, 4).map(l=>({ text:text(l?.text, 40), url:text(l?.url, 200) })).filter(l=>l.text || l.url);
     for(const l of links) if(!l.text || !/^https:\/\/\S+$/.test(l.url)) throw new Bad("Кожне посилання має назву й адресу, що починається з https://");
-    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, digest:b.digest !== false, telegram:channels(b.telegram), links,
+    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, digest:b.digest !== false, telegram:channels(b.telegram), links,
       ua:Array.isArray(b.ua) ? list(b.ua, 150, s=>s.replace(/\s+/g, " ").slice(0, 40)) : news().ua };
     save();
   },

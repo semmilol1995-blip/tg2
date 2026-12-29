@@ -30,7 +30,7 @@ let bot, photoBase64;
 // Налаштування новин із сайту; без сайту працюють типові
 const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Обговорити в чаті", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
 let settings = ()=>({}), siteUrl = ()=>"";
-const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ua:[], ...settings() });
+const cfg = ()=>({ steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ua:[], ...settings() });
 
 const warned = {};                // джерело -> уже попередили про збій
 
@@ -280,11 +280,6 @@ function caption(d){
   let body = d.text || "", html = build(body);
   for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).replace(/\{[^{}]*$/, "").trimEnd() + (body.length > over + 2 ? "…" : "");
   return html;
-}
-// Кольорова кнопка під дописом у каналі веде в чат
-function channelButtons(){
-  const chat = cfg().button && cfg().links[1];
-  return chat ? { reply_markup:{ inline_keyboard:[[{ text:chat.text, url:chat.url, style:"primary", icon_custom_emoji_id:"6019155812167981039" }]] } } : {};
 }
 // Якщо Telegram не прийме преміум-емодзі або оформлення кнопки, надсилаємо те саме у звичайному вигляді
 const simple = (markup)=>markup && { inline_keyboard:markup.inline_keyboard.map(row=>row.map(({ style, icon_custom_emoji_id, ...b })=>b)) };
@@ -686,7 +681,7 @@ async function publish(id){
   try{
     const png = await image(id);
     sending = true;
-    const m = await post(CHANNEL, png, d, channelButtons(), { filename:"news.png", contentType:"image/png" });
+    const m = await post(CHANNEL, png, d, {}, { filename:"news.png", contentType:"image/png" });
     Object.assign(d, { status:"published", publishedAt:Date.now(), postId:m.message_id });
   }catch(e){
     // відмова Telegram означає, що поста немає; обрив зв'язку нічого не гарантує
@@ -858,7 +853,15 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
+  // Разово: з допису про Dawy прибираємо кнопку й пробуємо повернути преміум-смайли. Редагування не надсилає сповіщення
+  const redo = async ()=>{
+    const d = Object.values(state.drafts).find(d=>d.postId === 3746);
+    if(!d || state.redo === "3746") return;
+    state.redo = "3746"; save();
+    const html = caption(d), m = await bot.editMessageCaption(html, { chat_id:CHANNEL, message_id:3746, parse_mode:"HTML" });
+    console.log("REDO", JSON.stringify({ sent:(html.match(/<tg-emoji/g) || []).length, kept:(m.caption_entities || []).filter(e=>e.type === "custom_emoji").length, button:!!m.reply_markup, caption:m.caption }));
+  };
+  const run = ()=>refresh().then(redo).catch(e=>console.log("REDO:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
