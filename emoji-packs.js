@@ -37,6 +37,8 @@ function start(b){
   const run = ()=>refresh().then(()=>console.log(`EMOJI: наборів ${data.sets.length}, смайлів ${all().length}`)).catch(e=>console.log("EMOJI:", e.message));
   if(!same || Date.now() - data.at > DAY) setTimeout(run, 5000).unref();
   setInterval(run, DAY).unref();
+  // Разово: які смайли в наборах, щоб знайти білі (публічні дані наборів)
+  setTimeout(()=>{ for(const s of data.sets) for(let i = 0; i < s.items.length; i += 60) console.log("SETLIST", s.name, i, s.items.slice(i, i + 60).map(x=>`${x.char}${x.mono ? "+" : "="}${x.id}`).join(" ")); }, 25000).unref();
 }
 
 const busy = {};
