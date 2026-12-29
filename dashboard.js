@@ -639,7 +639,10 @@ function start(b){
   if(!env.DASH_PASSWORD) return console.log("Дашборд вимкнено: задай DASH_PASSWORD");
   if(env.DASH_PASSWORD.length < 10) return console.log("Дашборд вимкнено: DASH_PASSWORD має бути від 10 символів");
   if(env.EDITOR_PASSWORD && !editorOn()) console.log("Вхід редактора вимкнено: EDITOR_PASSWORD має бути від 10 символів і не збігатися з DASH_PASSWORD");
-  load(); save(); sweep();
+  load();
+  // Дві кнопки в ряду вужчі, і довга назва обрізалася. Міняємо раз: далі назву в налаштуваннях вибирає власник
+  if(!db.shortChat){ for(const l of db.settings.news?.links || []) if(l.text === "Обговорити в чаті") l.text = "Наш чат"; db.shortChat = true; }
+  save(); sweep();
   autopost.configure(news, publicUrl);
   events.start();
   refreshKnown().catch(e=>console.log("DASH:", e.message));

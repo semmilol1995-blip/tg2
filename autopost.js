@@ -29,7 +29,7 @@ const MEDIA = path.join(DIR, "media");
 
 let bot, photoBase64;
 // Налаштування новин із сайту; без сайту працюють типові
-const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Обговорити в чаті", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
+const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Наш чат", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
 let settings = ()=>({}), siteUrl = ()=>"";
 const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ua:[], ...settings() });
 
@@ -281,7 +281,7 @@ function caption(d){
   };
   let body = d.text || "", html = build(body);
   for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).replace(/\{[^{}]*$/, "").trimEnd() + (body.length > over + 2 ? "…" : "");
-  return html;
+  return html.replace(/(?<![\d.,:])\d{1,3}(?: \d{3})+(?!\d)/g, n=>n.replace(/ /g, "\u00a0"));   // 1 818 368 не рветься між рядками
 }
 // Під дописом у каналі: 💬 веде в його коментарі, кольорова кнопка в чат
 function channelButtons(post){
@@ -917,6 +917,12 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
+  // Разово: коротка назва кнопки на вже опублікованих дописах
+  if(state.redo !== "short") setTimeout(async ()=>{
+    state.redo = "short"; save();
+    for(const id of [3746, 3747]) await talkButton(id);
+    console.log("SHORT", JSON.stringify([3746, 3747].map(id=>channelButtons(id).reply_markup?.inline_keyboard[0].map(b=>b.text))));
+  }, 4000);
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
