@@ -93,11 +93,12 @@ const originUrl = (d)=>d.showOrigin !== false && d.origin?.url || "", sourceUrl 
 const mainUrl = (d)=>originUrl(d) || sourceUrl(d);
 
 // Деталі й цитата одним текстом, який власник може правити
-function body(w){
+// big: новина з карткою статистики. Лише в ній пункти стають блоком із цифрами й буває рядок із серцем
+function body(w, big){
   const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
-  const call = (w.call || "").replace(/^[\s❤️—-]+/u, "").replace(/[.\s]+$/, "").slice(0, 120);
+  const call = (big && w.call || "").replace(/^[\s❤️—-]+/u, "").replace(/[.\s]+$/, "").slice(0, 120);
   const end = call && `${F.HEART} — ${call}`;
-  return [[F.points(w.text), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900), end].filter(Boolean).join("\n\n");
+  return [[big ? F.points(w.text) : w.text.replace(/__/g, "").trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900), end].filter(Boolean).join("\n\n");
 }
 // Картка «Трансфер»: лише коли названо нову команду, хай і за чутками, гравець є в базі, а команда має логотип. Інакше лишається звичайна новина
 async function transfer(w, { hero, title, lead }){
@@ -127,7 +128,10 @@ async function compose(item, force, known = recent()){
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
   if(w.card === "transfer"){ Object.assign(out, await transfer(w, out)); out.ai.body = whole(out); }
-  if(w.stats.length){ Object.assign(out, await stats(w, out)); out.ai.body = whole(out); }
+  if(w.stats.length) Object.assign(out, await stats(w, out));
+  if(out.tpl === "news20") out.text = M.fill(body(w, true), marks());
+  else out.lead = out.lead.replace(/__/g, "");
+  out.ai.body = whole(out);
   if(!out.hero && w.photo_query.trim() && !valve(item)){
     const f = await findPhoto(w.photo_query.trim().slice(0, 80), { title:out.title, text:out.text });
     if(f) Object.assign(out, { photoFile:f.file, photoMime:f.mime, credit:f.credit });
@@ -721,12 +725,12 @@ async function revise(id, now, wish){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
   if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
   // Замість смайлів Claude бачить позначки {1}, {2}, тож ваші смайли лишаються біля своїх слів
-  const { text, back } = F.park(now.body ?? placed(now)), out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:text }, wish, Y.guide(state.style, "news", false));
+  const numbers = (now.tpl || state.drafts[id]?.tpl) === "news20", { text, back } = F.park(now.body ?? placed(now)), out = await AI.revise(id && original(state.drafts[id]) || "", { title:now.title, body:text, numbers }, wish, Y.guide(state.style, "news", false));
   const d = state.drafts[id];
   if(d) d.wishes = [...(d.wishes || []), wish.slice(0, 300)].slice(-5);
   save();
-  // Список, якого до правки не було, стає блоком із цифрами, а рядок «❤️ — …» отримує преміум-серце
-  const body = (/^- /m.test(text) && !/оформ|оригінал|пункт|блок|спис/i.test(wish) ? out.body : F.points(out.body)).replace(/^❤\ufe0f? — /gmu, F.HEART + " — ");
+  // Блок із цифрами лише для картки статистики або коли власник сам просить пункти
+  const body = (numbers || /пункт|блок|цифр/i.test(wish) ? F.points(out.body) : out.body).replace(/^❤\ufe0f? — /gmu, F.HEART + " — ");
   return { ...out, body:place(id, back(body), now.showSource) };
 }
 /* Унікальна картка: складається лише за кнопкою. now: що в редакторі зараз. Повертає поля чернетки */
@@ -988,14 +992,23 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: власнику не потрібен рядок із хештегом, прибираємо його з новин, які ще чекають
-  if(state.redo !== "notag") setTimeout(async ()=>{
-    state.redo = "notag"; save();
+  // Разово: власник хоче нове оформлення лише для статистики. Звичайні новини, які вийшли в ньому й ще чекають без правок, пишемо наново
+  const boot = Date.now();
+  if(state.redo !== "plain") setTimeout(async ()=>{
+    state.redo = "plain"; save();
     for(const [id, d] of Object.entries(state.drafts)){
-      const was = d.status === "new" ? whole(d) : "", now = was.replace(/\s*\n#[\p{L}\p{N}_]+\s*$/u, "");
-      if(now === was) continue;
-      await change(id, { body:now }).catch(e=>console.log("NOTAG:", id, e.message));
-      console.log("NOTAG", id, JSON.stringify({ tpl:state.drafts[id].tpl, lines:state.drafts[id].lines, end:whole(state.drafts[id]).slice(-130) }));
+      if(d.status !== "new" || !(d.madeAt > Date.parse("2026-12-29T18:56:00Z") && d.madeAt < boot) || isSelf(d) || d.event || d.digest || !d.ai || ["news20", "own"].includes(d.tpl)) continue;
+      const touched = !!d.wishes?.length || !!Y.edit(d, { title:d.title, body:whole(d) });
+      console.log("PLAIN WAS", id, d.tpl, "touched:", touched, JSON.stringify([d.title, whole(d)]));
+      if(touched) continue;
+      try{
+        const v = await compose(d.item, true), now = state.drafts[id];
+        if(now?.status !== "new" || now.wishes?.length || Y.edit(now, { title:now.title, body:whole(now) })) continue;
+        if(v.tpl !== now.tpl) Object.assign(now, { stats:v.stats || now.stats || "" });
+        await change(id, { title:v.title, tpl:v.tpl, lines:v.lines, author:v.author, emoji:v.emoji, body:place(id, whole(v), now.showSource) });
+        Object.assign(state.drafts[id], { ai:v.ai }); save();
+        console.log("PLAIN NOW", id, v.tpl, JSON.stringify([v.title, whole(v), v.seen, d.item.body]));
+      }catch(e){ console.log("PLAIN:", id, e.message); }
     }
   }, 5000).unref();
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
