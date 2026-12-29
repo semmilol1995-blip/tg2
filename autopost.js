@@ -870,16 +870,15 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  // Разово: смайл у підписі двох дописів, що вже вийшли. Правимо від акаунта власника, бо від бота зникли б преміум-смайли
-  const redo = async ()=>{
-    if(state.redo === "sign" || !Account.status().on || Account.status().lost) return;
-    state.redo = "sign"; save();
-    for(const id of [3746, 3747]) try{
-      console.log("SIGN", id, JSON.stringify(await Account.resign(id, SIGN, cfg().links[0].text)));
-      await bot.editMessageReplyMarkup(channelButtons().reply_markup, { chat_id:CHANNEL, message_id:id }).catch(e=>console.log("SIGN BUTTON", id, e.message));
-    }catch(e){ console.log("SIGN", id, e.message); }
+  // Разово: чи є в дописів із кнопкою обговорення і як воно влаштоване
+  const probe = async ()=>{
+    if(state.redo === "talk" || !Account.status().on || Account.status().lost) return;
+    state.redo = "talk"; save();
+    for(const x of (await Account.talk([3745, 3746, 3747])).list) console.log("TALK", JSON.stringify(x));
+    const c = await bot.getChat(CHANNEL), g = c.linked_chat_id && await bot.getChat(c.linked_chat_id).catch(e=>({ error:e.message }));
+    console.log("TALK GROUP", !!c.linked_chat_id, JSON.stringify(g && { type:g.type, open:!!g.username, error:g.error }));
   };
-  const run = ()=>refresh().then(redo).catch(e=>console.log("SIGN:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(probe).catch(e=>console.log("TALK:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
   bot.getMe?.().then(me=>bot.getChatMember(CHANNEL, me.id)).then(m=>console.log("RIGHTS", m.status, "edit:", !!m.can_edit_messages)).catch(e=>console.log("RIGHTS:", e.message));

@@ -14,14 +14,6 @@ function parse(html){
   return { message, entities:entities.sort((a, b)=>a.offset - b.offset || b.length - a.length) };
 }
 
-function signed(message, entities, { char, id }, name){
-  const at = message.lastIndexOf(name), n = char.length;
-  if(at < 0 || message.slice(0, at).endsWith(char)) return null;
-  const moved = (entities || []).map(e=>{ if(e.offset >= at) e.offset += n; else if(e.offset + e.length > at) e.length += n; return e; });
-  moved.push(new Api.MessageEntityCustomEmoji({ offset:at, length:n, documentId:require("big-integer")(id) }));
-  return { message:message.slice(0, at) + char + message.slice(at), entities:moved.sort((a, b)=>a.offset - b.offset || b.length - a.length) };
-}
-
 const OPS = {
   async code(c, { phone, apiId, apiHash }){
     const r = await c.sendCode({ apiId, apiHash }, phone);
@@ -45,13 +37,12 @@ const OPS = {
     const m = c._getResponseMessage(request, await c.invoke(request), peer);
     return { id:m?.id || 0, premium:(m?.entities || []).filter(e=>e instanceof Api.MessageEntityCustomEmoji).length };
   },
-  // Ставить смайл перед підписом у дописі, що вже вийшов. Решту тексту й оформлення лишає, як є
-  async resign(c, { channel, id, emoji, name }){
-    const peer = await c.getInputEntity(channel), read = async ()=>(await c.getMessages(peer, { ids:[id] }))[0], m = await read(), next = m && signed(m.message, m.entities, emoji, name);
-    if(!next) return { skipped:true };
-    await c.invoke(new Api.messages.EditMessage({ peer, id, ...next }));
-    const now = await read();
-    return { text:now.message, premium:now.entities.filter(e=>e instanceof Api.MessageEntityCustomEmoji).length, button:!!now.replyMarkup };
+  // Обговорення дописів каналу: скільки коментарів і чи знає Telegram їхню гілку
+  async talk(c, { channel, ids }){
+    const peer = await c.getInputEntity(channel), list = [];
+    for(const m of await c.getMessages(peer, { ids })) if(m) list.push({ id:m.id, buttons:!!m.replyMarkup, comments:m.replies?.comments || false, count:m.replies?.replies ?? null,
+      ...await c.invoke(new Api.messages.GetDiscussionMessage({ peer, msgId:m.id })).then(r=>({ thread:r.messages.map(x=>x.id), open:r.chats.map(x=>!!x.username) }), e=>({ error:e.errorMessage || "?" })) });
+    return { list };
   },
   async logout(c){ await c.invoke(new Api.auth.LogOut()); return {}; }
 };
@@ -74,4 +65,4 @@ async function main({ op, session, ...args }){
 if(process.send) process.once("message", (task)=>main(task)
   .then(ok=>({ ok }), e=>({ error:{ code:e.errorMessage || "", say:e.say || "", seconds:e.seconds || 0 } }))
   .then(r=>process.send(r, ()=>process.exit(0))));
-module.exports = { parse, signed, OPS };
+module.exports = { parse, OPS };
