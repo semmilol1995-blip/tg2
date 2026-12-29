@@ -951,14 +951,16 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: правки, зроблені в каналі до того, як бот почав їх бачити
-  if(state.redo !== "seen"){
-    state.redo = "seen";
-    const d = (id)=>Object.values(state.drafts).find(d=>d.postId === id), a = d(3750), b = d(3748);
-    if(a) learnSmiles(a, placed(a).replace("*HeavyGod*", "{🇮🇱:5319215987055175301}*HeavyGod*").replace("5298573394978049023", "5415607152100285065"));
-    if(b) reedited(b, placed(b).replace("HLTV; у 29", "HLTV, у 29"));
-    save();
-  }
+  // Разово: який набір має цифри з прикладу і що зараз у чернетці про FURIA
+  if(state.redo !== "digits") setTimeout(async ()=>{
+    state.redo = "digits"; save();
+    for(const id of ["5397812857779823372", "5398016452114553838"]) try{
+      const [s] = await bot.getCustomEmojiStickers([id]), set = await bot.getStickerSet(s.set_name);
+      console.log("DIGITS", s.set_name, set.stickers.length, JSON.stringify(set.stickers.filter(x=>/^[\d#*]/.test(x.emoji)).map(x=>[x.emoji, x.custom_emoji_id])));
+    }catch(e){ console.log("DIGITS:", e.message); }
+    const [id, d] = Object.entries(state.drafts).find(([, d])=>/cs3news\/22327/.test(d.item.url || "")) || [];
+    console.log("FURIA", id, JSON.stringify(d && { ...d, item:{ ...d.item, body:undefined }, ai:undefined }));
+  }, 5000);
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
