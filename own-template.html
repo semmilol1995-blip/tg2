@@ -4,18 +4,14 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-/* майже чорне тло: колір лишається гравцям і підписам, смуги «Зебри» ледь помітні */
-body{background:#0b0811}
-.back{position:absolute;inset:0;background:
-  linear-gradient(122deg,transparent 12%,#c58bff0d 12.1%,#c58bff03 19%,transparent 19.1% 22%,#c58bff08 22.1% 23.4%,transparent 23.5% 70%,#c58bff0a 70.1%,#c58bff03 79%,transparent 79.1% 81.5%,#c58bff08 81.6% 83%,transparent 83.1%),
-  radial-gradient(ellipse 80% 34% at 50% 104%,#5a2aa84d,transparent),linear-gradient(#120c1c,#0b0811 40%)}
-/* дрібна зебра в кутах, зникає до середини */
-.back::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(122deg,#c58bff14 0 5px,transparent 5px 13px);-webkit-mask:radial-gradient(ellipse 46% 40% at 0 100%,#000,transparent),radial-gradient(ellipse 46% 40% at 100% 0,#000,transparent)}
-.bright .back{background-color:transparent}
+/* тло спільне з рештою карток (.scene у theme.css), унизу темніше, щоб плитки й підписи читалися */
+.scene{background:radial-gradient(ellipse 74% 52% at 50% 30%,#8a3be6,#4c1da6 50%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 88%)}
+.floor{height:600px;background:linear-gradient(transparent,#0b05148c 40%,#0b0514cc)}
+.title .p{background-image:linear-gradient(100deg,#c792ff,#e9d4ff)}
 .title{top:52px;font-size:66px;letter-spacing:.5px}
 .sub{top:130px;font-weight:700;font-size:28px;letter-spacing:.5px;color:#e9e2f5}
 .num3{font-family:'Anton',sans-serif;font-weight:400;line-height:1;letter-spacing:.5px}
-section h3{height:44px;font-weight:800;color:#a995cc;letter-spacing:1px;line-height:30px}
+section h3{height:44px;font-weight:800;color:#d9c4f7;letter-spacing:1px;line-height:30px}
 .body{position:relative;display:flex;flex-direction:column}
 .nm{font-weight:800;text-transform:uppercase}
 .mk{flex:none;object-fit:contain}
@@ -35,30 +31,31 @@ section h3{height:44px;font-weight:800;color:#a995cc;letter-spacing:1px;line-hei
 .who2{position:absolute;bottom:20px;transform:translateX(-50%);z-index:11;font-size:21px}
 /* блоки */
 .tls{height:100%;display:flex;flex-wrap:wrap;justify-content:center;align-content:center}
-.tile{position:relative;background:linear-gradient(160deg,#1c1428b3,#130d1db3);border:1px solid #ffffff1f;text-align:center}
+.tile{position:relative;background:linear-gradient(160deg,#1a0c33d9,#0f0620d9);border:1px solid #c58bff59;text-align:center}
 .tile .mid{display:flex;align-items:center;justify-content:center}
-.tile .label{max-width:94%;position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);min-width:72%}
+.tile .label{position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);min-width:72%}
 .tile.main{border-color:#c58bff}
 .bar{display:flex;flex-direction:column;justify-content:center;gap:10px}
 .lab{display:flex;align-items:center;gap:16px}.pt{margin-left:auto}
-.rail{height:8px;background:#ffffff14}
-.rail>i{display:block;height:100%;background:linear-gradient(90deg,#5b2bb0,#a866fa)}
-.main .rail>i{background:linear-gradient(90deg,#a866fa,#eadbff)}
-.main .nm,.main .pt,.main .pos,.main p{color:#cfa6ff}
+.rail{height:8px;background:#0b051480}
+.rail>i{display:block;height:100%;background:linear-gradient(90deg,#8f4bf0,#cfa6ff)}
+.main .rail>i{background:linear-gradient(90deg,#d9bdff,#fff)}
+.main .nm,.main .pt,.main .pos,.main p{color:#e0c6ff}
 .rank,.item,.duel{display:flex;align-items:center;gap:20px;border-top:1px solid #ffffff1a}
 .rank:first-child,.item:first-child{border-top:0}
-.pos{width:46px;text-align:center;font-size:30px;color:#8c79ad}
+.pos{width:46px;text-align:center;font-size:30px;color:#cdb2f0}
 .who{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
-.nt{font-weight:600;color:#a395bd}
-.item i{font-style:normal;width:54px;font-size:40px;color:#a866fa}.item p{font-weight:700;line-height:1.24}
+.nt{font-weight:600;color:#cdb2f0}
+.item i{font-style:normal;width:54px;font-size:40px;color:#cfa6ff}.item p{font-weight:700;line-height:1.24}
 .vs{display:flex;align-items:center;justify-content:space-between}.vs>div{display:flex;align-items:center;gap:20px;flex:1}.vs>div:last-child{justify-content:flex-end}
-.vs em{font-style:normal;font-weight:800;font-size:24px;color:#8c79ad}
-.duel{justify-content:space-between}.duel>span{text-align:left}.duel>span:last-child{text-align:right}.less{color:#8c79ad}
+.vs em{font-style:normal;font-weight:800;font-size:24px;color:#cdb2f0}
+.duel{justify-content:space-between}.duel>span{text-align:left}.duel>span:last-child{text-align:right}.less{color:#b79ade}
 .huge{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
 </style>
 </head>
 <body class="{{SCENE}}">
-<div class="back"></div>
+<div class="scene"></div>
+<div class="floor"></div>
 {{TITLE}}
 {{SUBTITLE}}
 {{PARTS}}

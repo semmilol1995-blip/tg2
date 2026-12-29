@@ -18,15 +18,17 @@ async function clean(spec){
   for(const n of (Array.isArray(hero.names) ? hero.names : []).map(n=>cut(n, 40)).filter(Boolean)){
     if(names.length < max && !names.includes(n) && await ({ team:()=>A.hasLogo(n), logos:()=>A.hasLogo(n), map:()=>A.hasMap(n), players:()=>A.findPlayer(n) })[kind]()) names.push(n);
   }
+  // Один логотип у великій рамці порожній: якщо в базі є портрети складу, стають гравці
+  const crew = kind === "logos" && names.length === 1 && await A.teamPlayers(names[0]);
   const blocks = (Array.isArray(s.blocks) ? s.blocks : []).slice(0, 3).filter(b=>b && Object.hasOwn(KINDS, b.kind)).map(b=>{
     const [min, most] = KINDS[b.kind], need = b.kind === "versus" ? ["value", "note"] : b.kind === "big" ? ["value"] : b.kind === "list" ? ["name"] : ["name", "value"];
     const items = (Array.isArray(b.items) ? b.items : []).map(x=>({ name:cut(x?.name, { list:90, tiles:30 }[b.kind] || 44), value:cut(x?.value, 14), note:cut(x?.note, b.kind === "versus" ? 14 : 30), main:!!x?.main })).filter(x=>need.every(k=>x[k])).slice(0, most);
-    return items.length < min || b.kind === "versus" && !(cut(b.left, 24) && cut(b.right, 24)) ? null : { kind:b.kind, half:!!b.half, head:cut(b.head, 40), left:cut(b.left, 24), right:cut(b.right, 24), items };
+    return items.length < min || b.kind === "versus" && !(cut(b.left, 24) && cut(b.right, 24)) ? null : { kind:b.kind, half:!!b.half && !(b.kind === "tiles" && items.length > 4), head:cut(b.head, 40), left:cut(b.left, 24), right:cut(b.right, 24), items };
   }).filter(Boolean);
   const title = cut(s.title, 60);
   if(!strip(title)) throw new SpecError("немає заголовка картки");
   if(!blocks.length) throw new SpecError("немає жодного повного блоку з даними");
-  return { title, sub:cut(s.sub, 54), scene:s.scene === "dark" ? "dark" : "bright", hero:names.length ? { kind, names, place:PLACES.includes(hero.place) ? hero.place : "top" } : { kind:"none", names:[], place:"top" }, blocks };
+  return { title, sub:cut(s.sub, 54), scene:s.scene === "dark" ? "dark" : "bright", hero:names.length ? { kind:crew ? "team" : kind, names, place:PLACES.includes(hero.place) ? hero.place : "top" } : { kind:"none", names:[], place:"top" }, blocks };
 }
 function parse(line){ try{ return JSON.parse(line); }catch(e){ throw new SpecError("опис картки пошкоджено"); } }
 // Числа на картці мають бути в самій новині. Повертає ті, яких там немає
@@ -58,7 +60,7 @@ const BLOCK = {
   tiles:{ size:(b, w)=>Math.ceil(b.items.length / colsOf(b.items.length, w)) * 178,
     draw(b, w, h){
       const n = b.items.length, c = colsOf(n, w), rows = Math.ceil(n / c), gx = c === 4 || w < 460 ? 22 : 36, cw = Math.floor(Math.min(330, (w - (c - 1) * gx) / c)) - 1, ch = Math.min(230, (h - (rows - 1) * 34) / rows);
-      return `<div class="tls" style="gap:${px(Math.max(34, Math.min(56, (h - ch * rows) / Math.max(rows - 1, 1))))} ${px(gx)}">${b.items.map(x=>`<div class="tile ${x.main ? "main" : ""}" style="width:${px(cw)};height:${px(ch - 17)}"><div class="mid" style="height:${px(ch - 34)}">${fit("num3", cw - 40, Math.min(112, (ch - 34) * .74), esc(x.value))}</div>${x.name ? label(cw - (cw < 230 ? 62 : 84), up(x.name)) : ""}</div>`).join("")}</div>`;
+      return `<div class="tls" style="gap:${px(Math.max(34, Math.min(56, (h - ch * rows) / Math.max(rows - 1, 1))))} ${px(gx)}">${b.items.map(x=>`<div class="tile ${x.main ? "main" : ""}" style="width:${px(cw)};height:${px(ch - 17)}"><div class="mid" style="height:${px(ch - 34)}">${fit("num3", cw - 40, Math.min(112, (ch - 34) * .74), esc(x.value))}</div>${x.name ? label(cw - (x.name.length > 20 ? 34 : cw < 230 ? 62 : 84), up(x.name)) : ""}</div>`).join("")}</div>`;
     } },
   bars:{ size:(b)=>b.items.length * 84,
     async draw(b, w, h){
@@ -126,11 +128,13 @@ async function build(line){
   const hw = side ? 380 : 0, bw = side ? 540 : 860, bx = side ? s.hero.place === "left" ? 480 : 60 : 110;
   let rows = rowsOf(s.blocks, bw), above = hero && !side;
   const need = ()=>rows.reduce((n, r)=>n + r.nat, 0) + (rows.length - 1) * GAP;
-  // не вміщується: спершу прибираємо героя, потім останній блок
-  if(above && need() * .8 > avail - 260 - GAP) above = false;
+  // не вміщується: спершу прибираємо останній блок, бо без людей картка порожня, і лише потім героя
+  const least = ["team", "players"].includes(s.hero.kind) ? 330 : 260, tight = ()=>need() * .8 > avail - least - GAP;
+  while(above && tight() && (rows.length > 1 || rows[0].r.length > 1)) rows = rows.length > 1 ? rows.slice(0, -1) : rowsOf([rows[0].r[0]], bw);
+  if(above && tight()) above = false;
   while(rows.length > 1 && need() * .68 > avail) rows = rows.slice(0, -1);
   const gaps = (rows.length - 1) * GAP, sum = need() - gaps;
-  const heroH = above ? Math.max(260, Math.min(470, avail - GAP - gaps - sum)) : 0, room = avail - (above ? heroH + GAP : 0) - gaps, k = Math.min(room / sum, side ? 1.7 : 1.35), used = sum * k + gaps;
+  const heroH = above ? Math.max(least, Math.min(470, avail - GAP - gaps - sum)) : 0, room = avail - (above ? heroH + GAP : 0) - gaps, k = Math.min(room / sum, side ? 1.7 : 1.35), used = sum * k + gaps;
   let y = top + (above ? heroH + GAP + (room - sum * k) / 2 : (avail - used) / 2);
   const parts = [];
   if(above) parts.push(await heroOf(s.hero, top, 960, heroH, 60));
