@@ -264,14 +264,15 @@ const BUILD = {
     const name = (lines[0] || "").trim(), rows = rowsOf(lines, 2);
     if(!name || rows.length < 2 || rows.length > 6) throw new InputError("❌ Потрібно: гравець або команда, підзаголовок, далі від 2 до 6 рядків «число підпис»");
     const p = await A.findPlayer(name);
-    const boxes = rows.map(r=>{ const [n, label] = pair(r); return `<div class="box"><span class="num2 fit" data-w="230">${esc(n)}</span><b class="fit" data-w="${p ? 214 : 250}">${esc(label)}</b></div>`; }).join("");
-    const shared = { SUBTITLE:up(lines[1]), BOXES:boxes, COLS:rows.length === 4 ? 2 : Math.min(rows.length, 3) };
-    if(p) return { ...shared, MODE:"solo", TITLE:`<span class="w">${up(p.name)}</span>`, TITLE_W:960, VISUAL:emblem(p.team) + await cutOf(p) };
-    const five = await A.teamPlayers(name);
-    if(!five) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
-    const shots = await Promise.all(five.map(x=>A.playerPhoto(x))), place = [[540, 14, 640, 5], [340, 44, 560, 4], [740, 44, 560, 4], [150, 70, 520, 3], [930, 70, 520, 3]];
-    return { ...shared, MODE:"team", TITLE:`<span class="w">${club(name)}</span>`, TITLE_W:680,
-      VISUAL:`<div class="abs cell five">${shots.map((src, i)=>src ? `<img class="cut" style="left:${place[i][0] - 60}px;--t:${place[i][1]}px;--s:${place[i][2]}px;z-index:${place[i][3]}" src="${src}">` : "").join("")}</div><img class="abs badge" src="${A.getLogo(name)}">` };
+    const boxes = rows.map(r=>{ const [n, label] = pair(r); return `<div class="box"><span class="num2 fit" data-w="230">${esc(n)}</span><b class="fit" data-w="${p ? 214 : rows.length === 4 ? 370 : 236}">${esc(label)}</b></div>`; }).join("");
+    const shared = { SUBTITLE:up(lines[1]), BOXES:boxes, COUNT:rows.length, COLS:rows.length === 4 ? 2 : Math.min(rows.length, 3) };
+    if(p) return { ...shared, MODE:"solo", SIZES:"", TITLE:`<span class="w">${up(p.name)}</span>`, TITLE_W:960, VISUAL:emblem(p.team) + await cutOf(p) };
+    const five = await A.teamPlayers(name) || [];
+    if(!five.length && !A.hasLogo(name)) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
+    const shots = await Promise.all(five.map(x=>A.playerPhoto(x))), place = [[540, -30, 720, 5], [338, -8, 640, 4], [742, -8, 640, 4], [150, 12, 590, 3], [930, 12, 590, 3]], small = rows.length > 3;
+    return { ...shared, MODE:"team", SUBTITLE:up(String(lines[1] || "").replace(/^статистика\s+/i, "")), TITLE:`<span class="w">Статистика </span><img src="${A.getLogo(name)}"><span class="p"> ${club(name)}</span>`, TITLE_W:960,
+      SIZES:small ? "--f:88px" : "--f:150px",
+      VISUAL:`<div class="abs cell five">${shots.some(Boolean) ? emblem(name) : `<img class="crest" src="${A.getLogo(name)}">`}${shots.map((src, i)=>src ? `<img class="cut" style="left:${place[i][0] - 60}px;--t:${place[i][1]}px;--s:${place[i][2]}px;z-index:${place[i][3]}" src="${src}">` : "").join("")}</div>` };
   },
 
   async news21(lines){
@@ -359,7 +360,7 @@ const FORMS = {
     fields:[F("Дата", "date"), F("Хто на картці", "hero")], rows:{ label:"Новини", cols:["Коротка новина"], min:2, max:5 } },
   news10:{ name:"Фото в рамці", group:"news", kind:"frame", photo:true, example:"ОНОВЛЕННЯ" },
   news20:{ name:"Статистика", group:"stats", kind:"lines", auto:"{0}: {1}", example:"latto\n17 місце в топ-20 HLTV 2026\n1.15 Rating 3.0\n0.73 KPR\n78.0 ADR\n75.3% KAST",
-    fields:[F("Гравець або команда", "hero"), F("Підзаголовок")], rows:{ label:"Показники", cols:["Число", "Підпис"], min:2, max:6 } },
+    fields:[F("Гравець або команда", "hero"), F("За який час", "text", { opt:true })], rows:{ label:"Показники", cols:["Число", "Підпис"], min:2, max:6 } },
   news4:{ name:"MVP", group:"stats", kind:"lines", auto:"MVP: {0}", example:"ropz\n1.42\n+18\n88.4", fields:[PLAYER, F("Рейтинг"), F("K-D"), F("ADR"), F("Підпис", "text", { opt:true })] },
   news19:{ name:"Топ-3, 4, 5", group:"stats", kind:"lines", auto:"{0}", hint:"*Слова в зірочках* стануть фіолетовими.",
     example:"ТОП-5 *за атаку*\nРейтинг гравців на T-side у 2026 році\nRating 3.0\nСтатистика: HLTV\ndonk 1.33\nZywOo 1.32\nm0NESY 1.20\nmolodoy 1.17\nKSCERATO 1.16",

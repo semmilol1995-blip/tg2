@@ -148,7 +148,7 @@ function edit(d, seed = {}){
   const root = $("form", sheet), text = $("#e-text"), view = $("#e-view"), img = $("#e-card"), err = $("#e-err");
   let planned = d?.publishAt || 0, gone = false;
   const status = (t, bad)=>{ if(!root.isConnected) return; $("#e-status").textContent = t; $("#e-status").classList.toggle("bad", !!bad); };
-  const autoTitle = ()=>{ const f = form(), v = isMatch() ? missing() ? null : cur.lines.split("\n") : data && F.ready(f, data) && data.fields; return v && f.auto ? f.auto.replace(/{(\d)}/g, (_, i)=>v[i] || "").replace(/\s*\|\s*(\d+\.\d+)/, ", $1").replace(/\*/g, "").trim().slice(0, 140) : ""; };
+  const autoTitle = ()=>{ const f = form(), v = isMatch() ? missing() ? null : cur.lines.split("\n") : data && F.ready(f, data) && data.fields; return v && f.auto ? f.auto.replace(/{(\d)}/g, (_, i)=>v[i] || "").replace(/\s*\|\s*(\d+\.\d+)/, ", $1").replace(/\*/g, "").replace(/[:\s]+$/, "").trim().slice(0, 140) : ""; };
   const missing = ()=>isMatch() ? M.missing(cur.tpl, cur.m) : "";
   const complete = ()=>isMatch() ? !missing() : data ? F.ready(form(), data) : !!cur.title.trim() && !(form().kind === "frame" && !cur.media);
 
@@ -257,7 +257,7 @@ function edit(d, seed = {}){
     if(k === cur.tpl) return;
     if(data || cur.m) kept[cur.tpl] = [cur.lines, cur.m];
     const hero = cur.hero || cur.author || (data ? data.fields[form().fields.findIndex(F.isPlayer)] || "" : "");
-    cur.tpl = k; own = 0; look = 0; [cur.lines, cur.m] = kept[k] || ["", null]; g = form().group;
+    cur.tpl = k; own = 0; look = 0; [cur.lines, cur.m] = kept[k] || [k === "news20" && from.stats || "", null]; g = form().group;
     if(!data && !cur.hero && names.includes(hero)) cur.hero = hero;
     setData();
     if(form().kind === "quote" && !cur.author) cur.author = hero;
@@ -501,7 +501,7 @@ function edit(d, seed = {}){
       else{
         const r = await api.act("draft-rewrite", { id });
         for(const k of ["tag", "title", "body", "author", "hero", "emoji", "written"]) cur[k] = r[k];
-        cur.media = r.media || ""; cur.credit = r.credit || ""; advice = r.tpl;
+        cur.media = r.media || ""; cur.credit = r.credit || ""; advice = r.tpl; from.stats = r.stats || from.stats;
       }
       if(!root.isConnected) return;
       if($("#e-wish")) $("#e-wish").value = "";

@@ -104,6 +104,15 @@ async function transfer(w, { hero, title, lead }){
   const told = !title || said(title, F.strip(lead));
   return { tpl:"news18", lines:[p.name, from || "?", to, w.move === "official" ? "Трансфер" : "Чутки"].join("\n"), lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
 }
+// Картка «Статистика»: числа, які Claude знайшов у дописі. Рядки зберігаємо для будь-якої новини, щоб картку можна було вибрати в редакторі
+async function stats(w, { hero, title, lead }){
+  const cut = (s, n)=>s.replace(/[\s|]+/g, " ").trim().slice(0, n), list = w.stats.map(x=>[cut(x.value, 12), cut(x.label, 26)]).filter(([n, l])=>/\d/.test(n) && l).slice(0, 6);
+  if(list.length < 2 || !hero || !await A.findPlayer(hero) && !A.hasLogo(hero) && !await A.teamPlayers(hero)) return {};
+  const lines = [hero, cut(w.period, 48), ...list.map(([n, l])=>`${n} | ${l}`)].join("\n");
+  if(w.card !== "stats" || list.length < 3) return { stats:lines };
+  const told = !title || said(title, F.strip(lead));      // заголовка на картці немає, подію каже перший рядок
+  return { stats:lines, tpl:"news20", lines, lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
+}
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
@@ -115,6 +124,7 @@ async function compose(item, force, known = recent()){
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
   if(w.card === "transfer"){ Object.assign(out, await transfer(w, out)); out.ai.body = whole(out); }
+  if(w.stats.length){ Object.assign(out, await stats(w, out)); out.ai.body = whole(out); }
   if(!out.hero && w.photo_query.trim() && !valve(item)){
     const f = await findPhoto(w.photo_query.trim().slice(0, 80), { title:out.title, text:out.text });
     if(f) Object.assign(out, { photoFile:f.file, photoMime:f.mime, credit:f.credit });
@@ -911,7 +921,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
   own:isOwn(d), ua:d.ua || [], video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
-  author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false, origin:d.origin || null, showOrigin:!!originUrl(d),
+  author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), stats:d.stats || "", showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false, origin:d.origin || null, showOrigin:!!originUrl(d),
   made:d.madeAt || 0, seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
   const days = Object.entries(state.usage).filter(([k])=>k.slice(0, 7) === today().slice(0, 7)).map(([, u])=>u), sum = (k)=>days.reduce((s, u)=>s + u[k], 0);
