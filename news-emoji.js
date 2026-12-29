@@ -71,4 +71,4 @@ function guide(marks){
 function fill(text, marks){
   return String(text || "").replace(/\{([^\s{}:\d][^\s{}:]{0,15})\} ?/gu, (all, char)=>{ const x = marks.free.findLast(x=>x.char === char); return x ? `{${x.char}:${x.id}}${all.endsWith(" ") ? " " : ""}` : ""; });
 }
-module.exports = { blank, learn, table, guide, fill, flag };
+module.exports = { unsigned, blank, learn, table, guide, fill, flag };

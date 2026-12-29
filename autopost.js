@@ -251,9 +251,18 @@ function onPost(m){
   if(m.forward_origin || (String(m.chat.id) !== CHANNEL && `@${m.chat.username}`.toLowerCase() !== CHANNEL.toLowerCase())) return;
   const text = m.text || m.caption, body = text && F.fromMessage(text, m.entities || m.caption_entities), d = Object.values(state.drafts).find(d=>d.postId === m.message_id);
   if(!body) return;
-  if(d) return learnSmiles(d, body);
+  if(d){ learnSmiles(d, body); return reedited(d, M.unsigned(body)); }
   const news = M.learn(state.emoji, marks(), { body, post:m.message_id, ours:false });
   if(news.length){ console.log("SMILES", m.message_id, JSON.stringify(news)); save(); }
+}
+// Слова, виправлені вже в каналі: ця правка замінює ту, яку бот запам'ятав під час публікації
+function reedited(d, body){
+  const e = Y.edit(d, { title:d.title, body:body.replace(/\u00a0/g, " ").replace(/^— /gm, "- ") }), old = state.style.edits.find(x=>x.post === d.postId);
+  if(!e || old && old.now.body === e.now.body) return;
+  if(old){ state.style.edits = state.style.edits.filter(x=>x !== old); state.style.total--; }
+  Y.remember(state.style, { ...e, post:d.postId });
+  console.log("RETEXT", d.postId);
+  save(); learn();
 }
 function forgetSmile(name){ delete state.emoji[name]; delete marks().off[name]; save(); }
 // Власник править один суцільний текст. Перший рядок зберігаємо окремо: за ним бот упізнає повтори
@@ -772,7 +781,7 @@ async function publish(id){
     throw new Error(d.error);
   }
   const e = Y.edit(d, { title:d.title, body:whole(d) });
-  if(e) Y.remember(state.style, e);
+  if(e) Y.remember(state.style, { ...e, post:d.postId });
   learnSmiles(d);
   shown(cardOf(d).key, lookOf(d));
   if(e) learn();
@@ -942,10 +951,13 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: вчимося на новинах, які вже вийшли
-  if(!state.marks) for(const d of Object.values(state.drafts).filter(d=>d.postId && d.status === "published" && !d.digest).sort((a, b)=>a.postId - b.postId)){
-    if(d.postId > 3745) console.log("SMILES WAS", d.postId, JSON.stringify({ bot:d.ai?.body, out:placed(d) }));
-    learnSmiles(d);
+  // Разово: правки, зроблені в каналі до того, як бот почав їх бачити
+  if(state.redo !== "seen"){
+    state.redo = "seen";
+    const d = (id)=>Object.values(state.drafts).find(d=>d.postId === id), a = d(3750), b = d(3748);
+    if(a) learnSmiles(a, placed(a).replace("*HeavyGod*", "{🇮🇱:5319215987055175301}*HeavyGod*").replace("5298573394978049023", "5415607152100285065"));
+    if(b) reedited(b, placed(b).replace("HLTV; у 29", "HLTV, у 29"));
+    save();
   }
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
