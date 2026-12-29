@@ -435,23 +435,16 @@ async function latest(n){
   return made;
 }
 
-// Новина, яку власник попросив переробити: відхід із команди мав бути в заголовку. Робиться один раз. Дві інші лише пробуємо написати заново й дивимося в журналі
+// Власник попросив сказати про відхід і в тексті цієї новини. Робиться один раз, картку не чіпаємо
 async function redo(){
-  if(state.redo === "262") return;
-  state.redo = "262"; save();
-  const d = state.drafts["262"], was = d && { status:d.status, tpl:d.tpl, lines:d.lines, title:d.title, lead:d.lead, text:d.text, placed:d.placed, hero:d.hero };
-  if(d?.status === "new"){
-    Object.assign(d, { tpl:"news16", lines:"", tag:"ТРАНСФЕР", title:"Dawy покинув Inner Circle", lead:"За чутками, українець [перейде] в *Astralis*", text:"", placed:false, ownLook:false });
-    d.ai = { title:d.title, body:whole(d) };
-    if(!d.hero && await A.visual({ hero:"Dawy" })) d.hero = "Dawy";
-    await chooseLook(d); save();
-    await update("262");
-  }
-  console.log("REDO", JSON.stringify({ was, now:d && { status:d.status, tpl:d.tpl, title:d.title, hero:d.hero, caption:F.plain(caption(d)) } }));
-  for(const id of ["262", "241", "240"]) if(state.drafts[id]) try{
-    const { title, lead, text, tpl, lines, tag, fixes } = await compose(state.drafts[id].item, true);
-    console.log("PROBE", id, JSON.stringify({ tpl, lines, tag, title, lead, text, fixes }));
-  }catch(e){ console.log("PROBE", id, e.message); }
+  if(state.redo === "262b") return;
+  const d = state.drafts["262"], was = d && { status:d.status, tpl:d.tpl, title:d.title, body:whole(d) };
+  state.redo = "262b";
+  const ok = d?.status === "new" && !/покинув/.test(whole(d));
+  if(ok){ Object.assign(d, { lead:"*Dawy* [покинув] *Inner Circle*. За чутками, українець перейде в *Astralis*", text:"", emoji:"", placed:false }); d.ai = { title:d.title, body:whole(d) }; }
+  save();
+  if(ok) await update("262");
+  console.log("REDO", JSON.stringify({ was, now:d && F.plain(caption(d)) }));
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
