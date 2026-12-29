@@ -38,7 +38,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), digest:{ day:"", note:"" }, talk:{} };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), digest:{ day:"", note:"" }, talk:{}, group:0 };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -286,25 +286,46 @@ function caption(d){
 // Під дописом у каналі: 💬 веде в його коментарі, кольорова кнопка в чат
 function channelButtons(post){
   const chat = cfg().button && cfg().links[1], talk = post && state.talk[post];
-  return chat ? { reply_markup:{ inline_keyboard:[[...(talk ? [{ text:"💬", url:`https://t.me/${talk.group}/${talk.id}?thread=${talk.id}` }] : []), { text:chat.text, url:chat.url, style:"primary" }]] } } : {};
+  return chat ? { reply_markup:{ inline_keyboard:[[...(talk ? [{ text:talk.count ? `💬 ${talk.count}` : "💬", url:`https://t.me/${talk.group}/${talk.id}?thread=${talk.id}` }] : []), { text:chat.text, url:chat.url, style:"primary" }]] } } : {};
 }
 // Під дописом із кнопкою Telegram ховає рядок коментарів, але копію допису в групу однаково надсилає: коментарі там.
 // Копія може прийти і до, і після того, як ми дізнаємося номер допису, тому кнопку додає той, хто прийшов другим
-let group = 0;
-const inTalk = (msg)=>!!group && msg.chat.id === group;
+const inTalk = (msg)=>!!state.group && msg.chat.id === state.group;
 async function onCopy(m){
   const from = m.sender_chat, id = m.forward_origin?.message_id || m.forward_from_message_id;
   if(!m.is_automatic_forward || !id || !from || (String(from.id) !== CHANNEL && `@${from.username}`.toLowerCase() !== String(CHANNEL).toLowerCase())) return;
   console.log("TALK", id, "public:", !!m.chat.username);
   if(!m.chat.username) return;                     // у приватній групі посилання відкриється лише її учасникам
-  state.talk[id] = { id:m.message_id, group:m.chat.username };
+  state.talk[id] = { ...state.talk[id], id:m.message_id, group:m.chat.username };
   for(const old of Object.keys(state.talk).slice(0, -50)) delete state.talk[old];
   save();
   if(Object.values(state.drafts).some(d=>d.postId === id)) await talkButton(id);
 }
+// Лічильник: рахуємо повідомлення в гілці допису, самих текстів не зберігаємо. Про видалені коментарі Telegram ботам не каже.
+// Кнопку оновлюємо не частіше ніж раз на пів хвилини, скільки б коментарів не прийшло
+const COUNT_EVERY = 30e3, SERVICE = /^(new_chat|left_chat|delete_chat|group_chat|pinned_message|message_auto_delete|video_chat|migrate_|forum_topic|general_forum|giveaway)/;
+let counting = null;
+function onComment(m){
+  if(!inTalk(m) || m.is_automatic_forward || Object.keys(m).some(k=>SERVICE.test(k))) return;
+  const root = m.message_thread_id || m.reply_to_message?.message_id, t = root && Object.values(state.talk).find(t=>t.id === root);
+  if(!t) return;
+  t.count = (t.count || 0) + 1;
+  save(); showCounts();
+}
+function showCounts(){
+  if(counting || !Object.values(state.talk).some(t=>(t.count || 0) !== (t.shown || 0))) return;
+  counting = setTimeout(async ()=>{
+    for(const [id, t] of Object.entries(state.talk)) if((t.count || 0) !== (t.shown || 0)){
+      if(Object.values(state.drafts).some(d=>d.postId === +id)) await talkButton(+id);
+      else t.shown = t.count;                      // допис власника без наших кнопок не чіпаємо
+    }
+    counting = null; save(); showCounts();
+  }, COUNT_EVERY);
+}
 async function talkButton(id){
   const { reply_markup } = channelButtons(id);
   if(!reply_markup || !state.talk[id]) return;
+  state.talk[id].shown = state.talk[id].count || 0;
   await bot.editMessageReplyMarkup(reply_markup, { chat_id:CHANNEL, message_id:id }).catch(e=>{ if(!/not modified/.test(e.message)) console.log("TALK BUTTON:", e.message); });
 }
 // Якщо Telegram не прийме преміум-емодзі або оформлення кнопки, надсилаємо те саме у звичайному вигляді
@@ -885,6 +906,7 @@ function start(b, helpers){
     bot.answerCallbackQuery(q.id, { text:("❌ " + e.message).slice(0, 190), show_alert:true }).catch(()=>{});
   }));
   bot.on("message", m=>onCopy(m).catch(e=>console.log("TALK:", e.message)));
+  bot.on("message", onComment);
   bot.on("message", m=>inTalk(m) || onMessage(m).catch(e=>{
     console.log("ADMIN:", e.message);
     bot.sendMessage(m.chat.id, "❌ " + e.message).catch(()=>{});
@@ -892,16 +914,9 @@ function start(b, helpers){
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
   // У групі коментарів бот лише слухає копії дописів каналу
-  bot.getChat?.(CHANNEL).then(c=>{ group = c.linked_chat_id; }).catch(e=>console.log("TALK:", e.message));
-  // Разово: копії дописів, які вийшли до того, як група коментарів стала публічною
-  if(state.redo !== "talk1") setTimeout(async ()=>{
-    state.redo = "talk1";
-    Object.assign(state.talk, { 3746:{ id:102809, group:"zbr4_comments" }, 3747:{ id:102817, group:"zbr4_comments" } });
-    save();
-    for(const id of [3746, 3747]) await talkButton(id);
-    const me = await bot.getMe();
-    console.log("TALK DONE", me.username, await bot.getChatMember("@zbr4_comments", me.id).then(m=>m.status, e=>e.message));
-  }, 3000);
+  bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
+  bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
+  showCounts();                                    // те, що не встигли оновити до перезапуску
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
