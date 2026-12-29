@@ -13,11 +13,11 @@ function toHtml(src, own){
     if(m && (m[2] || !own)) return `<a ${m[2] ? `href="${esc(m[2])}"` : `data-source="1" href="#"`}>${bold(m[1])}</a>`;
     return bold(p);
   }).join("");
-  const bold = (s)=>esc(s).replace(/(^|[^\p{L}\p{N}])\*(?=\S)([^*\n]*?[^*\s])\*/gu, "$1<b>$2</b>").replace(/\{([^\s{}:]{1,16}):(\d{10,25})\}/gu, (_, char, id)=>smile(id, char));
+  const bold = (s)=>esc(s).replace(/(^|[^\p{L}\p{N}_])__(?=\S)([^_\n]*[^_\s])__(?![\p{L}\p{N}_])/gu, "$1<u><b>$2</b></u>").replace(/(^|[^\p{L}\p{N}])\*(?=\S)([^*\n]*?[^*\s])\*/gu, "$1<b>$2</b>").replace(/\{([^\s{}:]{1,16}):(\d{10,25})\}/gu, (_, char, id)=>smile(id, char));
   const rows = String(src || "").split("\n");
   let html = "";
   for(let i = 0; i < rows.length; i++){
-    if(!/^>/.test(rows[i])){ html += `<div>${inline(rows[i].replace(/^[-•] /, "— ")) || "<br>"}</div>`; continue; }
+    if(!/^>/.test(rows[i])){ const r = inline(rows[i].replace(/^[-•] /, "— ")) || "<br>"; html += `<div>${/^\{[^\s{}:]+:\d{10,}\} — /u.test(rows[i]) ? `<i>${r}</i>` : r}</div>`; continue; }
     const q = [];
     while(i < rows.length && /^>/.test(rows[i])) q.push(inline(rows[i++].replace(/^> ?/, "")));
     i--;
@@ -30,27 +30,27 @@ function toMarkup(root){
   let line = [];
   const flush = (quote)=>{
     const parts = [];
-    for(const s of line){ const last = parts.at(-1); if(last && last.b === s.b && last.a === s.a) last.t += s.t; else parts.push({ ...s }); }
-    const text = parts.map(({ t, b, a })=>{
+    for(const s of line){ const last = parts.at(-1); if(last && last.b === s.b && last.u === s.u && last.a === s.a) last.t += s.t; else parts.push({ ...s }); }
+    const text = parts.map(({ t, b, u, a })=>{
       const [, l, w, r] = t.match(/^(\s*)([^]*?)(\s*)$/);
       if(!w) return t;
-      const x = b ? `*${w}*` : w;
+      const x = u ? `__${w}__` : b ? `*${w}*` : w;
       return l + (a ? `[${x}]${a === "source" ? "" : `(${a})`}` : x) + r;
     }).join("").replace(/\u00a0/g, " ").replace(/[ \t]+$/, "");
     lines.push((quote ? "> " : "") + text.replace(/^[—•] /, "- "));
     line = [];
   };
   const walk = (n, st)=>{
-    if(n.nodeName === "IMG"){ if(n.dataset.emoji) line.push({ t:`{${n.alt}:${n.dataset.emoji}}`, b:st.b, a:st.a }); return; }
-    if(n.nodeType === 3){ const t = n.data.replace(/[\n\r\u200b]+/g, ""); if(t) line.push({ t, b:st.b, a:st.a }); return; }
+    if(n.nodeName === "IMG"){ if(n.dataset.emoji) line.push({ t:`{${n.alt}:${n.dataset.emoji}}`, b:st.b, u:st.u, a:st.a }); return; }
+    if(n.nodeType === 3){ const t = n.data.replace(/[\n\r\u200b]+/g, ""); if(t) line.push({ t, b:st.b, u:st.u, a:st.a }); return; }
     if(n.nodeName === "BR") return flush(st.q);
     const block = /^(DIV|P|BLOCKQUOTE|LI|UL|OL|H\d)$/.test(n.nodeName), weight = n.style?.fontWeight;
-    const s = { b:/^(B|STRONG)$/.test(n.nodeName) || (weight ? weight === "bold" || weight >= 600 : st.b), a:n.nodeName === "A" ? n.dataset.source ? "source" : n.getAttribute("href") : st.a, q:st.q || n.nodeName === "BLOCKQUOTE" };
+    const s = { b:/^(B|STRONG)$/.test(n.nodeName) || (weight ? weight === "bold" || weight >= 600 : st.b), u:st.u || n.nodeName === "U" || /underline/.test(n.style?.textDecoration || ""), a:n.nodeName === "A" ? n.dataset.source ? "source" : n.getAttribute("href") : st.a, q:st.q || n.nodeName === "BLOCKQUOTE" };
     if(block && line.length) flush(st.q);
     n.childNodes.forEach(c=>walk(c, s));
     if(block && line.length) flush(s.q);
   };
-  root.childNodes.forEach(n=>walk(n, { b:false, a:"", q:false }));
+  root.childNodes.forEach(n=>walk(n, { b:false, u:false, a:"", q:false }));
   if(line.length) flush(false);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -139,7 +139,7 @@ function edit(d, seed = {}){
       <div class="find"><input id="e-wish" maxlength="300" aria-label="Що змінити" placeholder="Або напишіть, що змінити" enterkeyhint="send"><button class="btn" type="button" id="e-ask">Змінити</button></div>` : `<p class="soft">Потрібен ANTHROPIC_API_KEY.</p>`}
       ${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}<p>${esc(d.original)}</p>${link(source) ? `<p><a href="${link(source)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${S.can.claude ? `<button class="btn" type="button" id="e-again">Написати заново з оригіналу</button>` : ""}</details>` : ""}`)}
     </div></div>
-  <div class="ed-tools"><div class="tools" id="e-tools"><button type="button" data-mark="bold" aria-label="Жирне"><b>Ж</b></button><button type="button" data-mark="link" aria-label="Посилання">${ICON.link}</button><button type="button" data-mark="quote" aria-label="Цитата">${ICON.quote}</button><button type="button" data-mark="list" aria-label="Список">${ICON.list}</button><button type="button" data-mark="emoji" aria-label="Преміум-смайл">${ICON.smile}</button><span id="e-count"></span><button type="button" class="ok" id="e-ok">Готово</button></div>
+  <div class="ed-tools"><div class="tools" id="e-tools"><button type="button" data-mark="bold" aria-label="Жирне"><b>Ж</b></button><button type="button" data-mark="underline" aria-label="Підкреслене"><u>П</u></button><button type="button" data-mark="link" aria-label="Посилання">${ICON.link}</button><button type="button" data-mark="quote" aria-label="Цитата">${ICON.quote}</button><button type="button" data-mark="list" aria-label="Список">${ICON.list}</button><button type="button" data-mark="emoji" aria-label="Преміум-смайл">${ICON.smile}</button><span id="e-count"></span><button type="button" class="ok" id="e-ok">Готово</button></div>
     <div class="tools" id="e-link" hidden>${origin ? `<button type="button" class="ok" data-href="origin">На першоджерело</button>` : ""}${source ? `<button type="button" class="ok" data-href="source">На джерело</button>` : ""}<input id="e-url" type="url" inputmode="url" placeholder="https://" aria-label="Адреса посилання"><button type="button" class="ok" data-href="url">Додати</button><button type="button" data-href="off" aria-label="Без посилання">${ICON.close}</button></div></div>
   <div class="foot"><div class="btns" id="e-do"><button class="icon" type="button" id="e-skip" aria-label="Пропустити новину">${ICON.bin}</button><button class="btn" type="button" id="e-when"></button><button class="btn main" id="e-pub">Опублікувати</button></div>
     <div id="e-ask-pub" hidden><p>Пост одразу побачать усі підписники каналу.</p><div class="btns"><button class="btn" type="button" data-back>Ще ні</button><button class="btn main" type="button" id="e-yes">Так, опублікувати</button></div></div>
@@ -335,7 +335,7 @@ function edit(d, seed = {}){
     if(!k) return;
     text.focus();
     if(k === "emoji") return smiles();
-    if(k === "bold") document.execCommand("bold");
+    if(k === "bold" || k === "underline") document.execCommand(k);
     if(k === "quote") document.execCommand("formatBlock", false, inside("blockquote") ? "div" : "blockquote");
     if(k === "list"){
       const s = getSelection();

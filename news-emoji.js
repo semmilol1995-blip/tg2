@@ -22,6 +22,7 @@ function nameAfter(rest, known){
 function learn(names, marks, { body, was = "", accent, post = "", ours = true }){
   const text = unsigned(body), known = F.table(names), seen = new Set(), news = [], free = [];
   for(const m of text.matchAll(TOKEN)){
+    if(F.isDigit(m[1]) || F.HEART === m[0]) continue;                       // цифри пунктів і серце ставить сам бот
     const [token, char, id] = m, rest = text.slice(m.index + token.length), known0 = F.ACCENTS[char] === id;
     const name = known0 ? "" : nameAfter(rest, known), old = known.get(name);
     if(name && old?.id === id){ seen.add(name); if(marks.off[name]){ delete marks.off[name]; news.push(`${char} ${name}: знову зі смайлом`); } continue; }

@@ -1,4 +1,5 @@
 // Вигляд допису: проста розмітка -> HTML для Telegram, преміум-емодзі біля команд, гравців і турнірів
+// "> " із {смайлом} чи *жирним* це блок фактів: пункти 1, 2, 3. Рядок «{❤️:123} — …» це заклик до реакції, він іде курсивом. __підкреслене__
 // {🇺🇦:123} преміум-емодзі з цим id   *жирне*   [слово] посилання на джерело   [слово](https://…) своє посилання   "> " цитата   "- " список
 const { esc } = require("./render");
 
@@ -116,7 +117,10 @@ FISSURE ⚡️ 5406686444896935723
 Esports World Cup,EWC 🏆 5404867805419956089
 ESIC ⚡️ 5357395501832496856
 Thunderpick 🇷🇸 5422686632593627068
-Roobet Cup 🇷🇸 5422737128524126813`;
+Roobet Cup 🇷🇸 5422737128524126813
+TPick World Championship,Thunderpick World Championship 🇷🇸 5422686632593627068
+PGL Masters Bucharest 🏆 5375317232127614328
+PGL Major Singapore,PGL Singapore Major 😎 5422680830092814586`;
 
 const table = (s, event)=>s.split("\n").flatMap(l=>{
   const [, names, char, id] = l.match(/^(.+) (\S+) (\d+)$/);
@@ -142,6 +146,19 @@ function finder(names){
   const all = [...names.keys()].sort((a, b)=>b.length - a.length).map(quoteRe).join("|");
   return new RegExp(`(?<![\\p{L}\\p{N}_])(${all})(?![\\p{L}\\p{N}_])`, "gu");
 }
+// Цифри для пунктів і серце для останнього рядка, як у великих кіберспортивних каналах
+const DIGITS = ["5397812857779823372", "5397706548749309971", "5397987315056416809", "5397705590971604191", "5397998563575762896", "5395726908128270352", "5395398755446985869", "5395873662865810099", "5395655349678153816"], HEART = "{❤️:5222069393097245766}";
+const CALL = /^\{[^\s{}:]{1,16}:\d{10,25}\} — /u, isDigit = (char)=>/\u20e3/.test(char);
+// Список фактів -> блок із пронумерованими пунктами. Довгі пункти розділяє порожній рядок, а короткі рядки на зразок «мапа: число» йдуть без цифр
+function points(text){
+  return text.replace(/(?:^[-•] .+(?:\n+(?=[-•] )|$)){2,}/gm, (list)=>{
+    const rows = list.trim().split(/\n+/).map(r=>r.replace(/^[-•] /, "").trim()), num = rows.length <= DIGITS.length && rows.some(r=>r.length > 60 || r.includes("*"));
+    return "\n" + rows.map((r, i)=>`> ${num ? `{${i + 1}️⃣:${DIGITS[i]}}` : "—"} ${r}`).join(rows.some(r=>r.length > 60) ? "\n> \n" : "\n") + "\n";
+  }).replace(/\n{3,}/g, "\n\n").trim();
+}
+// Жирне, всередині якого є посилання чи підкреслене, ділимо на частини: інакше зірочки лишилися б без пари
+const tidy = (s)=>s.replace(/(?<![\p{L}\p{N}])\*(?=\S)([^*\n]*[^*\s])\*/gu, (all, x)=>!/\[[^\]]+\]|__[^_]+__/.test(x) ? all
+  : x.split(/(\[[^\]]+\](?:\([^\s()]+\))?|__[^_\n]+__)/).map((p, i)=>i % 2 ? p[0] === "[" ? p.replace(/^\[([^\]]+)\]/, "[*$1*]") : p : p.replace(/^(\s*)([^]*?)(\s*)$/, (_, a, w, b)=>a + (/[\p{L}\p{N}]/u.test(w) ? `*${w}*` : w) + b)).join(""));
 const EVENT_TAIL = /^(?:(?: (?:Season|Stage) \d+)|(?: [A-Z][\p{L}\d'-]*)|(?: 20\d\d))*/u;   // «PGL Bucharest 2026» виділяємо цілком
 
 // names: додані власником емодзі { назва: { char, id } } поверх стандартних
@@ -149,6 +166,7 @@ const EVENT_TAIL = /^(?:(?: (?:Season|Stage) \d+)|(?: [A-Z][\p{L}\d'-]*)|(?: 20\
 // placed: смайли й жирне вже розставлені, виводимо текст точно таким, яким його бачить власник
 function formatter({ url = "", names = {}, own = false, placed = false } = {}){
   const known = allNames(names), re = finder(known), used = new Set();
+  let loud = true;                                  // у блоці фактів жирним стоїть головна думка, а не кожна назва
   // Назви в тексті: емодзі при першій згадці, жирний завжди
   const words = (s, bold)=>s.split(new RegExp(`(${TOKEN.source})`, "u")).length > 1 || placed ? marked(s, bold) : named(s, bold);
   const named = (s, bold, bare)=>{
@@ -161,7 +179,7 @@ function formatter({ url = "", names = {}, own = false, placed = false } = {}){
         const tail = s.slice(m.index + name.length).match(EVENT_TAIL)[0], next = tail.search(re);   // не забираємо сусідню команду
         name += next < 0 ? tail : tail.slice(0, next).trimEnd();
       }
-      out += esc(s.slice(at, m.index)) + (used.has(k.id) || k.mute || bare && !s.slice(0, m.index).trim() ? "" : tg(k)) + (bold ? esc(name) : `<b>${esc(name)}</b>`);
+      out += esc(s.slice(at, m.index)) + (used.has(k.id) || k.mute || bare && !s.slice(0, m.index).trim() ? "" : tg(k)) + (bold || !loud ? esc(name) : `<b>${esc(name)}</b>`);
       used.add(k.id);
       at = m.index + name.length;
     }
@@ -169,19 +187,26 @@ function formatter({ url = "", names = {}, own = false, placed = false } = {}){
   };
   // Поруч зі смайлом власника свій уже не додаємо
   const marked = (s, bold)=>{
-    let out = "", at = 0;
+    let out = "", at = 0, by = false;                // by: щойно стояв смайл, а не цифра пункту
     const plain = (x, bare)=>placed ? esc(x) : named(x, bold, bare);
-    for(const m of s.matchAll(TOKENS)){ out += plain(s.slice(at, m.index), at > 0) + tg({ char:m[1], id:m[2] }); used.add(m[2]); at = m.index + m[0].length; }
-    return out + plain(s.slice(at), at > 0);
+    for(const m of s.matchAll(TOKENS)){ out += plain(s.slice(at, m.index), by) + tg({ char:m[1], id:m[2] }); used.add(m[2]); by = !isDigit(m[1]); at = m.index + m[0].length; }
+    return out + plain(s.slice(at), by);
   };
-  const bolds = (s, bold)=>s.split(/((?<![\p{L}\p{N}])\*(?=\S)[^*\n]*?[^*\s]\*)/u).map((p, i)=>i % 2 ? bold ? words(p.slice(1, -1), true) : `<b>${words(p.slice(1, -1), true)}</b>` : words(p, bold)).join("");
-  const line = (s, bold = false)=>s.split(/(\[[^\s[\]][^[\]\n]{0,159}\](?:\(https?:\/\/[^\s()]+\))?)/).map((p, i)=>{
+  const bolds = (s, bold)=>s.split(/(?<![\p{L}\p{N}_])__(?=\S)([^_\n]*[^_\s])__(?![\p{L}\p{N}_])/u).map((p, i)=>i % 2 ? `<u>${bold ? words(p.replace(/\*/g, ""), true) : `<b>${words(p.replace(/\*/g, ""), true)}</b>`}</u>` : strong(p, bold)).join("");
+  const strong = (s, bold)=>s.split(/((?<![\p{L}\p{N}])\*(?=\S)[^*\n]*?[^*\s]\*)/u).map((p, i)=>i % 2 ? bold ? words(p.slice(1, -1), true) : `<b>${words(p.slice(1, -1), true)}</b>` : words(p, bold)).join("");
+  const line = (s, bold = false)=>tidy(s).split(/(\[[^\s[\]][^[\]\n]{0,159}\](?:\(https?:\/\/[^\s()]+\))?)/).map((p, i)=>{
     if(!(i % 2)) return bolds(p, bold);
     const [, word, link] = p.match(/^\[(.+?)\](?:\((.+)\))?$/), to = link || (own ? "" : url);
     return to ? `<a href="${esc(to)}">${bolds(word, bold)}</a>` : bolds(own ? p : word, bold);
   }).join("");
   const quote = (rows)=>{
     const s = rows.join("\n").trim();
+    if(!/^«/.test(s) && /^(\{|— )|\*|__/m.test(s)){
+      loud = false;
+      const out = s.split("\n").map(r=>{ used.clear(); return line(r); }).join("\n");
+      loud = true; used.clear();
+      return `<blockquote>${out}</blockquote>`;
+    }
     return `<blockquote${s.length > 350 ? " expandable" : ""}><i>${tokens(s.replace(/\*/g, ""))}</i></blockquote>`;   // довгу цитату Telegram згортає
   };
   function text(src){
@@ -192,7 +217,8 @@ function formatter({ url = "", names = {}, own = false, placed = false } = {}){
         while(i < rows.length && /^>/.test(rows[i])) q.push(rows[i++].replace(/^> ?/, ""));
         i--;
         out.push(quote(q));
-      }else if(!placed && !TOKEN.test(rows[i]) && /^>/.test(rows[i + 1] || "") && /^[^\s:][^:]{0,40}:\s*$/.test(rows[i].replace(/\*/g, ""))) out.push(`${accent("📰")}<b>${esc(rows[i].replace(/\*/g, "").trim())}</b>`);   // чия цитата
+      }else if(CALL.test(rows[i])) out.push(`<i>${line(rows[i])}</i>`);
+      else if(!placed && !TOKEN.test(rows[i]) && /^>/.test(rows[i + 1] || "") && /^[^\s:][^:]{0,40}:\s*$/.test(rows[i].replace(/\*/g, ""))) out.push(`${accent("📰")}<b>${esc(rows[i].replace(/\*/g, "").trim())}</b>`);   // чия цитата
       else out.push(line(rows[i].replace(/^[-•] /, "— ")));
     }
     return out.join("\n");
@@ -203,7 +229,7 @@ function formatter({ url = "", names = {}, own = false, placed = false } = {}){
 const unesc = (s)=>s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 function toMarkup(html, url){
   return html.replace(/<blockquote[^>]*>([^]*?)<\/blockquote>/g, (_, q)=>q.split("\n").map(l=>"> " + l).join("\n"))
-    .replace(/<tg-emoji emoji-id="(\d+)">([^<]*)<\/tg-emoji>/g, "{$2:$1}").replace(/<\/?i>/g, "").replace(/<\/?b>/g, "*")
+    .replace(/<tg-emoji emoji-id="(\d+)">([^<]*)<\/tg-emoji>/g, "{$2:$1}").replace(/<\/?i>/g, "").replace(/<u>(?:<b>)?([^]*?)(?:<\/b>)?<\/u>/g, "__$1__").replace(/<\/?b>/g, "*")
     .replace(/<a href="([^"]*)">([^]*?)<\/a>/g, (_, to, w)=>`[${w}]${unesc(to) === url ? "" : `(${to})`}`)
     .replace(/^— /gm, "- ").split("\n").map(unesc).join("\n");
 }
@@ -223,6 +249,7 @@ function linkWord(html, url){
   for(const m of html.matchAll(/<(\/?)([\w-]+)[^>]*>|&[#\w]+;|[\p{L}\p{N}](?:[\p{L}\p{N}'’ʼ-]*[\p{L}\p{N}])?/gu)){
     if(m[2]){ if(m[2] in open) open[m[2]] += m[1] ? -1 : 1; if(m[1] && m[2] === "a"){ after = true; words.forEach(w=>{ w.after = false; }); } continue; }
     if(m[0][0] === "&" || open.a || open["tg-emoji"] || !/\p{L}{3}/u.test(m[0])) continue;
+    if(html[m.index - 1] === "#") continue;         // хештег
     const w = m[0], ua = /^[а-яіїєґ'’ʼ-]{5,}$/.test(w) && !DULL.has(w);
     words.push({ w, at:m.index, after, rank:open.blockquote ? 0 : !ua ? 1 : /([аиіоуюяе]в|[аиіоуюяе]л[аои]|вся|л[аои]ся|[ую]ть|[ую]ться|[иї]ть|[иї]ться)$/.test(w) ? 3 : /(ий|ій|ого|ому|их|іх|ої|ше|че)$/.test(w) ? 1.5 : 2 });
   }
@@ -243,11 +270,12 @@ function fromMessage(text, entities = []){
     if(to <= from) continue;
     if(/blockquote/.test(e.type)){ add(from, "> ", true); for(let i = from; i < to; i++) if(text[i] === "\n") add(i + 1, "> ", true); }
     else if(e.type === "text_link"){ add(from, "["); add(to, `](${e.url})`, true); }
+    else if(e.type === "underline"){ add(from, "__"); add(to, "__", true); }
     else if(e.type === "bold"){ let i = from; for(const line of text.slice(from, to).split("\n")){ if(line.trim()){ add(i, "*"); add(i + line.trimEnd().length, "*", true); } i += line.length + 1; } }
   }
   let out = "";
   for(let i = 0; i <= text.length; i++) out += (put.get(i) || "") + (text[i] || "");
-  return out;
+  return out.replace(/(?:\*__|__\*)([^*_\n]+)(?:\*__|__\*)/g, "__$1__");
 }
 
-module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), fromMessage, table:allNames, linkWord, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
+module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), points, HEART, isDigit, fromMessage, table:allNames, linkWord, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };

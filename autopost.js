@@ -94,7 +94,9 @@ const mainUrl = (d)=>originUrl(d) || sourceUrl(d);
 // Деталі й цитата одним текстом, який власник може правити
 function body(w){
   const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
-  return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
+  const call = (w.call || "").replace(/^[\s❤️—-]+/u, "").replace(/[.\s]+$/, "").slice(0, 120), hashtag = (w.hashtag || "").trim().match(/^#[\p{L}\p{N}_]{3,30}$/u)?.[0];
+  const end = [call && `${F.HEART} — ${call}`, hashtag].filter(Boolean).join("\n\n");
+  return [[F.points(w.text), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900), end].filter(Boolean).join("\n\n");
 }
 // Картка «Трансфер»: лише коли названо нову команду, хай і за чутками, гравець є в базі, а команда має логотип. Інакше лишається звичайна новина
 async function transfer(w, { hero, title, lead }){
@@ -110,7 +112,7 @@ async function stats(w, { hero, title, lead }){
   if(list.length < 2 || !hero || !await A.findPlayer(hero) && !A.hasLogo(hero) && !await A.teamPlayers(hero)) return {};
   const lines = [hero, cut(w.period, 48), ...list.map(([n, l])=>`${n} | ${l}`)].join("\n");
   if(w.card !== "stats" || list.length < 3) return { stats:lines };
-  const told = !title || said(title, F.strip(lead));      // заголовка на картці немає, подію каже перший рядок
+  const told = !title || said(title, `${F.strip(lead)} ${lines}`);      // заголовка на картці немає, подію каже перший рядок
   return { stats:lines, tpl:"news20", lines, lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
 }
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
@@ -722,7 +724,9 @@ async function revise(id, now, wish){
   const d = state.drafts[id];
   if(d) d.wishes = [...(d.wishes || []), wish.slice(0, 300)].slice(-5);
   save();
-  return { ...out, body:place(id, back(out.body), now.showSource) };
+  // Список, якого до правки не було, стає блоком із цифрами, а рядок «❤️ — …» отримує преміум-серце
+  const body = (/^- /m.test(text) && !/оформ|оригінал|пункт|блок|спис/i.test(wish) ? out.body : F.points(out.body)).replace(/^❤\ufe0f? — /gmu, F.HEART + " — ");
+  return { ...out, body:place(id, back(body), now.showSource) };
 }
 // Чернетка з турніру (events.js): створюється й оновлюється без повідомлення в чат. Уже надіслану лише перемальовуємо.
 async function quiet(id, v){
@@ -961,15 +965,14 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: який набір має цифри з прикладу і що зараз у чернетці про FURIA
-  if(state.redo !== "digits") setTimeout(async ()=>{
-    state.redo = "digits"; save();
-    for(const id of ["5397812857779823372", "5398016452114553838"]) try{
-      const [s] = await bot.getCustomEmojiStickers([id]), set = await bot.getStickerSet(s.set_name);
-      console.log("DIGITS", s.set_name, set.stickers.length, JSON.stringify(set.stickers.filter(x=>/^[\d#*]/.test(x.emoji)).map(x=>[x.emoji, x.custom_emoji_id])));
-    }catch(e){ console.log("DIGITS:", e.message); }
-    const [id, d] = Object.entries(state.drafts).find(([, d])=>/cs3news\/22327/.test(d.item.url || "")) || [];
-    console.log("FURIA", id, JSON.stringify(d && { ...d, item:{ ...d.item, body:undefined }, ai:undefined }));
+  // Разово: як нове оформлення виходить на справжніх новинах. Лише в журнал, чернетки не змінюються
+  if(state.redo !== "format") setTimeout(async ()=>{
+    state.redo = "format"; save();
+    const l = Object.entries(state.drafts).filter(([, d])=>d.item.telegram && d.item.body?.length > 200).slice(-6).map(x=>x[0]);
+    for(const id of [...new Set(["290", ...l])].slice(0, 5)) if(state.drafts[id]) try{
+      const d = state.drafts[id], v = await compose(d.item, true);
+      console.log("PROBE", id, JSON.stringify({ src:d.item.body, title:v.title, tpl:v.tpl, lead:v.lead, text:v.text, emoji:v.emoji }));
+    }catch(e){ console.log("PROBE", id, e.message); }
   }, 5000);
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
