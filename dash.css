@@ -660,6 +660,12 @@ td .film{width:auto;margin:0}
 .keys .ed .foot{padding-bottom:10px}
 .keys dialog :is(input,textarea){scroll-margin:48px 0 16px}
 .tight .ed .foot:not(:focus-within){display:none}
+/* айпад: над клавіатурою мало місця, тож поки пишуть текст, картка поступається йому */
+@media(min-width:700px){
+  .tight dialog.wide{height:calc(var(--h,100dvh) - var(--gap) - 8px);margin-top:var(--gap)}
+  .tight .ed .top{padding-block:6px}
+  .tight .ed[data-mode=text] :is(.shot,.chips){display:none}
+}
 @media(max-width:699px){
   .keys dialog{border-bottom:0;box-shadow:0 160px 0 var(--side)}
   .tight .ed[data-mode=side] :is(.shot,.ed-pen){display:none}
