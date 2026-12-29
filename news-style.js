@@ -4,7 +4,7 @@ const F = require("./news-format");
 const KEEP = 40, SHOW = 6, RULES = 12;
 const blank = ()=>({ rules:[], dropped:[], edits:[], total:0 });
 // Порівнюємо слова, а не оформлення: смайли, жирне й посилання сюди не входять
-const words = (s)=>F.strip(s).replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1").replace(/[*[\]]/g, "").replace(/^> ?/gm, "").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
+const words = (s)=>F.strip(s).replace(/\p{RI}{2}|\p{Extended_Pictographic}[\u200d\ufe0f\u{e0020}-\u{e007f}\p{Extended_Pictographic}\p{Emoji_Modifier}]*/gu, "").replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1").replace(/[*[\]]/g, "").replace(/^> ?/gm, "").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").trim();
 const same = (a, b)=>words(a) === words(b);
 const cut = (s)=>words(s).slice(0, 700);
 
