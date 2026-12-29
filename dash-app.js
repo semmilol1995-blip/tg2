@@ -486,7 +486,7 @@ try{ root.classList.toggle("rail", !!localStorage.getItem("dash-rail")); }catch(
 const probe = document.createElement("i");
 probe.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top)";
 document.body.append(probe);
-let keys = false, tries = 0;
+let keys = false, tries = 0, seen = 0;
 const isShort = ()=>{
   const tall = innerHeight > innerWidth, lost = Math[tall ? "max" : "min"](screen.width, screen.height) - root.clientHeight;
   return !!navigator.standalone && probe.offsetHeight > 20 && lost > 20 && lost <= 100;
@@ -500,6 +500,28 @@ function heal(){
   scrollTo(0, y);
   requestAnimationFrame(()=>{ if(!isShort()) tries = 0; fit(); });
 }
+// Рядок, у якому зараз пишуть. На порожньому рядку браузер не дає координат курсора, тоді беремо сам рядок
+function caret(f){
+  if(!f.isContentEditable) return f.getBoundingClientRect();
+  const s = getSelection(), n = s.focusNode;
+  if(!n || !f.contains(n)) return null;
+  const r = document.createRange(); r.setStart(n, s.focusOffset);
+  const b = r.getClientRects()[0];
+  if(b?.height) return b;
+  const el = n.nodeType === 1 ? n.childNodes[Math.min(s.focusOffset, n.childNodes.length - 1)] || n : n.parentElement;
+  return (el.nodeType === 1 ? el : el.parentElement).getBoundingClientRect();
+}
+// Поки відкрита клавіатура, цей рядок має лишатися у видимій частині вікна
+function reveal(){
+  const f = document.activeElement;
+  if(!keys || !sheet.contains(f) || !(f.isContentEditable || f.matches("input,textarea"))) return;
+  let box = f.parentElement;
+  while(box !== sheet && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+  const c = caret(f), b = box.getBoundingClientRect(), gap = 14;
+  if(!c) return;
+  if(c.top < b.top + gap || c.height > b.height - 2*gap) box.scrollTop += c.top - b.top - gap;
+  else if(c.bottom > b.bottom - gap) box.scrollTop += c.bottom - b.bottom + gap;
+}
 function fit(){
   if(!vv || vv.scale > 1.01) return;
   const was = keys;
@@ -507,11 +529,15 @@ function fit(){
   root.style.setProperty("--h", vv.height + "px"); root.style.setProperty("--y", vv.offsetTop + "px");
   root.classList.toggle("keys", keys); root.classList.toggle("tight", keys && vv.height < 560);
   root.classList.toggle("short", isShort());
-  const f = document.activeElement;
-  if(keys && !was && sheet.contains(f) && f.matches("input,textarea")) f.scrollIntoView({ block:"nearest" });
+  // iOS ще трохи рухає вікно, поки клавіатура виїжджає, тому перевіряємо двічі
+  if(keys && Math.abs(vv.height - seen) > 1){ reveal(); setTimeout(reveal, 350); }
+  seen = vv.height;
   if(was && !keys) setTimeout(heal, 200);
 }
 vv?.addEventListener("resize", fit); vv?.addEventListener("scroll", fit); addEventListener("resize", fit);
+document.addEventListener("selectionchange", ()=>{ if(document.activeElement?.isContentEditable) reveal(); });
+sheet.addEventListener("input", (e)=>{ if(e.target.isContentEditable) reveal(); });
+sheet.addEventListener("focusin", ()=>requestAnimationFrame(reveal));
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) setTimeout(()=>{ fit(); heal(); }, 300); });
 fit(); setTimeout(heal, 500);
 function open(title, html, submit, label){
