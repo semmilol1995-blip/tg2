@@ -870,15 +870,18 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  // Разово: чи є в дописів із кнопкою обговорення і як воно влаштоване
+  // Разово: чи є в групі гілки дописів 3746 і 3747 і чи лишає Telegram преміум-іконку на кнопці
   const probe = async ()=>{
-    if(state.redo === "talk" || !Account.status().on || Account.status().lost) return;
-    state.redo = "talk"; save();
-    for(const x of (await Account.talk([3745, 3746, 3747])).list) console.log("TALK", JSON.stringify(x));
-    const c = await bot.getChat(CHANNEL), g = c.linked_chat_id && await bot.getChat(c.linked_chat_id).catch(e=>({ error:e.message }));
-    console.log("TALK GROUP", !!c.linked_chat_id, JSON.stringify(g && { type:g.type, open:!!g.username, error:g.error }));
+    if(state.redo === "threads" || !Account.status().on || Account.status().lost) return;
+    state.redo = "threads"; save();
+    const r = await Account.threads([3745, 3746, 3747], cfg().links[1].url);
+    console.log("THREADS", JSON.stringify({ linked:r.linked, open:!!r.name, same:r.same, join:r.join, list:Object.entries(r.list).map(([k, v])=>[k, v.count]) }));
+    const { reply_markup } = channelButtons(); if(!reply_markup) return;
+    const b = { ...reply_markup.inline_keyboard[0][0], icon_custom_emoji_id:"6019155812167981039" };
+    const m = await bot.editMessageReplyMarkup({ inline_keyboard:[[b]] }, { chat_id:CHANNEL, message_id:3747 }).catch(e=>({ error:e.message }));
+    console.log("ICON", m.error || JSON.stringify(m.reply_markup));
   };
-  const run = ()=>refresh().then(probe).catch(e=>console.log("TALK:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(probe).catch(e=>console.log("THREADS:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
   bot.getMe?.().then(me=>bot.getChatMember(CHANNEL, me.id)).then(m=>console.log("RIGHTS", m.status, "edit:", !!m.can_edit_messages)).catch(e=>console.log("RIGHTS:", e.message));
