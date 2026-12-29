@@ -965,15 +965,15 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: як нове оформлення виходить на справжніх новинах. Лише в журнал, чернетки не змінюються
-  if(state.redo !== "format") setTimeout(async ()=>{
-    state.redo = "format"; save();
-    const l = Object.entries(state.drafts).filter(([, d])=>d.item.telegram && d.item.body?.length > 200).slice(-6).map(x=>x[0]);
-    for(const id of [...new Set(["290", ...l])].slice(0, 5)) if(state.drafts[id]) try{
-      const d = state.drafts[id], v = await compose(d.item, true);
-      console.log("PROBE", id, JSON.stringify({ src:d.item.body, title:v.title, tpl:v.tpl, lead:v.lead, text:v.text, emoji:v.emoji }));
-    }catch(e){ console.log("PROBE", id, e.message); }
-  }, 5000);
+  // Разово: власник попросив переробити новину про FURIA. Якщо він уже змінив її сам, не чіпаємо
+  if(state.redo !== "furia") setTimeout(async ()=>{
+    state.redo = "furia"; save();
+    const d = state.drafts["290"];
+    if(d?.status !== "new" || !/^Наближаємо фінішну/.test(whole(d))) return console.log("FURIA: пропускаємо", d?.status);
+    const body = `{🔥:${F.ACCENTS["🔥"]}} *Рік добігає кінця*, і завершує його __на першому місці в усіх рейтингах__ *FURIA*\n\n` + F.points("- *Цього року FURIA перемогли на:* TPick World Championship, PGL Masters Bucharest, BLAST Rivals Season 2 і, головне, на PGL Major Singapore\n- *Ще двічі команда дійшла до фіналу*, де посіла друге місце\n- FURIA зіграли *аж на 20 турнірах за рік*, тож відпочивати гравцям було ніколи") + `\n\n${F.HEART} — якщо віриш, що наступного року вони збудують власну еру\n\n#ПідсумкиРоку`;
+    await change("290", { tpl:"news20", lines:"FURIA\nза 2026 рік\n246 | мап зіграно\n145 | перемог\n101 | поразка\n59% | вінрейт\n1.06 | загальне K/D\n1.07 | рейтинг 3.0", body:place("290", body, d.showSource) });
+    console.log("FURIA:", JSON.stringify({ tpl:state.drafts["290"].tpl, body:placed(state.drafts["290"]) }));
+  }, 5000).unref();
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
