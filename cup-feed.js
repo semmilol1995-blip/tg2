@@ -87,7 +87,8 @@ const calendar = (today)=>plans.filter(c=>c.end >= today);
 /* Свіжий календар лежить в окремій гілці cup-calendar: його оновлення не перезапускає бота. Немає гілки або файл зламаний: працює той, що в коді */
 const FRESH = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/cup-calendar/cup-calendar.json";
 const good = (c)=>/^cal-[\w-]{1,40}$/.test(c?.id) && typeof c.name === "string" && c.name === text(c.name) && c.name && [1, 2].includes(c.tier) && date(c.start) === c.start && date(c.end) === c.end && c.start && c.start <= c.end
-  && (c.count === undefined || c.count >= 0 && c.count <= 64) && ["aka", "teams"].every(k=>c[k] === undefined || Array.isArray(c[k]) && c[k].length <= 64 && c[k].every(t=>typeof t === "string" && t && t.length <= 60)) && ["", undefined, "single", "double", "triple", "round", "swiss", "gsl"].includes(c.format);
+  && (c.count === undefined || c.count >= 0 && c.count <= 64) && ["aka", "teams"].every(k=>c[k] === undefined || Array.isArray(c[k]) && c[k].length <= 64 && c[k].every(t=>typeof t === "string" && t && t.length <= 60)) && ["", undefined, "single", "double", "triple", "round", "swiss", "gsl"].includes(c.format)
+  && (c.stages === undefined || Array.isArray(c.stages) && c.stages.length <= 4 && c.stages.every(s=>["swiss", "gsl", "single", "double"].includes(s?.type) && (s.size === undefined || [4, 8, 16, 32].includes(s.size))));
 async function refresh(){
   if(Date.now() - plansAt < 6 * 3600e3) return;
   plansAt = Date.now();
