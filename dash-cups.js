@@ -6,7 +6,7 @@ const store = window.cupStore = { cups:[], pool:[], at:0, zone:"kyiv", load:null
 
 window.cupsPage = (app)=>{
 const { $, esc, api, sheet, toast, ICON } = app;
-let id = "", view = "days", busy = false;
+let id = "", view = "days", busy = false, when = "now", tier = 0;
 
 const cup = ()=>store.cups.find(c=>c.id === id);
 const known = ()=>app.state()?.known.clubs || [];
@@ -41,7 +41,7 @@ const formatOf = (c)=>c?.blocks[0] ? K.format(c.blocks[0]) : c?.format || "";
 store.load = async (force)=>{
   if(!force && Date.now() - store.at < 60e3) return store.cups;
   store.at = Date.now();
-  try{ const r = await api.act("cups"); store.cups = r.cups; store.zone = r.zone; store.pool = r.pool; }catch(e){ store.at = 0; throw e; }
+  try{ const r = await api.act("cups"); store.cups = r.cups; store.zone = r.zone; store.pool = r.pool; store.feed = r.feed; }catch(e){ store.at = 0; throw e; }
   return store.cups;
 };
 // Чинний пул мап без турніру: його міняють у вето
@@ -50,7 +50,7 @@ store.setPool = (maps)=>{ store.pool = [...maps]; api.act("pool-save", { maps })
 async function save(change, c = cup()){
   const next = structuredClone(c);
   change(next);
-  const r = await api.act("cup-save", next), i = store.cups.findIndex(x=>x.id === r.cup.id);
+  const r = await api.act("cup-save", next).catch(async (e)=>{ if(/щойно оновився/.test(e.message)) await store.load(true).catch(()=>{}); throw e; }), i = store.cups.findIndex(x=>x.id === r.cup.id);
   if(i < 0) store.cups.unshift(r.cup); else store.cups[i] = r.cup;
   if(r.notes.length) toast(r.notes.join(" "));
   draw();
@@ -60,8 +60,10 @@ async function save(change, c = cup()){
 /* ---------- ВИГЛЯД ---------- */
 const side = (t, score, won, lost)=>`<div class="side ${won ? "up" : ""} ${lost || !t ? "off" : ""}">${t ? logo(t) : "<i></i>"}<span>${esc(t || "TBD")}</span><em>${esc(score)}</em></div>`;
 const sides = (m)=>`<div class="sides">${side(m.ta, m.won ? m.x : "", m.won === 1, m.won === 2)}${side(m.tb, m.won ? m.y : "", m.won === 2, m.won === 1)}</div>`;
-const row = (m, date)=>`<button class="rowline" type="button" data-cup-match="${esc(m.id)}"><time>${date && m.day ? show(m.day, { day:"2-digit", month:"2-digit" }) : m.time || "–"}</time>${sides(m)}<small class="soft">${esc(m.stage)}${m.stage ? "<br>" : ""}bo${m.bo}</small></button>`;
-const node = (m)=>`<div class="slot"><button class="node" type="button" data-cup-match="${esc(m.id)}">${sides(m)}<small class="soft">${m.day ? `${show(m.day, { day:"numeric", month:"short" })}, ${m.time || "час?"}` : "Час не вказано"}, bo${m.bo}${m.pa || m.pb ? ", вручну" : ""}</small></button></div>`;
+/* Кнопка поста поруч із матчем: до гри афіша, після гри результат. Рядки картки складає draft, відкриває dash-app.js */
+const poster = (m)=>m.cupId && m.ta && m.tb ? `<button class="btn sm" type="button" data-do="cup-post" data-v="${m.won ? "news7" : "news25"} ${esc(m.cupId)} ${esc(m.id)}">${m.won ? "Результат" : "Афіша"}</button>` : "";
+const row = (m, date)=>`<div class="mrow"><button class="rowline" type="button" data-cup-match="${esc(m.id)}" data-of="${esc(m.cupId || "")}"><time>${date && m.day ? show(m.day, { day:"2-digit", month:"2-digit" }) : m.time || "–"}</time>${sides(m)}<small class="soft">${esc(m.stage)}${m.stage ? "<br> " : ""}bo${m.bo}</small></button>${poster(m)}</div>`;
+const node = (m)=>`<div class="slot"><button class="node" type="button" data-cup-match="${esc(m.id)}">${sides(m)}<small class="soft">${m.day ? `${show(m.day, { day:"numeric", month:"short" })}, ${m.time || "час?"}` : "Час не вказано"}, bo${m.bo}${m.pa || m.pb ? ", вручну" : ""}</small>${m.mine ? `<small class="mine">${ICON.pen}Ваша правка</small>` : ""}</button></div>`;
 // Стовпці сітки. Якщо в наступному вдвічі менше матчів, пари з'єднуються
 function tree(list){
   const cols = [];
@@ -93,27 +95,91 @@ function block(b, all){
       ${b.mode === "double" ? `<div style="margin-top:12px">${bracket(l)}</div>` : `<details><summary>Матчі групи (${l.length})</summary>${l.map(m=>row(m, true)).join("")}</details>`}</div>`; }).join("")}</div></section>`;
 }
 function page(c){
-  const all = K.resolve(c.matches), days = K.byDay(c.matches), loose = all.filter(m=>!m.day || !m.time), today = iso(new Date());
-  const body = view === "teams" ? `<section class="panel"><div class="head"><h2>Команди</h2><button class="btn" type="button" data-cup-do="edit">Змінити</button></div>${c.teams.length ? `<div class="clubs">${c.teams.map(t=>`<span class="chip-team" style="cursor:default">${logo(t)}${esc(t)}</span>`).join("")}</div>` : `<div class="empty"><b>Команд ще немає</b>Додайте їх, щоб складати групи й сітку.</div>`}</section><section class="panel"><div class="head"><div><h2>Мапи</h2><p class="soft">На них складається вето й результат матчів турніру</p></div><button class="btn" type="button" data-cup-do="edit">Змінити</button></div><div class="clubs">${c.maps.map(m=>`<span class="chip-team of-map" style="cursor:default"><img src="/api/map/${encodeURIComponent(m)}.webp" alt="" loading="lazy">${esc(m)}</span>`).join("")}</div></section>`
+  const all = K.resolve(c.matches), mine = (l)=>l.map(m=>({ ...m, cupId:c.id })), days = Object.fromEntries(Object.entries(K.byDay(c.matches)).map(([d, l])=>[d, mine(l)])), loose = mine(all.filter(m=>!m.day || !m.time)), today = iso(new Date());
+  const body = view === "teams" ? `<section class="panel"><div class="head"><h2>Команди</h2><button class="btn" type="button" data-cup-do="edit">Змінити</button></div>${c.teams.length ? `<div class="clubs">${c.teams.map(t=>`<span class="chip-team" style="cursor:default">${logo(t)}${esc(t)}</span>`).join("")}${c.count > c.teams.length ? `<span class="chip-team tbd">${left(c)}</span>` : ""}</div>` : `<div class="empty"><b>Команд ще немає</b>Додайте їх, щоб складати групи й сітку.</div>`}</section><section class="panel"><div class="head"><div><h2>Мапи</h2><p class="soft">На них складається вето й результат матчів турніру</p></div><button class="btn" type="button" data-cup-do="edit">Змінити</button></div><div class="clubs">${c.maps.map(m=>`<span class="chip-team of-map" style="cursor:default"><img src="/api/map/${encodeURIComponent(m)}.webp" alt="" loading="lazy">${esc(m)}</span>`).join("")}</div></section>`
     : view === "tree" ? `${c.blocks.map(b=>block(b, all)).join("")}<section class="panel"><div class="head"><div><h2>${c.blocks.length ? "Ще один етап" : esc(FORMATS[c.format]?.[0] || "Групи й сітка")}</h2><p class="soft">${c.blocks.length ? "Наприклад, плейоф після Swiss чи груп. У нього свій формат" : "Впишіть рахунок, і команда сама перейде далі"}</p></div></div><div class="btns"><button class="btn ${c.blocks.length ? "" : "main"}" type="button" data-cup-do="stage">${c.blocks.length ? "Додати етап" : "Скласти сітку"}</button></div></section>`
     : `<div class="btns"><button class="btn main" type="button" data-cup-do="match">Додати матч</button><button class="btn" type="button" data-cup-do="paste">Вставити список з HLTV</button></div>
-      ${Object.keys(days).length || loose.length ? `<div class="days">${Object.entries(days).map(([d, l])=>`<section class="panel day"><h3>${show(d, { weekday:"long", day:"numeric", month:"long" })}${d === today ? " · сьогодні" : ""}</h3>${l.map(m=>row(m)).join("")}</section>`).join("")}${loose.length ? `<section class="panel day"><h3>Без дати й часу</h3>${loose.map(m=>row(m, true)).join("")}</section>` : ""}</div>` : `<section class="panel"><div class="empty"><b>Матчів ще немає</b>Додайте їх по одному, вставте списком або складіть сітку.</div></section>`}`;
-  return `<div class="cup"><section class="panel"><div class="cup-head"><button class="icon" type="button" data-cup-do="back" aria-label="Усі турніри"><span style="display:grid;transform:scaleX(-1)">${ICON.go}</span></button><h2>${esc(c.name)}<br><small class="soft" style="font-weight:400;letter-spacing:0">${span(c)}, ${c.teams.length} ${plural(c.teams.length, "команда", "команди", "команд")}${formatOf(c) ? `, ${FORMATS[formatOf(c)][0]}` : ""}</small></h2><div class="btns"><button class="icon" type="button" data-cup-do="edit" aria-label="Назва, дати, мапи й команди">${ICON.pen}</button><button class="icon" type="button" data-cup-do="remove" aria-label="Прибрати турнір">${ICON.bin}</button></div></div>
-    <label class="check"><input type="checkbox" data-cup-auto ${c.auto ? "checked" : ""}><span>Готувати чернетки розкладу на кожен день<small>З'являться в «Постах» і оновлюватимуться самі, коли ви щось тут зміните</small></span></label></section>
+      ${Object.keys(days).length || loose.length ? `<div class="days">${[...Object.entries(days).filter(([d])=>d >= today), ...Object.entries(days).filter(([d])=>d < today).reverse()].map(([d, l])=>`<section class="panel day"><h3>${show(d, { weekday:"long", day:"numeric", month:"long" })}${d === today ? " · сьогодні" : ""}</h3>${l.map(m=>row(m)).join("")}</section>`).join("")}${loose.length ? `<section class="panel day"><h3>Без дати й часу</h3>${loose.map(m=>row(m, true)).join("")}</section>` : ""}</div>` : known_(c)}`;
+  const facts = [span(c), c.place, `${c.teams.length || c.count} ${plural(c.teams.length || c.count, "команда", "команди", "команд")}`, formatOf(c) && FORMATS[formatOf(c)][0]].filter(Boolean).map(esc).join(", ");
+  return `<div class="cup"><section class="panel"><div class="cup-head"><button class="icon" type="button" data-cup-do="back" aria-label="Усі турніри"><span style="display:grid;transform:scaleX(-1)">${ICON.go}</span></button><div class="cup-name"><h2>${esc(c.name)} ${rank(c)}</h2><p class="soft">${facts}</p></div><div class="btns"><button class="icon" type="button" data-cup-do="edit" aria-label="Назва, дати, мапи й команди">${ICON.pen}</button><button class="icon" type="button" data-cup-do="remove" aria-label="Прибрати турнір">${ICON.bin}</button></div></div>
+    <label class="switch"><span><b>${c.feed === null ? "Чернетки розкладу на кожен день" : "Чернетки розкладу й результатів"}</b><small>З'являться в «Постах» і оновлюватимуться самі, коли матчі зміняться</small></span><input type="checkbox" role="switch" data-cup-auto ${c.auto ? "checked" : ""}></label>
+    ${c.feed === null ? "" : `<label class="switch"><span><b>Оновлювати автоматично</b><small>Дати, команди, час і рахунки. Те, що ви змінили самі, лишається</small></span><input type="checkbox" role="switch" data-cup-feed ${c.feed ? "checked" : ""}></label>`}</section>
     <div class="pick">${[["days", "Матчі"], ["tree", "Групи й сітка"], ["teams", "Команди й мапи"]].map(([k, n])=>`<button type="button" data-cup-view="${k}" aria-pressed="${k === view}">${n}</button>`).join("")}</div>${body}</div>`;
 }
+// Скільки місць іще без команд
+const left = (c)=>{ const n = c.count - c.teams.length; return `${n} ${plural(n, "місце чекає", "місця чекають", "місць чекають")}`; };
+const rank = (c)=>c.tier ? `<span class="badge tier${c.tier}">Tier ${c.tier}</span>` : "";
+// Поки матчів немає: що про турнір уже відомо, а чого чекаємо
+function known_(c){
+  const f = formatOf(c), li = (ok, b, note = "")=>`<li class="${ok ? "" : "late"}">${ok ? OK : ICON.clock}<span><b>${b}</b>${note ? `<small>${note}</small>` : ""}</span></li>`;
+  const teams = c.count ? `${c.teams.length} з ${c.count}` : c.teams.length;
+  return `<section class="panel"><h2>Що вже відомо</h2><ul class="have">${li(c.start, "Дати", esc(span(c)))}${li(f, "Формат", f ? FORMATS[f][0] : "Виберіть його, коли оголосять")}${li(c.teams.length && c.teams.length >= c.count, `Команди${teams ? `: ${teams}` : ""}`, c.teams.length && c.teams.length >= c.count ? "" : c.teams.length ? left(c) : "Ще не оголошено")}${li(false, "Матчі", "Додайте їх по одному, вставте списком або складіть сітку")}</ul></section>`;
+}
+const OK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>`;
+
+/* ---------- СПИСОК ТУРНІРІВ ---------- */
+const at = (m)=>m.day + " " + m.time;
+const clock = ()=>new Date().toLocaleString("sv-SE", { timeZone:"Europe/Kyiv" }).slice(0, 16);
+// Матч почався менш як три години тому, а рахунку ще немає
+const going = (m)=>{ const now = clock(), from = new Date(Date.now() - 3 * 36e5).toLocaleString("sv-SE", { timeZone:"Europe/Kyiv" }).slice(0, 16); return !m.won && m.time && at(m) <= now && at(m) > from; };
+// Кольори карток, що тривають, чергуються
+function liveCard(c){
+  const all = K.resolve(c.matches), stages = c.blocks.map(b=>{ const l = all.filter(m=>m.block === b.id); return { name:b.name || FORMATS[K.format(b)][0], share:l.filter(m=>m.won).length / (l.length || 1) }; }), now = stages.findIndex(s=>s.share < 1);
+  const open = all.filter(m=>m.day && m.time && !m.won && (m.ta || m.tb)).sort((a, b)=>at(a) < at(b) ? -1 : 1), m = open.find(going) || open.find(m=>at(m) > clock());
+  return `<button class="live-cup" type="button" data-cup-open="${esc(c.id)}"><span class="top"><span><b>${esc(c.name)}</b><small>${[span(c), c.place].filter(Boolean).map(esc).join(", ")}</small></span>${rank(c)}</span>
+    ${stages.length ? `<span class="stages">${stages.map((s, i)=>`<span class="${i === now ? "cur" : ""}"><i style="--p:${Math.round(s.share * 100)}%"></i>${esc(s.name)}</span>`).join("")}</span>` : ""}
+    <span class="next">${m ? `${[m.ta, m.tb].filter(Boolean).map(logo).join("")}<span><b>${esc(m.ta || "TBD")} – ${esc(m.tb || "TBD")}</b><small>${esc(m.stage) || "Матч"}, BO${m.bo}</small></span><strong>${going(m) ? "Триває" : m.day === iso(new Date()) ? m.time : show(m.day, { day:"numeric", month:"short" })}</strong>` : `<span>${c.matches.length ? "Найближчих матчів немає" : "Матчів ще немає"}</span>`}</span></button>`;
+}
+function item(c){
+  const d = c.start || c.end, full = c.teams.length >= c.count, over = c.end && c.end < iso(new Date()), last = over && K.resolve(c.matches).filter(m=>m.won && m.block && (m.side === "f" || m.stage === "Фінал")).pop(), first = last && (last.won === 1 ? last.ta : last.tb);
+  const state = first ? `${logo(first)}<span>Перемогли ${esc(first)}</span>` : c.teams.length ? `${c.teams.slice(0, 4).map(logo).join("")}<span>${full ? c.teams.length : `${c.teams.length} з ${c.count}`} ${full ? plural(c.teams.length, "команда", "команди", "команд") : "команд"}</span>` : `${ICON.clock}<span>Чекаємо команди</span>`;
+  return `<button class="ev" type="button" data-cup-open="${esc(c.id)}"><span class="date">${d ? `<b>${+d.slice(8)}</b><small>${show(d, { month:"short" }).replace(".", "")}</small>` : "<b>?</b>"}</span><span class="ev-name"><b>${esc(c.name)} ${rank(c)}</b><small>${[span(c), c.place].filter(Boolean).map(esc).join(", ")}</small></span><span class="ev-state ${c.teams.length ? "" : "late"}">${state}</span>${ICON.go}</button>`;
+}
+function todayPanel(list){
+  const today = iso(new Date()), groups = list.map(c=>[c, (K.byDay(c.matches)[today] || []).filter(m=>m.ta || m.tb)]).filter(([, l])=>l.length);
+  return `<section class="panel"><div class="head"><h2>Сьогодні, ${show(today)}</h2></div>${groups.map(([c, l])=>`<div class="of-cup"><h3>${esc(c.name)}</h3>${l.some(m=>m.ta && m.tb) ? `<button class="btn sm" type="button" data-do="cup-post" data-v="news8 ${esc(c.id)}">Зробити розклад</button>` : ""}</div>${l.map(m=>row({ ...m, cupId:c.id, stage:going(m) ? "Триває" : m.stage })).join("")}`).join("") || `<p class="soft">Матчів сьогодні немає</p>`}</section>`;
+}
+const DOTS = { cup:"--warn", teams:"--main", score:"--good" };
+const stamp = (t)=>{ const d = new Date(t); return iso(d) === iso(new Date()) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`; };
+const logPanel = ()=>store.feed?.log.length ? `<section class="panel cup-log"><div class="head"><h2>Що додалося саме</h2></div><ul class="feed">${store.feed.log.map(x=>`<li><time>${stamp(x.at)}</time><span class="dot" style="--c:var(${DOTS[x.type]})"></span><div><b>${esc(x.name)}</b><small>${esc(x.text)}</small></div></li>`).join("")}</ul></section>` : "";
+function feedSheet(){
+  const f = store.feed || {}, li = (ok, b, note)=>`<li class="${ok ? "" : "late"}">${ok ? OK : ICON.clock}<span><b>${b}</b><small>${note}</small></span></li>`;
+  const sw = (k, b, note)=>`<label class="switch"><span><b>${b}</b><small>${note}</small></span><input type="checkbox" role="switch" name="${k}" ${f[k] ? "checked" : ""}></label>`;
+  app.open("Автододавання турнірів", `${sw("t1", "Tier 1", "Мейджори, IEM, BLAST, PGL та інші події рівня S")}${sw("t2", "Tier 2", "Події рівня A")}${sw("tell", "Писати в чат бота", "Коли з'явився турнір або команди")}${sw("drafts", "Чернетки для нових турнірів", "Розклад на день і результат після матчу")}
+    <ul class="have">${li(f.cups, "Турніри й команди", f.cups ? "BALLDONTLIE, двічі на день" : "Впишіть BALLDONTLIE_KEY у Railway")}${li(f.matches, "Матчі й рахунки", f.matches ? "GGScore, рахунки що 3 години" : "Впишіть GGSCORE_KEY у Railway")}</ul>${f.error ? `<p class="bad">${esc(f.error)}</p>` : ""}<p class="soft">Прибраний турнір сам не повертається.</p>`, async ()=>{
+      const v = Object.fromEntries(["t1", "t2", "tell", "drafts"].map(k=>[k, $(`[name=${k}]`, sheet).checked]));
+      store.feed = (await api.act("feed-save", v)).feed; draw(); toast(store.feed.cups ? "Збережено, шукаю турніри" : "Збережено");
+    }, "Зберегти");
+}
+function listPage(){
+  const today = iso(new Date()), over = (c)=>c.end && c.end < today, on = (c)=>c.start && c.start <= today && !over(c), first = (a, b)=>(a.start || "9") < (b.start || "9") ? -1 : 1;
+  const l = store.cups.filter(c=>!tier || c.tier === tier).sort(first), live = l.filter(on), soon = l.filter(c=>!on(c) && !over(c)), past = l.filter(over).reverse();
+  const tools = `<div class="cup-tools"><div class="pick">${[[0, "Усі"], [1, "Tier 1"], [2, "Tier 2"]].map(([k, n])=>`<button type="button" data-cup-tier="${k}" aria-pressed="${k === tier}">${n}</button>`).join("")}</div><div class="btns"><button class="btn main" type="button" data-cup-do="new">Додати турнір</button><button class="btn" type="button" data-cup-do="paste">Список з HLTV</button><button class="btn" type="button" data-cup-do="feed" aria-label="Автододавання">${ICON.setup}<span>Автододавання</span></button></div></div>`;
+  if(!store.cups.length) return tools + (store.at ? `<section class="panel"><div class="empty"><b>Турнірів ще немає</b>Додайте турнір, і його матчі можна буде брати в пости.</div></section>` : `<p class="soft">Завантажую турніри…</p>`);
+  const none = (t)=>`<section class="panel"><p class="soft">${tier ? `У Tier ${tier} ${t}` : t[0].toUpperCase() + t.slice(1)}</p></section>`;
+  if(when === "old") return tools + (past.length ? `<section class="panel evs">${past.map(item).join("")}</section>` : none("завершених турнірів ще немає"));
+  if(when === "all"){
+    const months = {};
+    for(const c of l) (months[(c.start || c.end).slice(0, 7)] ||= []).push(c);
+    return tools + (Object.entries(months).map(([k, x])=>`<section class="panel evs"><h2>${k ? show(k + "-01", { month:"long", year:"numeric" }).replace(" р.", "").replace(/^./, c=>c.toUpperCase()) : "Без дати"}</h2>${x.map(item).join("")}</section>`).join("") || none("турнірів немає"));
+  }
+  return `${tools}<div class="cup-cols"><div class="cup-main">${live.length ? `<div class="lives">${live.map(liveCard).join("")}</div>` : ""}${soon.length ? `<section class="panel evs"><h2>Скоро</h2>${soon.map(item).join("")}</section>` : live.length ? "" : none("найближчих турнірів немає")}</div><div class="cup-side">${todayPanel(l)}${logPanel()}</div></div>`;
+}
 function draw(){
-  const box = $("#cups");
+  const box = $("#cups"), acts = $("#cups-acts");
   if(!box) return;
   const c = cup(), kept = [...box.querySelectorAll(".tree")].map(t=>t.scrollLeft);
-  if(c) box.innerHTML = page(c);
-  else{
-    const today = iso(new Date()), old = (x)=>x.end && x.end < today;
-    box.innerHTML = `<div class="btns"><button class="btn main" type="button" data-cup-do="new">Додати турнір</button><button class="btn" type="button" data-cup-do="paste">Вставити список з HLTV</button></div>
-      ${store.cups.length ? `<div class="cup-list">${[...store.cups].sort((a, b)=>old(a) - old(b)).map(x=>{ const n = x.matches.length; return `<button class="cup-card" type="button" data-cup-open="${esc(x.id)}"><b>${esc(x.name)}</b><span class="meta"><span>${span(x)}</span><span>${n} ${plural(n, "матч", "матчі", "матчів")}</span>${old(x) ? `<span class="badge">завершено</span>` : x.start && x.start <= today ? `<span class="badge ok">триває</span>` : ""}</span>${x.teams.length ? `<span class="logos">${x.teams.slice(0, 12).map(logo).join("")}</span>` : ""}</button>`; }).join("")}</div>`
-        : store.at ? `<section class="panel"><div class="empty"><b>Турнірів ще немає</b>Додайте турнір, і його матчі можна буде брати в пости.</div></section>` : `<p class="soft">Завантажую турніри…</p>`}`;
-  }
+  if(acts) acts.innerHTML = c ? "" : `<div class="pick">${[["now", "Зараз і скоро"], ["all", "Календар"], ["old", "Завершені"]].map(([k, n])=>`<button type="button" data-cup-when="${k}" aria-pressed="${k === when}">${n}</button>`).join("")}</div>`;
+  box.innerHTML = c ? page(c) : listPage();
   box.querySelectorAll(".tree").forEach((t, i)=>{ if(kept[i]) t.scrollLeft = kept[i]; });
+}
+// Рядки картки для поста: «шаблон турнір матч», для розкладу дня без матчу
+function draft(v){
+  const [tpl, cid, mid] = v.split(" "), c = store.cups.find(x=>x.id === cid), name = c.name.replace(/,/g, " "), dm = (d)=>d ? ` | ${d.slice(8)}.${d.slice(5, 7)}` : "";
+  const line = (m)=>`${m.ta} vs ${m.tb} ${m.time || "15:00"} bo${m.bo}`;
+  if(tpl === "news8"){ const today = iso(new Date()); return { tpl, lines:[name + dm(today), ...K.byDay(c.matches)[today].filter(m=>m.ta && m.tb).slice(0, 12).map(line)].join("\n") }; }
+  const m = K.resolve(c.matches).find(x=>x.id === mid);
+  return tpl === "news7" ? { tpl, lines:[`${m.ta} vs ${m.tb}`, name, `bo${m.bo}`, m.stage, `${m.x}-${m.y}`].join("\n") } : { tpl, lines:`${[name, m.stage].filter(Boolean).join(", ")}${dm(m.day)}\n${line(m)}` };
 }
 
 /* ---------- ВІКНА ---------- */
@@ -137,20 +203,24 @@ function chooser(box, list, options, changed = ()=>{}, most = 10){
 }
 function edit(c){
   const teams = [...(c?.teams || [])], had = formatOf(c);
+  const lvl = { tier:c?.tier || 0 };
   let f = had, maps = [...(c?.maps || store.pool)];
   app.open(c ? "Змінити турнір" : "Новий турнір", `<div class="fields"><div><label for="c-name">Назва</label><input id="c-name" maxlength="60" value="${esc(c?.name || "")}" placeholder="BLAST Open Lisbon 2027" autocomplete="off" required></div>
     <div class="pair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="c-start">Початок</label><input id="c-start" type="date" value="${c?.start || iso(new Date())}"></div><div><label for="c-end">Кінець</label><input id="c-end" type="date" value="${c?.end || ""}"></div></div>
+    <div class="pair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label for="c-place">Місце</label><input id="c-place" maxlength="40" value="${esc(c?.place || "")}" placeholder="Краків" autocomplete="off"></div><div><label for="c-size">Скільки команд <small>буде</small></label><input id="c-size" type="number" inputmode="numeric" min="0" max="64" value="${c?.count || ""}" placeholder="16"></div></div>
+    <div><label>Рівень</label>${seg("tier", [[1, "Tier 1"], [2, "Tier 2"], [0, "Інший"]], lvl.tier)}</div>
     <div><label>Формат${c?.blocks.length > 1 ? " <small>першого етапу</small>" : ""}</label>${formats(f, !c?.blocks.length)}</div>
     <div><label>Мапи <small id="c-count"></small></label><div id="c-maps"></div></div>
     <div><label>Команди</label><div id="c-teams"></div></div></div>`, async ()=>{
-      const v = { name:$("#c-name").value, start:$("#c-start").value, end:$("#c-end").value, teams, format:f, maps };
+      const v = { name:$("#c-name").value, start:$("#c-start").value, end:$("#c-end").value, place:$("#c-place").value, count:+$("#c-size").value || 0, tier:lvl.tier, teams, format:f, maps };
       if(maps.length < 3 || maps.length > 9) throw new Error("Виберіть від 3 до 9 мап");
-      const r = await save(x=>Object.assign(x, v), c || { blocks:[], matches:[], auto:false });
+      const r = await save(x=>Object.assign(x, v), c ? store.cups.find(x=>x.id === c.id) || c : { blocks:[], matches:[], auto:false });
       id = r.id;
       // Далі одразу складаємо етап під вибраний формат
       if(f && (f !== had || !c)){ view = "tree"; draw(); if(pools(f) && teams.length < 3) toast("Додайте команди, і групи можна буде скласти"); else sheet.addEventListener("close", ()=>setTimeout(()=>stage(cup(), cup().blocks[0], f)), { once:true }); }
     }, c ? "Зберегти" : "Створити");
   pickFormat(f, (v)=>{ f = v; });
+  segs(lvl, ()=>{});
   chooser($("#c-teams"), teams, known);
   mapPicker($("#c-maps"), maps, ()=>{ $("#c-count").textContent = `вибрано ${maps.length}`; });
 }
@@ -375,29 +445,33 @@ function paste(c){
 function sure(title, text, label, fn){ app.open(title, `<p>${text}</p>`, fn, label); }
 
 const DO = {
-  "new":()=>edit(null), edit:()=>edit(cup()), back:()=>{ id = ""; draw(); scrollTo(0, 0); }, match:()=>editMatch(cup()), paste:()=>paste(cup()), stage:()=>stage(cup()),
+  "new":()=>edit(null), edit:()=>edit(cup()), back:()=>{ id = ""; draw(); scrollTo(0, 0); }, match:()=>editMatch(cup()), paste:()=>paste(cup()), feed:feedSheet, stage:()=>stage(cup()),
   remove:()=>{ const c = cup(); sure("Прибрати турнір?", `«${esc(c.name)}» зникне разом із матчами й чернетками розкладу, які ще не вийшли.`, "Прибрати", async ()=>{ await api.act("cup-remove", { id:c.id }); store.cups = store.cups.filter(x=>x.id !== c.id); id = ""; draw(); }); },
   redo:(v)=>{ const c = cup(), b = c.blocks.find(x=>x.id === v); stage(c, b); },
   cut:(v)=>sure("Прибрати етап?", "Його матчі й результати теж зникнуть.", "Прибрати", ()=>save(x=>{ x.blocks = x.blocks.filter(b=>b.id !== v); x.matches = x.matches.filter(m=>m.block !== v); }))
 };
 document.addEventListener("click", (e)=>{
-  if(!e.target.closest("#cups")) return;
+  if(!e.target.closest("#cups,#cups-acts")) return;
   const b = e.target.closest("button"), d = b?.dataset;
   if(!d) return;
   if(d.cupOpen){ id = d.cupOpen; view = "days"; draw(); scrollTo(0, 0); }
   else if(d.cupView){ view = d.cupView; draw(); }
-  else if(d.cupMatch) editMatch(cup(), d.cupMatch);
+  else if(d.cupWhen){ when = d.cupWhen; draw(); }
+  else if(d.cupTier){ tier = +d.cupTier; draw(); }
+  else if(d.cupMatch) editMatch(cup() || store.cups.find(c=>c.id === d.of), d.cupMatch);
   else if(d.cupDo) try{ DO[d.cupDo](d.v); }catch(x){ toast(x.message); }
 });
 document.addEventListener("change", async (e)=>{
-  if(!("cupAuto" in e.target.dataset) || busy) return;
+  const auto = "cupAuto" in e.target.dataset;
+  if(!auto && !("cupFeed" in e.target.dataset) || busy) return;
   busy = true;
   const on = e.target.checked;
+  if(!auto){ try{ await save(x=>{ x.feed = on; }); toast(on ? "Турнір оновлюватиметься сам" : "Тепер турнір міняєте лише ви"); }catch(x){ toast(x.message); draw(); } busy = false; return; }
   try{ await save(x=>{ x.auto = on; }); toast(on ? "Чернетки з'являться в «Постах», категорія «Розклад»" : "Чернетки розкладу прибрано"); }catch(x){ toast(x.message); draw(); }
   busy = false;
 });
 // Огляд теж показує матчі, тож про нові дані дізнається подією «cups»
 document.addEventListener("drawn", ()=>{ draw(); store.load().then(()=>{ draw(); document.dispatchEvent(new Event("cups")); }).catch(x=>{ if($("#cups")) toast(x.message); }); });
-return { show:(x)=>{ id = x; view = "days"; } };
+return { show:(x)=>{ id = x; view = "days"; }, draft };
 };
 }
