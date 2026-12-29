@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const sharp = require("sharp");
 const { esc, strip, LOOK } = require("./render");
 const A = require("./assets");
+const { said } = require("./news-repeat");
 const C = require("./cards");
 const N = require("./news-sources");
 const AI = require("./news-ai");
@@ -93,11 +94,13 @@ function body(w){
   const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
   return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
 }
-// Картка «Трансфер»: лише коли гравець є в базі, а нова команда має логотип. Інакше лишається звичайна новина
-async function transfer(w, { hero, tag }){
+// Картка «Трансфер»: лише коли новина саме про перехід у цю команду, гравець є в базі, а команда має логотип. Інакше лишається звичайна новина
+async function transfer(w, { hero, title, lead }){
   const club = (s)=>s.trim().slice(0, 30), from = club(w.from), to = club(w.to), p = hero && await A.findPlayer(hero);
-  if(!p || !A.hasLogo(to) || from && !A.hasLogo(from)) return {};
-  return { tpl:"news18", lines:[p.name, from || "?", to, tag === "ЧУТКИ" ? "Чутки" : "Трансфер"].join("\n") };
+  if(!p || !to || !w.event.toLowerCase().includes(to.toLowerCase()) || !A.hasLogo(to) || from && !A.hasLogo(from)) return {};
+  // Заголовка на цій картці немає, тож подію каже перший рядок допису
+  const told = !title || said(title, F.strip(lead));
+  return { tpl:"news18", lines:[p.name, from || "?", to, w.move === "official" ? "Трансфер" : "Чутки"].join("\n"), lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
 }
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
@@ -108,7 +111,7 @@ async function compose(item, force, known = recent()){
   out.ai = { title:out.title, body:whole(out) };      // як написав Claude: з цим порівняємо те, що вийде після правок
   if(out.verdict !== "news") return out;
   if(out.hero && !await A.visual({ hero:out.hero })) out.hero = "";
-  if(w.card === "transfer") Object.assign(out, await transfer(w, out));
+  if(w.card === "transfer"){ Object.assign(out, await transfer(w, out)); out.ai.body = whole(out); }
   if(!out.hero && w.photo_query.trim() && !valve(item)){
     const f = await findPhoto(w.photo_query.trim().slice(0, 80), { title:out.title, text:out.text });
     if(f) Object.assign(out, { photoFile:f.file, photoMime:f.mime, credit:f.credit });
@@ -430,6 +433,25 @@ async function latest(n){
   }finally{ busy = false; }
   console.log(`LATEST: чернеток ${made}`);
   return made;
+}
+
+// Новина, яку власник попросив переробити: відхід із команди мав бути в заголовку. Робиться один раз. Дві інші лише пробуємо написати заново й дивимося в журналі
+async function redo(){
+  if(state.redo === "262") return;
+  state.redo = "262"; save();
+  const d = state.drafts["262"], was = d && { status:d.status, tpl:d.tpl, lines:d.lines, title:d.title, lead:d.lead, text:d.text, placed:d.placed, hero:d.hero };
+  if(d?.status === "new"){
+    Object.assign(d, { tpl:"news16", lines:"", tag:"ТРАНСФЕР", title:"Dawy покинув Inner Circle", lead:"За чутками, українець [перейде] в *Astralis*", text:"", placed:false, ownLook:false });
+    d.ai = { title:d.title, body:whole(d) };
+    if(!d.hero && await A.visual({ hero:"Dawy" })) d.hero = "Dawy";
+    await chooseLook(d); save();
+    await update("262");
+  }
+  console.log("REDO", JSON.stringify({ was, now:d && { status:d.status, tpl:d.tpl, title:d.title, hero:d.hero, caption:F.plain(caption(d)) } }));
+  for(const id of ["262", "241", "240"]) if(state.drafts[id]) try{
+    const { title, lead, text, tpl, lines, tag, fixes } = await compose(state.drafts[id].item, true);
+    console.log("PROBE", id, JSON.stringify({ tpl, lines, tag, title, lead, text, fixes }));
+  }catch(e){ console.log("PROBE", id, e.message); }
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
@@ -855,7 +877,7 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(redo).catch(e=>console.log("REDO:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();

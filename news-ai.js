@@ -27,9 +27,9 @@ const obj = (properties)=>({ type:"object", additionalProperties:false, required
 const str = { type:"string" };
 const NEWS = obj({
   verdict:{ type:"string", enum:["news", "ad", "duplicate", "offtopic"] }, reason:str,
-  facts:{ type:"array", items:str }, picture:str, card:{ type:"string", enum:["news", "quote", "fact", "transfer"] },
+  facts:{ type:"array", items:str }, event:str, picture:str, card:{ type:"string", enum:["news", "quote", "fact", "transfer"] },
   tag:{ type:"string", enum:["НОВИНА", "ТРАНСФЕР", "ОНОВЛЕННЯ", "РЕЗУЛЬТАТ", "ТУРНІР", "ЧУТКИ", "ЦИТАТА", "ФАКТ"] },
-  title:str, lead:str, text:str, quote:str, author:str, emoji:{ type:"string", enum:["", ...Object.keys(ACCENTS)] }, hero:str, from:str, to:str, photo_query:str, ukrainians:{ type:"array", items:str }, origin:{ type:"integer" }
+  title:str, lead:str, text:str, quote:str, author:str, emoji:{ type:"string", enum:["", ...Object.keys(ACCENTS)] }, hero:str, from:str, to:str, move:{ type:"string", enum:["", "official", "rumor"] }, photo_query:str, ukrainians:{ type:"array", items:str }, origin:{ type:"integer" }
 });
 
 const PROMPT = `Ти редактор українського Telegram-каналу «Смугастий» про Counter-Strike 2. Тобі дають допис із чужого джерела і, якщо є, його картинку. Підготуй власну новину каналу.
@@ -43,6 +43,8 @@ reason: коротко чому, українською. Якщо verdict не n
 
 Текст:
 - головне: точний зміст. Спершу заповни facts: кожне твердження допису окремим рядком, точним перекладом українською, нічого не пропускаючи. Далі пиши новину лише з цих facts;
+- event: головна подія одним реченням: що сталося, заради чого джерело це написало. Зазвичай це його перше речення або заголовок на картинці. Те, що вже сталося, головніше за те, що лише ймовірно: «гравець покинув команду, за чутками перейде в іншу» це новина про відхід, а чутка другорядна. title завжди каже саме event, а не наслідок, прогноз чи подробицю. Жоден із цих фактів не губи: event іде в title, чутка в lead;
+- якщо джерело інтригує («ці хлопці», «цей гравець»), а картинка каже, про кого мова, назви їх. Картинка така сама частина допису, як і текст;
 - пиши живою мовою українського CS2-каналу, але не міняй значення слів заради стилю чи різноманіття. Якщо влучного живого слова немає, лиши точне просте;
 - не зсувай зміст: хто це зробив і з ким, це вже сталося чи лише планується, постійно чи тимчасово, вперше чи вдруге, місце в рейтингу, порядок подій. Модальність зберігай: «set to», «reportedly», «could» це ще не факт;
 - кіберспортивні терміни перекладай за словником TERMS нижче. Ідіому передавай за змістом, а не послівно. Незрозумілу фразу опусти, а не вгадуй;
@@ -86,13 +88,17 @@ reason: коротко чому, українською. Якщо verdict не n
 Допис: рейтинг із десяти гравців за вбивствами з AWP, перший PlayerX із 0,45 за раунд, шостий українець PlayerU із 0,38.
 Погано: lead «Вибірка PlayerX 75 мап. Далі PlayerA із 0,43 і PlayerB із 0,42», українця не згадано.
 Добре: title «PlayerX найкращий з AWP у 2026 році: 0,45 вбивства за раунд», lead «Українець *PlayerU* [посів] шосте місце з показником *0,38*», text порожній.
+Допис: PlayerX покинув TeamA. За чутками, він перейде в TeamB.
+Погано: title «PlayerX переходить у TeamB»: відхід загублено, а чутку подано як факт.
+Добре: event «PlayerX покинув TeamA», card news, title «PlayerX покинув TeamA», lead «За чутками, він [перейде] в *TeamB*», text порожній.
 Добре: title «TeamZ шукають заміну PlayerY», lead «Клуб [розглядає] двох кандидатів: *PlayerA* та *PlayerB*», text «Оренда *PlayerY* завершується 31 грудня.»
 
 Картка:
 - picture: одним реченням, що видно на картинці. Імена бери лише з тексту допису або з написів на картинці, не впізнавай людей за обличчям. Без картинки лиши порожнім;
-- card: quote, якщо вся новина це одна цитата з кількох речень (тоді title це її найсильніша фраза до 120 символів, без лапок). Цитата з одного речення це card news, а title каже, хто і про що; fact, якщо це цікава статистика з одним головним числом (тоді це число цифрами має бути в title); transfer, якщо один гравець переходить з команди в команду або про це є чутки; інакше news;
+- card: quote, якщо вся новина це одна цитата з кількох речень (тоді title це її найсильніша фраза до 120 символів, без лапок). Цитата з одного речення це card news, а title каже, хто і про що; fact, якщо це цікава статистика з одним головним числом (тоді це число цифрами має бути в title); transfer, лише якщо event це сам перехід одного гравця в названу нову команду, офіційний чи за чутками. Відхід, лава запасних, кінець контракту чи пошук команди це news, навіть коли є чутки про наступний клуб; інакше news;
 - hero: хто або що має бути на картці. Точна назва з одного зі списків players, teams, maps. Гравець кращий за команду. Якщо потрібного там немає, лиши порожнім;
 - from і to: лише для card transfer, звідки й куди переходить гравець, назви зі списку teams. Якщо в дописі не сказано, лиши порожнім. Для інших карток порожні;
+- move: для card transfer: official, якщо перехід уже оголосили, rumor, якщо це чутки, плани чи джерела інсайдерів. Для інших карток порожньо;
 - photo_query: запит англійською з 1-4 слів для пошуку фото у Wikimedia Commons, якщо головне в новині це арена, місто, студія, трофей, турнір або гравець, якого немає у players. Інакше порожньо;
 - origin: номер посилання з post.links, яке веде на першоджерело саме цієї новини: допис у соцмережі, стаття, відео чи інтерв'ю, звідки взято факт або цитату. Зазвичай воно стоїть на дієслові або на імені автора слів. Не першоджерело: профіль гравця чи канал загалом, попередні новини, трансляція, реклама, підписка, таблиця з подробицями. Немає такого або сумніваєшся, став -1;
 - emoji: одне емодзі-акцент на початок, якщо lead не починається з назви команди, гравця чи турніру: 🏆 перемога, 💰 гроші, 🔫 оновлення гри, 🗓 розклад, 🛑 погана новина, ⚡️ інше важливе. Можна порожнє.
@@ -104,9 +110,10 @@ ${TERMS}`;
 
 // Другий прохід: порівнює новину з оригіналом і виправляє зміст, а не стиль
 const CHECK = obj({ problems:{ type:"array", items:str }, title:str, lead:str, text:str, quote:str });
-const CHECKER = `Ти прискіпливий редактор перекладу українського каналу про Counter-Strike 2. Тобі дають оригінал новини і український допис за ним. Звір їх твердження за твердженням і виправ допис.
+const CHECKER = `Ти прискіпливий редактор перекладу українського каналу про Counter-Strike 2. Тобі дають оригінал новини і український допис за ним. Оригінал це текст original разом із картинкою, якщо вона є: імена, команди, числа й цитати, написані на картинці, справжні, не вважай їх вигаданими. Звір твердження за твердженням і виправ допис.
 
 Шукай:
+- чи каже title головну подію event. Якщо в ньому наслідок, чутка чи подробиця, а сама подія загубилася, постав у title подію, а решту перенеси в lead. Якщо event сам не збігається з оригіналом, вір оригіналу;
 - слово чи фразу, що міняє зміст оригіналу: інша дія, інша роль, інший час, інший ступінь певності, інший порядок подій;
 - числа, місця, назви, нікнейми, які не збігаються;
 - твердження, яких в оригіналі немає. Загублений факт повертай, лише якщо без нього новину зрозуміють неправильно;
@@ -123,10 +130,11 @@ ${TERMS}`;
 
 const picture = (p)=>({ type:"image", source:{ type:"base64", media_type:p.mime, data:p.data.toString("base64") } });
 
-async function check(post, news, style){
-  const { title, lead, text, quote, author, ukrainians } = news, repeats = prune(news).cut;
+async function check(post, news, style, image){
+  const { title, lead, text, quote, author, ukrainians, event } = news, repeats = prune(news).cut;
   try{
-    const { problems, ...fixed } = await ask({ system:CHECKER + style, schema:CHECK, content:JSON.stringify({ original:post, news:{ title, lead, text, quote, author }, ukrainians, repeats }) });
+    const { problems, ...fixed } = await ask({ system:CHECKER + style, schema:CHECK,
+      content:[...(image ? [picture(image)] : []), { type:"text", text:JSON.stringify({ original:post, event, news:{ title, lead, text, quote, author }, ukrainians, repeats }) }] });
     // порожнє поле замість заповненого це радше збій, ніж виправлення; виняток: вигадана цитата
     return { ...news, title:fixed.title.trim() || title, lead:fixed.lead.trim() || lead, text:fixed.text, quote:fixed.quote, problems };
   }catch(e){ console.log("AI CHECK:", e.message); return news; }
@@ -139,7 +147,7 @@ async function write({ title, body, source, links = [] }, image, { recent = [], 
     content:[...(image ? [picture(image)] : []), { type:"text", text:JSON.stringify(data) }] });
   if(!out.title.trim()) throw new Error("Claude повернув порожній заголовок");
   if(out.verdict !== "news") return out;
-  const news = await check({ title, body }, out, rules), { cut, ...clean } = prune(news);
+  const news = await check({ title, body }, out, rules, image), { cut, ...clean } = prune(news);
   return { ...news, ...clean, problems:[...(news.problems || []), ...cut.map(c=>"повтор прибрано: " + c)] };
 }
 
