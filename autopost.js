@@ -992,25 +992,6 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: власник хоче нове оформлення лише для статистики. Звичайні новини, які вийшли в ньому й ще чекають без правок, пишемо наново
-  const boot = Date.now();
-  if(state.redo !== "plain") setTimeout(async ()=>{
-    state.redo = "plain"; save();
-    for(const [id, d] of Object.entries(state.drafts)){
-      if(d.status !== "new" || !(d.madeAt > Date.parse("2026-12-29T18:56:00Z") && d.madeAt < boot) || isSelf(d) || d.event || d.digest || !d.ai || ["news20", "own"].includes(d.tpl)) continue;
-      const touched = !!d.wishes?.length || !!Y.edit(d, { title:d.title, body:whole(d) });
-      console.log("PLAIN WAS", id, d.tpl, "touched:", touched, JSON.stringify([d.title, whole(d)]));
-      if(touched) continue;
-      try{
-        const v = await compose(d.item, true), now = state.drafts[id];
-        if(now?.status !== "new" || now.wishes?.length || Y.edit(now, { title:now.title, body:whole(now) })) continue;
-        if(v.tpl !== now.tpl) Object.assign(now, { stats:v.stats || now.stats || "" });
-        await change(id, { title:v.title, tpl:v.tpl, lines:v.lines, author:v.author, emoji:v.emoji, body:place(id, whole(v), now.showSource) });
-        Object.assign(state.drafts[id], { ai:v.ai }); save();
-        console.log("PLAIN NOW", id, v.tpl, JSON.stringify([v.title, whole(v), v.seen, d.item.body]));
-      }catch(e){ console.log("PLAIN:", id, e.message); }
-    }
-  }, 5000).unref();
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
