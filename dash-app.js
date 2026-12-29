@@ -370,7 +370,7 @@ const VIEW = {
         : `<div class="posts">${l.map(x=>isNews(x) ? news(x) : video(x)).join("")}</div>`}</section>` };
   },
 
-  cups:()=>({ body:`<div id="cups"></div>` }),
+  cups:()=>({ body:`<div id="cups"></div>`, side:`<div id="cups-acts"></div>` }),
   teams:()=>({ body:`<div id="squads" data-kind="teams"></div>` }),
   players:()=>({ body:`<div id="squads" data-kind="players"></div>` }),
 
@@ -622,6 +622,7 @@ const DO = {
   logout:async ()=>{ await api.act("logout"); refresh(true); },
   arena:(v)=>{ location.hash = v; }, menu:()=>{ const on = root.classList.toggle("rail"); try{ localStorage.setItem("dash-rail", on ? "1" : ""); }catch(e){} }, more:moreSheet, search:searchSheet, create:()=>editor.create(),
   inbox:()=>{ const w = waiting(), l = w.filter(d=>!d.publishAt), g = (l[0] ? l : w)[0]; if(g) cat = S.forms[g.tpl]?.group || "news"; queue = l[0] || !g ? "wait" : "plan"; if(tab() === "posts") render(true); else location.hash = "posts"; },
+  "cup-post":(v)=>editor.edit(null, cups.draft(v)),
   // Афіша найближчого матчу: команди, час і турнір уже вписано
   poster:()=>{ const m = nextMatches().find(m=>m.ta && m.tb); if(m) editor.edit(null, { tpl:"news25", lines:`${[m.cup, m.stage].filter(Boolean).join(", ")} | ${m.day.slice(8)}.${m.day.slice(5, 7)}\n${m.ta} vs ${m.tb} ${m.time} bo${m.bo}` }); }, cat:(v)=>{ cat = v; queue = "wait"; render(true); }, "new-news":(v)=>v ? editor.edit(null, { tpl:v }) : editor.create(), "new-video":videoForm, edit:(v)=>editor.edit(S.drafts.find(d=>d.id === v)),
   pub:(v)=>{ const d = S.drafts.find(x=>x.id === v); ask("Опублікувати в канал?", `«${esc(d.title)}» одразу побачать усі підписники Telegram.`, "Опублікувати", async ()=>{ await api.act("draft-publish", { id:v }); toast("Опубліковано"); }); },
