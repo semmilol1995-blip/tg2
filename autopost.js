@@ -94,10 +94,10 @@ function body(w){
   const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
   return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
 }
-// Картка «Трансфер»: лише коли новина саме про перехід у цю команду, гравець є в базі, а команда має логотип. Інакше лишається звичайна новина
+// Картка «Трансфер»: лише коли названо нову команду, хай і за чутками, гравець є в базі, а команда має логотип. Інакше лишається звичайна новина
 async function transfer(w, { hero, title, lead }){
   const club = (s)=>s.trim().slice(0, 30), from = club(w.from), to = club(w.to), p = hero && await A.findPlayer(hero);
-  if(!p || !to || !w.event.toLowerCase().includes(to.toLowerCase()) || !A.hasLogo(to) || from && !A.hasLogo(from)) return {};
+  if(!p || !to || !A.hasLogo(to) || from && !A.hasLogo(from)) return {};
   // Заголовка на цій картці немає, тож подію каже перший рядок допису
   const told = !title || said(title, F.strip(lead));
   return { tpl:"news18", lines:[p.name, from || "?", to, w.move === "official" ? "Трансфер" : "Чутки"].join("\n"), lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
@@ -433,18 +433,6 @@ async function latest(n){
   }finally{ busy = false; }
   console.log(`LATEST: чернеток ${made}`);
   return made;
-}
-
-// Власник попросив сказати про відхід і в тексті цієї новини. Робиться один раз, картку не чіпаємо
-async function redo(){
-  if(state.redo === "262b") return;
-  const d = state.drafts["262"], was = d && { status:d.status, tpl:d.tpl, title:d.title, body:whole(d) };
-  state.redo = "262b";
-  const ok = d?.status === "new" && !/покинув/.test(whole(d));
-  if(ok){ Object.assign(d, { lead:"*Dawy* [покинув] *Inner Circle*. За чутками, українець перейде в *Astralis*", text:"", emoji:"", placed:false }); d.ai = { title:d.title, body:whole(d) }; }
-  save();
-  if(ok) await update("262");
-  console.log("REDO", JSON.stringify({ was, now:d && F.plain(caption(d)) }));
 }
 
 // Після оновлення оформлення переписуємо кілька свіжих чернеток, щоб одразу побачити новий вигляд
@@ -870,7 +858,7 @@ function start(b, helpers){
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  const run = ()=>refresh().then(redo).catch(e=>console.log("REDO:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
+  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // після оновлення бота чернетки в чаті отримують нові кнопки
   setTimeout(()=>redraw(Object.keys(state.drafts).filter(id=>state.drafts[id].status === "new").slice(-12)), 20e3).unref();
