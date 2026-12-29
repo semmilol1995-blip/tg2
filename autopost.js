@@ -93,11 +93,11 @@ function body(w){
   const quote = (w.quote.match(/\p{L}{2,}/gu) || []).length > 1 && w.quote.trim().replace(/^[«"“]|[»"”]$/g, "").slice(0, 600);
   return [w.text.trim(), quote && `${w.author.trim() || "Цитата"}:\n${`«${quote}»`.split("\n").map(l=>"> " + l).join("\n")}`].filter(Boolean).join("\n\n").slice(0, 900);
 }
-// Картка «Перехід»: лише коли гравець є в базі, а нова команда має логотип. Інакше лишається звичайна новина
+// Картка «Трансфер»: лише коли гравець є в базі, а нова команда має логотип. Інакше лишається звичайна новина
 async function transfer(w, { hero, tag }){
   const club = (s)=>s.trim().slice(0, 30), from = club(w.from), to = club(w.to), p = hero && await A.findPlayer(hero);
   if(!p || !A.hasLogo(to) || from && !A.hasLogo(from)) return {};
-  return { tpl:"news18", lines:[p.name, from || "?", to, tag === "ЧУТКИ" ? "Чутки" : "Перехід"].join("\n") };
+  return { tpl:"news18", lines:[p.name, from || "?", to, tag === "ЧУТКИ" ? "Чутки" : "Трансфер"].join("\n") };
 }
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){

@@ -246,7 +246,7 @@ const BUILD = {
     if(!nick || !to) throw new InputError("❌ Потрібно: нік, звідки, куди, статус. Якщо команди немає, постав -");
     const p = await needPlayer(nick);
     const crest = (t)=>!t || /^[-?]$/.test(t) ? `<div class="free num2">${t === "?" ? "?" : ""}</div><b>${t === "?" ? "Невідомо" : "Без команди"}</b>` : `<img src="${A.getLogo(t)}"><b>${club(t)}</b>`;
-    return { NICK:up(p.name), VISUAL:await cutOf(p), FROM:crest(from), TO:crest(to), STATUS:up(status || "Перехід") };
+    return { NICK:up(p.name), VISUAL:await cutOf(p), FROM:crest(from), TO:crest(to), STATUS:up(!status || /^перехід$/i.test(status) ? "Трансфер" : status) };
   },
 
   async news19(lines){
@@ -352,8 +352,8 @@ const FORMS = {
   news16:{ name:"Новина", group:"news", kind:"news", looks:["Велике слово", "Білий зріз", "Заголовок зверху", "Біла плашка"], example:"ОФІЦІЙНО\nSpirit *прощаються із zont1x*" },
   news17:{ name:"Цитата", group:"news", kind:"quote", looks:["Темна", "Світла", "Портрет", "Плакат"], example:"Ми так і не показали *своє справжнє обличчя*\napEX" },
   news24:{ name:"Факт", group:"news", kind:"fact", looks:["Текст унизу", "Велике слово", "Табло", "Слово збоку"], example:"molodoy зіграв 18 великих турнірів за рік і *на всіх вийшов у плюс за K/D*" },
-  news18:{ name:"Перехід", group:"news", kind:"lines", auto:"{0}: {1} → {2}", hint:"Якщо гравець без команди, постав «-», а якщо команда невідома, «?».", example:"HUASOPEEK\n9z\nlegacy\nОфіційно",
-    fields:[PLAYER, F("Звідки", "team"), F("Куди", "team"), F("Статус", "text", { def:"Офіційно", list:["Офіційно", "Чутки", "Оренда", "Перехід"] })] },
+  news18:{ name:"Трансфер", group:"news", kind:"lines", auto:"{0}: {1} → {2}", hint:"Якщо гравець без команди, постав «-», а якщо команда невідома, «?».", example:"HUASOPEEK\n9z\nlegacy\nОфіційно",
+    fields:[PLAYER, F("Звідки", "team"), F("Куди", "team"), F("Статус", "text", { def:"Офіційно", list:["Офіційно", "Чутки", "Оренда", "Трансфер"] })] },
   news23:{ name:"Дайджест", group:"news", kind:"lines", auto:"Дайджест новин, {0}", hint:"*Слова в зірочках* стануть фіолетовими.",
     example:"26 грудня\nlatto\nlatto вперше у топ-20 HLTV: *17 місце*\nSpirit *прощаються із zont1x*\nHUASOPEEK офіційно *перейшов до Legacy*",
     fields:[F("Дата", "date"), F("Хто на картці", "hero")], rows:{ label:"Новини", cols:["Коротка новина"], min:2, max:5 } },
