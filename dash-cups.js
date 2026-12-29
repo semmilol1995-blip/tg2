@@ -139,15 +139,15 @@ function todayPanel(list){
   const today = iso(new Date()), groups = list.map(c=>[c, (K.byDay(c.matches)[today] || []).filter(m=>m.ta || m.tb)]).filter(([, l])=>l.length);
   return `<section class="panel"><div class="head"><h2>Сьогодні, ${show(today)}</h2></div>${groups.map(([c, l])=>`<div class="of-cup"><h3>${esc(c.name)}</h3>${l.some(m=>m.ta && m.tb) ? `<button class="btn sm" type="button" data-do="cup-post" data-v="news8 ${esc(c.id)}">Зробити розклад</button>` : ""}</div>${l.map(m=>row({ ...m, cupId:c.id, stage:going(m) ? "Триває" : m.stage })).join("")}`).join("") || `<p class="soft">Матчів сьогодні немає</p>`}</section>`;
 }
-const DOTS = { cup:"--warn", teams:"--main", score:"--good" };
+const DOTS = { grid:"--main", cup:"--warn", teams:"--main", score:"--good" };
 const stamp = (t)=>{ const d = new Date(t); return iso(d) === iso(new Date()) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`; };
 const logPanel = ()=>store.feed?.log.length ? `<section class="panel cup-log"><div class="head"><h2>Що додалося саме</h2></div><ul class="feed">${store.feed.log.map(x=>`<li><time>${stamp(x.at)}</time><span class="dot" style="--c:var(${DOTS[x.type]})"></span><div><b>${esc(x.name)}</b><small>${esc(x.text)}</small></div></li>`).join("")}</ul></section>` : "";
 function feedSheet(){
   const f = store.feed || {}, li = (ok, b, note)=>`<li class="${ok ? "" : "late"}">${ok ? OK : ICON.clock}<span><b>${b}</b><small>${note}</small></span></li>`;
   const sw = (k, b, note)=>`<label class="switch"><span><b>${b}</b><small>${note}</small></span><input type="checkbox" role="switch" name="${k}" ${f[k] ? "checked" : ""}></label>`;
-  app.open("Автододавання турнірів", `${sw("t1", "Tier 1", "Мейджори, IEM, BLAST, PGL та інші події рівня S")}${sw("t2", "Tier 2", "Події рівня A")}${sw("tell", "Писати в чат бота", "Коли з'явився турнір або команди")}${sw("drafts", "Чернетки для нових турнірів", "Розклад на день і результат після матчу")}
+  app.open("Автододавання турнірів", `${sw("t1", "Tier 1", "Мейджори, IEM, BLAST, PGL та інші події рівня S")}${sw("t2", "Tier 2", "Події рівня A")}${sw("tell", "Писати в чат бота", "Коли з'явився турнір або команди")}${sw("grid", "Складати сітку", "Коли відомі формат і всі пари. Вашу сітку бот не чіпає")}${sw("drafts", "Чернетки для нових турнірів", "Розклад на день і результат після матчу")}
     <ul class="have">${li(true, "Великі турніри", "Оголошений календар ESL, BLAST, PGL та інших")}${li(f.cups, "Інші турніри й команди", f.cups ? "BALLDONTLIE, двічі на день" : "Впишіть BALLDONTLIE_KEY у Railway")}${li(f.matches, "Матчі й рахунки", f.matches ? "GGScore, рахунки що 3 години" : "Впишіть GGSCORE_KEY у Railway")}</ul>${f.error ? `<p class="bad">${esc(f.error)}</p>` : ""}<p class="soft">Прибраний турнір сам не повертається.</p>`, async ()=>{
-      const v = Object.fromEntries(["t1", "t2", "tell", "drafts"].map(k=>[k, $(`[name=${k}]`, sheet).checked]));
+      const v = Object.fromEntries(["t1", "t2", "tell", "drafts", "grid"].map(k=>[k, $(`[name=${k}]`, sheet).checked]));
       store.feed = (await api.act("feed-save", v)).feed; draw(); toast(store.feed.cups ? "Збережено, шукаю турніри" : "Збережено");
     }, "Зберегти");
 }

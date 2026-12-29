@@ -194,8 +194,8 @@ const add = (url, text, zone, day, cup)=>line(async ()=>{
 /* ---------- АВТОДОДАВАННЯ ----------
    Сервіс дає значення, ми пам'ятаємо, що він дав минулого разу (seen). Поле міняємо, лише поки воно таке саме:
    щойно власник вписав своє, воно його. Так само з командами: прибрану власником команду не повертаємо */
-const conf = ()=>({ t1:true, t2:true, tell:true, drafts:false, ...db.feed });
-const setFeed = (b)=>{ db.feed = Object.fromEntries(["t1", "t2", "tell", "drafts"].map(k=>[k, !!b[k]])); db.pulledAt = 0; save(); setTimeout(()=>pull().catch(e=>console.log("FEED:", e.message)), 100); return feedState(); };
+const conf = ()=>({ t1:true, t2:true, tell:true, drafts:false, grid:true, ...db.feed });
+const setFeed = (b)=>{ db.feed = Object.fromEntries(["t1", "t2", "tell", "drafts", "grid"].map(k=>[k, !!b[k]])); db.pulledAt = 0; save(); setTimeout(()=>pull().catch(e=>console.log("FEED:", e.message)), 100); return feedState(); };
 const feedState = ()=>({ ...conf(), cups:feed.has.cups(), matches:feed.has.matches(), at:db.fedAt || 0, error:db.feedError || "", log:(db.log || []).slice(0, 6) });
 const note = (type, ev, name, text)=>{ db.log = [{ at:Date.now(), type, id:ev.id, name, text }, ...(db.log || [])].slice(0, 30); };
 // Нове значення поля, якщо власник його не міняв
@@ -287,6 +287,109 @@ function takeMatches(ev, list, club, whole){
   if(changed) ev.rev = (ev.rev || 0) + 1;
   return { changed, done };
 }
+/* ---------- СІТКА САМА ----------
+   Етапи беремо з календаря (stages) або з формату, який вибрав власник. Пари беремо лише справжні, з розкладу: доки їх видно не всі, чекаємо.
+   src.grid: етапи, які склав бот. Щойно власник додав свій етап або прибрав наш, бот сітку більше не складає */
+const stagesOf = (ev)=>feed.calendar("").find(c=>own(ev, c.id))?.stages || (["swiss", "gsl", "single", "double"].includes(ev.format) ? [{ type:ev.format }] : []);
+const when = (m)=>`${m.day || "9"} ${m.time}`;
+const both = (m, t)=>same(m.a, t) || same(m.b, t);
+// Перші матчі команд: лише якщо пар рівно стільки, скільки треба, і кожна команда є в одній
+function opening(list, n){
+  const seen = [], out = [];
+  for(const m of list){
+    const k = [m.a, m.b].filter(t=>seen.some(x=>same(x, t))).length;
+    if(k === 1) return null;
+    if(!k){ seen.push(m.a, m.b); out.push([m.a, m.b]); }
+  }
+  return out.length === n / 2 ? out : null;
+}
+/* Хто з ким у одній частині сітки, видно з наступних матчів: зводимо пари докупи, доки частин не стане parts.
+   strict: без справжнього матчу частини не зводимо */
+function joined(pairs, list, parts, strict){
+  let units = pairs;
+  while(units.length > parts){
+    const rest = [...units], next = [];
+    while(rest.length){
+      const u = rest.shift(), i = rest.findIndex(v=>list.some(m=>u.some(t=>both(m, t)) && v.some(t=>both(m, t))));
+      if(i < 0 && strict) return null;
+      next.push([u, i < 0 ? null : rest.splice(i, 1)[0]]);
+    }
+    const alone = next.filter(p=>!p[1]);
+    units = next.flatMap(p=>p[1] ? [[...p[0], ...p[1]]] : alone.indexOf(p) % 2 ? [] : [[...p[0], ...(alone[alone.indexOf(p) + 1]?.[0] || [])]]);
+  }
+  return units;
+}
+// Матчі з розкладу, які стояли окремо, переходять на свої місця в сітці разом із часом, рахунком і правками власника
+function absorb(ev){
+  const used = new Set();
+  let n = 0;
+  for(const p of ev.matches.filter(m=>m.src && !m.block).sort((a, b)=>when(a) < when(b) ? -1 : 1)){
+    const { hit, flip } = locate({ ...ev, matches:ev.matches.filter(m=>m.block) }, p, used);
+    if(!hit) continue;
+    const x = ev.matches.find(m=>m.id === hit.id), turn = (o, a, b)=>flip && o ? { ...o, [a]:o[b], [b]:o[a] } : { ...o }, q = turn(p, "a", "b"), z = turn(q, "x", "y"), s = p.seen && turn(turn(p.seen, "a", "b"), "x", "y");
+    if(!same(hit.ta, z.a)) x.a = z.a;
+    if(!same(hit.tb, z.b)) x.b = z.b;
+    Object.assign(x, { day:z.day, time:z.time, bo:z.bo, x:z.x, y:z.y, src:p.src, seen:s });
+    used.add(x.id);
+    ev.matches = ev.matches.filter(m=>m !== p);
+    n++;
+  }
+  return n;
+}
+function grid(ev){
+  const plan = stagesOf(ev), made = ev.src.grid || [], at = ev.blocks.length, loose = ()=>ev.matches.filter(m=>m.src && !m.block && m.a && m.b).sort((a, b)=>when(a) < when(b) ? -1 : 1);
+  if(!conf().grid || !plan.length || made.length !== at || ev.blocks.some((b, i)=>b.id !== made[i])) return false;
+  let moved = at ? absorb(ev) > 0 : false;
+  const last = ev.blocks[at - 1], list = loose();
+  // Півфінали показали, що чвертьфінали стоять не в тому порядку
+  if(last && ["single", "double"].includes(last.type) && list.length){
+    const flat = core.seeds(last, ev.matches), pairs = flat.flatMap((t, i)=>i % 2 ? [] : [[t, flat[i + 1]]]), teams = joined(pairs, [...list, ...core.resolve(ev.matches).filter(m=>m.block === last.id && m.src && m.col > 0 && m.side === "u").map(m=>({ a:m.ta, b:m.tb }))], 1)[0];
+    if(teams.join("|") !== flat.join("|")){
+      const from = new Map(ev.matches.filter(m=>m.block === last.id).map(m=>[m.src, m])), b = { ...last, teams }, got = core.rebuild(b, ev.matches), old = core.resolve(ev.matches).filter(m=>m.src && m.ta && m.tb);
+      if(!got.lost){
+        for(const m of core.resolve(got.matches)){ const o = old.find(o=>o.block === last.id && same(o.ta, m.ta) && same(o.tb, m.tb)); if(o){ const x = got.matches.find(y=>y.id === m.id), p = from.get(o.src); Object.assign(x, { src:p.src, seen:p.seen }); } }
+        ev.matches = [...ev.matches.filter(m=>m.block !== last.id), ...got.matches];
+        ev.blocks = ev.blocks.map(x=>x === last ? b : x);
+        absorb(ev);
+        moved = true;
+      }
+    }
+  }
+  const s = plan[at];
+  if(!s) return moved;
+  let size = s.size || ev.count, through = null;
+  if(last){
+    const now = core.resolve(ev.matches).filter(m=>m.block === last.id);
+    if(last.type !== "swiss" || !now.every(m=>m.won)) return moved;
+    through = core.ranks(now).filter(r=>r.win === core.SWISS[last.size]).map(r=>r.team);
+    size = s.size || through.length;
+  }
+  if(!(s.type === "swiss" ? [8, 16, 32] : [4, 8, 16]).includes(size)) return moved;
+  let pairs = opening(list.filter(m=>!through || [m.a, m.b].every(t=>through.some(x=>same(x, t)))), size), b;
+  if(!pairs) return moved;
+  const id = "g" + (at + 1), name = "";
+  if(s.type === "gsl"){
+    const groups = joined(pairs, list, size / 4, true);
+    if(!groups) return moved;
+    b = { id, name, type:"groups", mode:"double", legs:1, groups:groups.map((teams, i)=>({ name:"ABCDEFGH"[i], teams })) };
+  }else{
+    if(s.type !== "swiss"){
+      // Доки півфіналів не видно, ставимо пари за посівом: перші дві команди швейцарки в різних половинах
+      if(through){
+        const top = pairs.map(p=>[Math.min(...p.map(t=>through.findIndex(x=>same(x, t)))), p]).sort((p, q)=>p[0] - q[0]).map(p=>p[1]);
+        pairs = top.length === 4 ? [0, 3, 1, 2].map(i=>top[i]) : top;
+      }
+      pairs = [joined(pairs, list, 1)[0]];
+    }
+    b = { id, name, type:s.type, size, teams:pairs.flat(), third:!!s.third, mix:!!s.mix };
+  }
+  ev.blocks = [...ev.blocks, b];
+  ev.matches = [...ev.matches, ...core.build(b)];
+  ev.src.grid = [...made, id];
+  absorb(ev);
+  note("grid", ev, `${ev.name}: ${s.type === "swiss" ? "швейцарка" : s.type === "gsl" ? "групи" : at ? "плей-оф" : "сітка"}`, "Сітку складено за парами з розкладу");
+  return true;
+}
 // Чернетка результату: рахунок і зіграні мапи вже на місці
 async function resultDraft(ev, { m, maps }){
   const l = maps.filter(z=>A.hasMap(z.map) && z.x >= 0 && z.y >= 0 && z.x + z.y > 0);
@@ -346,8 +449,11 @@ async function pull(){
         for(const [ev, l] of of){
           if(db.events[ev.id] !== ev) continue;
           const { changed, done } = takeMatches(ev, l.sort((p, q)=>p.at - q.at), club, whole);
+          let grew = false;
+          try{ grew = grid(ev); }catch(e){ console.log("FEED: сітка:", ev.name, e.message); }
+          if(grew) ev.rev = (ev.rev || 0) + 1;
           save();
-          if(changed && ev.auto) await plan(ev);
+          if((changed || grew) && ev.auto) await plan(ev);
           if(ev.auto) for(const d of done) await resultDraft(ev, d).catch(e=>console.log("FEED:", e.message));
         }
       });
