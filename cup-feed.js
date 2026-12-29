@@ -26,11 +26,12 @@ async function bdl(path, params){
   return get("https://api.balldontlie.io/cs/v1/" + path, { Authorization:env.BALLDONTLIE_KEY }, params);
 }
 const cupOf = (t)=>({ id:t.id, name:text(t.name), tier:TIER[String(t.tier || "").toLowerCase()] || 0, raw:text(t.tier, 12), start:date(t.start_date), end:date(t.end_date), place:text([t.location, t.country].filter(Boolean).join(" "), 40) || (t.is_online ? "онлайн" : ""), state:t.status_state || "" });
-// Турніри, які тривають або попереду. Список іде від найновіших, тож кількох сторінок досить
+// Турніри, які тривають або попереду. Список іде за номером, а не за датою: великі події заводять заздалегідь, тож їхні номери малі
+// й лежать у кінці. Тому читаємо весь список (двічі на добу, по 13 секунд на сторінку)
 async function cups(today){
   const out = [];
   let cursor;
-  for(let i = 0; i < 4; i++){
+  for(let i = 0; i < 60; i++){
     const d = await bdl("tournaments", { per_page:100, ...(cursor && { cursor }) });
     if(!Array.isArray(d?.data)) throw new Error("BALLDONTLIE відповів незнайомо");
     out.push(...d.data.map(cupOf));
