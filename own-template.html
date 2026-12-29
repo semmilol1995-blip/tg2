@@ -4,54 +4,61 @@
 <meta charset="UTF-8">
 {{HEAD}}
 <style>
-.title{top:40px}
-.title.fitbox{text-wrap:balance}
-.title img{height:.86em;max-width:1.4em;object-fit:contain;vertical-align:-.1em}
-.sub{font-weight:800;font-size:36px;text-transform:uppercase}
-section h3{height:46px;font-weight:900;color:#dcc6ff;letter-spacing:.5px;line-height:36px}
-.body{position:relative;display:flex;flex-direction:column;justify-content:space-between}
+/* майже чорне тло: колір лишається гравцям і підписам, смуги «Зебри» ледь помітні */
+body{background:#0b0811}
+.back{position:absolute;inset:0;background:
+  linear-gradient(122deg,transparent 12%,#c58bff0d 12.1%,#c58bff03 19%,transparent 19.1% 22%,#c58bff08 22.1% 23.4%,transparent 23.5% 70%,#c58bff0a 70.1%,#c58bff03 79%,transparent 79.1% 81.5%,#c58bff08 81.6% 83%,transparent 83.1%),
+  radial-gradient(ellipse 80% 34% at 50% 104%,#5a2aa84d,transparent),linear-gradient(#120c1c,#0b0811 40%)}
+/* дрібна зебра в кутах, зникає до середини */
+.back::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(122deg,#c58bff14 0 5px,transparent 5px 13px);-webkit-mask:radial-gradient(ellipse 46% 40% at 0 100%,#000,transparent),radial-gradient(ellipse 46% 40% at 100% 0,#000,transparent)}
+.bright .back{background-color:transparent}
+.title{top:52px;font-size:66px;letter-spacing:.5px}
+.sub{top:130px;font-weight:700;font-size:28px;letter-spacing:.5px;color:#e9e2f5}
+.num3{font-family:'Anton',sans-serif;font-weight:400;line-height:1;letter-spacing:.5px}
+section h3{height:44px;font-weight:800;color:#a995cc;letter-spacing:1px;line-height:30px}
+.body{position:relative;display:flex;flex-direction:column}
+.nm{font-weight:800;text-transform:uppercase}
 .mk{flex:none;object-fit:contain}
-/* білі логотипи мають бути видні й на світлому рядку */
-.main .mk,.white .mk{background:#2a1252;padding:6px}.main .face,.white .face{padding:0}
-.face{display:block;overflow:hidden;background:linear-gradient(#7a34dc,#2a1252)}
-.face img{width:150%;margin:2% -25% 0;display:block}
-.hero{overflow:visible;clip-path:inset(-40px 0 0 0);border:2px solid #c58bff}
-.hero::after{inset:55% 0 0;z-index:9;background:linear-gradient(transparent,#0b0514b3)}
-.hero .cut{filter:drop-shadow(0 0 22px #0b0514b3) contrast(1.05)}
-.hero .emblem{opacity:.16}
-.crest{position:absolute;top:50%;object-fit:contain;z-index:10;filter:drop-shadow(0 0 40px #0b0514)}
-.name{position:absolute;left:0;right:0;bottom:18px;text-align:center;z-index:11;text-shadow:0 0 30px #0b0514}
-.tagname{position:absolute;bottom:18px;transform:translateX(-50%);z-index:11;font-weight:900;font-size:24px;line-height:1;padding:9px 20px;color:#12061f;background:linear-gradient(100deg,#b76bff,#e3c8ff);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
-.tls{height:100%;display:grid;grid-auto-rows:1fr;gap:16px}
-.tile,.rank,.huge,.pt2{background:linear-gradient(180deg,#2a1550e6,#160a2be6);border:1px solid #9b45f566}
-.white.tile,.white.rank,.white.huge,.white.pt2{background:linear-gradient(160deg,#fff,#dcc6ff);border-color:#fff}
-.tile{display:flex;flex-direction:column;align-items:center;min-width:0;overflow:hidden}
-.mid{display:flex;align-items:center}
-.tile b{width:88%;margin-top:auto;display:flex;align-items:center;justify-content:center;font-weight:900;color:#12061f;background:linear-gradient(100deg,#b76bff,#e3c8ff);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
-.tile.white b{color:#fff;background:linear-gradient(100deg,#6a25cf,#9b45f5)}
-.bar{display:flex;align-items:center;gap:16px}
-.rail{position:relative;height:100%;background:#160a2be6;border:1px solid #9b45f540}
-.rail>i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(100deg,#4a1c9c,#8b3df0)}
-.main .rail>i{background:linear-gradient(100deg,#fff,#dcc6ff)}.main .lab{color:#160a2b;text-shadow:none}
-.lab{position:absolute;inset:0;display:flex;align-items:center;gap:14px;padding:0 16px;text-shadow:0 2px 10px #0b0514}
-.val{text-align:right}.main .val{color:#dcb8ff}
-.rank{display:flex;align-items:center;gap:14px;padding-right:22px}
-.pos{text-align:center;color:#c58bff}.white .pos{color:#6a25cf}
-.who{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
-.nt{font-weight:700;color:#cdb2f0}.white .nt{color:#4a2a7a}
-.item{display:flex;align-items:center;gap:20px;padding:0 24px 0 20px;background:linear-gradient(180deg,#2a1550e6,#160a2be6);border:1px solid #9b45f566}
-.item.white{background:linear-gradient(160deg,#fff,#dcc6ff)}
-.item i{font-style:normal;color:#c58bff;width:46px;text-align:center}.item.white i{color:#6a25cf}
-.item p{font-weight:800;line-height:1.18}
-.vs{display:flex;align-items:center;justify-content:center;gap:18px}.vs em{font-style:normal;color:#c58bff;padding:0 12px}
-.duel{display:flex;align-items:center;justify-content:space-between}
-.pt2{height:100%;display:flex;align-items:center;justify-content:center}
-.huge{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
-.huge.row{flex-direction:row;gap:36px;text-align:left}
+.face{display:block;overflow:hidden;border-radius:50%;background:linear-gradient(#a56cf5,#5b2bb0)}
+.face img{width:150%;margin:4% -25% 0;display:block}
+.label{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 20px;font-weight:800;letter-spacing:.3px;color:#170a2c;background:linear-gradient(100deg,#a866fa,#dcc2ff);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);white-space:nowrap}
+/* рамка героя: єдине світле місце картки */
+.hero{overflow:visible;clip-path:inset(-44px 0 0 0);background:linear-gradient(122deg,transparent 24%,#ffffff2e 24.2%,#ffffff12 37%,transparent 37.2% 42%,#ffffff24 42.2% 45%,transparent 45.2% 66%,#ffffff26 66.2%,#ffffff0d 78%,transparent 78.2%),linear-gradient(100deg,#8a4cf0,#b78bff 52%,#9458f5);box-shadow:inset 0 0 0 1px #d9bfff}
+.hero::after{content:"";position:absolute;inset:55% 0 0;z-index:9;background:linear-gradient(transparent,#0b0811a6);border-bottom:2px solid #b78bff}
+.hero .cut{filter:brightness(var(--l)) contrast(1.04) drop-shadow(0 0 16px #1a083a99)}
+.hero .emblem{left:50%;top:50%;transform:translate(-50%,-50%);opacity:.14}
+.quiet{background:linear-gradient(122deg,transparent 24%,#c58bff1a 24.2%,#c58bff08 37%,transparent 37.2% 66%,#c58bff14 66.2%,#c58bff05 78%,transparent 78.2%),radial-gradient(ellipse 70% 80% at 50% 45%,#6a35c4,#22113f)}
+.quiet::after{display:none}
+.crest{position:absolute;transform:translate(-50%,-50%);object-fit:contain;filter:drop-shadow(0 0 30px #0b081180)}
+.map .photo{filter:saturate(.8) brightness(.85);inset:0;width:100%;height:100%}
+.name{position:absolute;left:0;right:0;bottom:22px;text-align:center;z-index:11;font-size:60px}
+.who2{position:absolute;bottom:20px;transform:translateX(-50%);z-index:11;font-size:21px}
+/* блоки */
+.tls{height:100%;display:flex;flex-wrap:wrap;justify-content:center;align-content:center}
+.tile{position:relative;background:linear-gradient(160deg,#1c1428b3,#130d1db3);border:1px solid #ffffff1f;text-align:center}
+.tile .mid{display:flex;align-items:center;justify-content:center}
+.tile .label{max-width:94%;position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);min-width:72%}
+.tile.main{border-color:#c58bff}
+.bar{display:flex;flex-direction:column;justify-content:center;gap:10px}
+.lab{display:flex;align-items:center;gap:16px}.pt{margin-left:auto}
+.rail{height:8px;background:#ffffff14}
+.rail>i{display:block;height:100%;background:linear-gradient(90deg,#5b2bb0,#a866fa)}
+.main .rail>i{background:linear-gradient(90deg,#a866fa,#eadbff)}
+.main .nm,.main .pt,.main .pos,.main p{color:#cfa6ff}
+.rank,.item,.duel{display:flex;align-items:center;gap:20px;border-top:1px solid #ffffff1a}
+.rank:first-child,.item:first-child{border-top:0}
+.pos{width:46px;text-align:center;font-size:30px;color:#8c79ad}
+.who{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.nt{font-weight:600;color:#a395bd}
+.item i{font-style:normal;width:54px;font-size:40px;color:#a866fa}.item p{font-weight:700;line-height:1.24}
+.vs{display:flex;align-items:center;justify-content:space-between}.vs>div{display:flex;align-items:center;gap:20px;flex:1}.vs>div:last-child{justify-content:flex-end}
+.vs em{font-style:normal;font-weight:800;font-size:24px;color:#8c79ad}
+.duel{justify-content:space-between}.duel>span{text-align:left}.duel>span:last-child{text-align:right}.less{color:#8c79ad}
+.huge{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
 </style>
 </head>
-<body>
-<div class="{{SCENE}}"></div>
+<body class="{{SCENE}}">
+<div class="back"></div>
 {{TITLE}}
 {{SUBTITLE}}
 {{PARTS}}

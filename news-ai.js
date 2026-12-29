@@ -247,7 +247,7 @@ async function matches(text, today, event){
 const OWN = require("./own");
 const flag = { type:"boolean" }, one = (list)=>({ type:"string", enum:list });
 const DESIGN = obj({ seen:str, title:str, sub:str, scene:one(["bright", "dark"]), hero:obj({ kind:one(OWN.HEROES), names:{ type:"array", items:str }, place:one(OWN.PLACES) }),
-  blocks:{ type:"array", items:obj({ kind:one(Object.keys(OWN.KINDS)), half:flag, light:flag, head:str, left:str, right:str, items:{ type:"array", items:obj({ name:str, value:str, note:str, main:flag }) } }) } });
+  blocks:{ type:"array", items:obj({ kind:one(Object.keys(OWN.KINDS)), half:flag, head:str, left:str, right:str, items:{ type:"array", items:obj({ name:str, value:str, note:str, main:flag }) } }) } });
 const DESIGNER = `Ти дизайнер карток українського Telegram-каналу про Counter-Strike 2. Склади одну картку 1080x1080 під новину news: вона показує те, що в новині найцікавіше, і читається за дві секунди. Стиль, кольори й розміри рахує програма, ти вибираєш зміст і будову.
 
 - Факти, числа й назви лише з news, stats, original і картинки. Нічого не рахуй, не округлюй і не додумуй. seen: числа з картинки, яких немає в текстах, разом із підписами; без картинки порожньо;
@@ -262,8 +262,8 @@ const DESIGNER = `Ти дизайнер карток українського Te
   versus: дві сторони, left і right їхні назви, у кожному рядку name показник, value число лівої сторони, note число правої;
   list: від 1 до 5 коротких тез до 80 символів у name, коли чисел мало;
 - value до 10 символів, саме число з одиницею, як у джерелі. Підписи українською, у відмінку, який пасує до числа. Нікнейми, команди, турніри й мапи латиницею;
-- main: true щонайбільше в одного пункту блоку, того, про кого новина. light: світлий блок для акценту, щонайбільше один. half: два сусідні блоки з half стають поруч. scene: bright святкове й головне, dark спокійне, багато рядків;
-- head: заголовок блоку до 30 символів, лише коли без нього незрозуміло. Зайві поля лишай порожніми, main, half і light тоді false.
+- main: true щонайбільше в одного пункту блоку, того, про кого новина. half: два сусідні блоки з half стають поруч. scene завжди dark;
+- head: заголовок блоку до 30 символів, лише коли без нього незрозуміло. Зайві поля лишай порожніми, main і half тоді false.
 
 examples: картки, які власник каналу вже схвалив, і його побажання до них. Для схожої новини бери схожу будову, місце героя й тон, щоб канал мав упізнаваний вигляд, а для іншої збери іншу. Факти звідти не бери.
 now: теперішня картка цієї новини, якщо є. wish: побажання власника, виконай саме його, а решту картки збережи. Якщо now є, а wish порожнє, склади помітно іншу картку: інша будова, блоки або місце героя.

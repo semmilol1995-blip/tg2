@@ -264,16 +264,11 @@ const BUILD = {
   async news20(lines){
     const name = (lines[0] || "").trim(), rows = rowsOf(lines, 2);
     if(!name || rows.length < 2 || rows.length > 6) throw new InputError("❌ Потрібно: гравець або команда, підзаголовок, далі від 2 до 6 рядків «число підпис»");
-    const p = await A.findPlayer(name);
-    const boxes = rows.map(r=>{ const [n, label] = pair(r); return `<div class="box"><span class="num2 fit" data-w="230">${esc(n)}</span><b class="fit" data-w="${p ? 214 : rows.length === 4 ? 370 : 236}">${esc(label)}</b></div>`; }).join("");
-    const shared = { SUBTITLE:up(lines[1]), BOXES:boxes, COUNT:rows.length, COLS:rows.length === 4 ? 2 : Math.min(rows.length, 3) };
-    if(p) return { ...shared, MODE:"solo", SIZES:"", TITLE:`<span class="w">${up(p.name)}</span>`, TITLE_W:960, VISUAL:emblem(p.team) + await cutOf(p) };
-    const five = await A.teamPlayers(name) || [];
-    if(!five.length && !A.hasLogo(name)) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
-    const shots = await Promise.all(five.map(x=>A.playerPhoto(x))), place = [[540, -30, 720, 5], [338, -8, 640, 4], [742, -8, 640, 4], [150, 12, 590, 3], [930, 12, 590, 3]], small = rows.length > 3;
-    return { ...shared, MODE:"team", SUBTITLE:up(String(lines[1] || "").replace(/^статистика\s+/i, "")), TITLE:`<span class="w">Статистика </span><img src="${A.getLogo(name)}"><span class="p"> ${club(name)}</span>`, TITLE_W:960,
-      SIZES:small ? "--f:88px" : "--f:150px",
-      VISUAL:`<div class="abs cell five">${shots.some(Boolean) ? emblem(name) : `<img class="crest" src="${A.getLogo(name)}">`}${shots.map((src, i)=>src ? `<img class="cut" style="left:${place[i][0] - 60}px;--t:${place[i][1]}px;--s:${place[i][2]}px;z-index:${place[i][3]}" src="${src}">` : "").join("")}</div>` };
+    const p = await A.findPlayer(name), tag = A.hasLogo(name) ? A.tag(name) : name;
+    if(!p && !A.hasLogo(name) && !await A.teamPlayers(name)) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
+    const sub = String(lines[1] || "");
+    return BUILD.own([JSON.stringify({ title:p ? p.name : `Статистика *${tag}*`, sub:p ? sub : sub.replace(/^статистика\s+/i, ""), hero:{ kind:p ? "players" : "team", names:[name], place:p ? "left" : "top" },
+      blocks:[{ kind:"tiles", items:rows.map(r=>{ const [value, label] = pair(r); return { value, name:label }; }) }] })]);
   },
 
   async news21(lines){
@@ -330,7 +325,7 @@ function modern(key, lines){
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
   const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(`${key === "news26" ? "news8" : key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
+  return render(page(vars.FILE ? `${vars.FILE}-template.html` : `${key === "news26" ? "news8" : key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
 }
 
 // Картки, де дизайн не чергується: бот радить його за змістом, а власник може змінити в редакторі
