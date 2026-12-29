@@ -394,7 +394,7 @@ const VIEW = {
         <fieldset><legend>Звідки брати</legend>${[["hltv", "HLTV"], ["dust2", "dust2.us"], ["steam", "Steam, оновлення гри"]].map(([k, v])=>`<label class="check"><input type="checkbox" name="${k}" ${S.settings.news[k] ? "checked" : ""}><span>${v}</span></label>`).join("")}</fieldset>
         ${t("w-telegram", "Telegram-канали", S.settings.news.telegram, "Лише публічні, по одному в рядку, до 15. Claude прибере рекламу й повтори та перепише новину своїми словами.")}
         ${t("w-ua", "Українці в новинах", [S.settings.news.ua.join(", ")], "Гравці, тренери й команди, через кому. Бот не пропускає їх у тексті новини, рідше відсіює такі новини й позначає їх у «Постах».")}
-        ${t("w-links", "Підпис і кнопка під новинами", S.settings.news.links.map(l=>`${l.text} | ${l.url}`), "Назва, риска |, адреса. Перший рядок це підпис у кінці тексту, другий це кнопка під дописом.")}
+        ${t("w-links", "Підпис і кнопка під новинами", S.settings.news.links.map(l=>`${l.text} | ${l.url}`), "Назва, риска |, адреса. Перший рядок це підпис у кінці тексту, смайл перед ним бот ставить сам. Другий це кнопка під дописом.")}
         <label class="check"><input type="checkbox" name="button" ${S.settings.news.button ? "checked" : ""}><span>Кнопка під дописом<small>Кольорова, веде за другим посиланням зі списку</small></span></label>
         <label class="check"><input type="checkbox" name="digest" ${S.settings.news.digest !== false ? "checked" : ""}><span>Ранковий дайджест о 8:00<small>Чернетка з 5 найпопулярнішими новинами, що вийшли в каналі напередодні. У канал сама не виходить.${S.style?.digest ? " " + esc(S.style.digest) : ""}</small></span></label>
         <button class="btn main">Зберегти</button></form></section>
