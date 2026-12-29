@@ -16,7 +16,7 @@ const photo = require("./news-photo");
 const A = require("./assets");
 const Q = require("./squads");
 const cards = require("./cards");
-const { FORMS, GROUPS } = cards;
+const { FORMS, GROUPS } = cards, OWN_MAX = require("./own").LIMIT;
 const { LOOK } = require("./render");
 const AI = require("./news-ai");
 const { small } = photo;
@@ -294,7 +294,7 @@ function keepUpload(f){
 function fields(b){
   const card = cards.modern(b.tpl, String(b.lines || "").split("\n"));   // сторінка, відкрита до оновлення, шле старий тип
   const v = { tpl:Object.hasOwn(FORMS, card.key) ? card.key : "news16", tag:text(b.tag, 20) || "НОВИНА", title:text(b.title, 140), ...autopost.divide(text(b.body, 6000)), placed:b.placed === true, written:text(b.written, 20), author:text(b.author, 40), hero:text(b.hero, 40),
-    emoji:b.placed !== true && autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), 1000), showSource:b.showSource !== false, ...(typeof b.showOrigin === "boolean" && { showOrigin:b.showOrigin }), look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
+    emoji:b.placed !== true && autopost.EMOJI.includes(b.emoji) ? b.emoji : "", lines:text(card.lines.join("\n"), card.key === "own" ? OWN_MAX : 1000), showSource:b.showSource !== false, ...(typeof b.showOrigin === "boolean" && { showOrigin:b.showOrigin }), look:[1, 2, 3, 4].includes(b.look) ? b.look : 0 };
   if(!v.title) throw new Bad("Напишіть заголовок");
   if(b.media === "") v.photo = null;
   else if(b.media && b.media !== "telegram"){
@@ -361,7 +361,7 @@ function view(){
 
 /* ---------- РЕДАКТОР НОВИН ---------- */
 // Редактор пише й править чернетки, а публікує, планує та прибирає їх лише власник. Нова дія закрита для нього, доки її не додано сюди
-const EDITOR = ["draft", "draft-emoji", "draft-revise", "draft-rewrite", "photo-search", "photo-take", "photo-link"];
+const EDITOR = ["draft", "draft-emoji", "draft-revise", "draft-rewrite", "draft-card", "photo-search", "photo-take", "photo-link"];
 // Заплановане сховане: інакше правка вийшла б у канал без перегляду власника. Новина бота могла отримати картку з іншої категорії, вона теж тут
 const forEditor = (d)=>d.status === "new" && !d.publishAt && !d.event && (!d.own || FORMS[d.tpl]?.group === "news");
 function editorDraft(id){
@@ -408,6 +408,8 @@ const POST = {
     if(!wish) throw new Bad("Напишіть, що змінити");
     return autopost.revise(b.id ? String(b.id) : "", { title:text(b.title, 140), body:text(b.body, 6000), showSource:b.showSource !== false }, wish);
   },
+  // Унікальна картка під цю новину, лише за кнопкою
+  "draft-card":(b)=>autopost.design(b.id ? String(b.id) : "", { tpl:text(b.tpl, 10), lines:text(b.lines, OWN_MAX), title:text(b.title, 140), body:text(b.body, 6000) }, text(b.wish, 300)),
   "draft-rewrite":async (b)=>{
     const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
     return { ...r, ...(f && { media:keepUpload(f), credit:f.credit }) };

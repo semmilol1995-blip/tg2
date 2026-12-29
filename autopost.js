@@ -7,6 +7,7 @@ const { esc, strip, LOOK } = require("./render");
 const A = require("./assets");
 const { said } = require("./news-repeat");
 const C = require("./cards");
+const O = require("./own");
 const N = require("./news-sources");
 const AI = require("./news-ai");
 const P = require("./news-photo");
@@ -39,7 +40,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), marks:null, digest:{ day:"", note:"" }, talk:{}, group:0 };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), marks:null, cards:[], digest:{ day:"", note:"" }, talk:{}, group:0 };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -235,7 +236,7 @@ async function card(d){
   const { key, lines } = cardOf(d), { kind } = C.FORMS[key], image = await photoOf(d);
   if(C.NEED_PHOTO.includes(key) && !image) throw new C.InputError("Для цієї картки потрібне фото");
   const extra = { look:lookOf(d), hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
-  if(kind === "lines") return C.buildCard(key, lines, image, extra);
+  if(kind === "lines" || kind === "own") return C.buildCard(key, lines, image, extra);
   if(kind === "frame") return C.buildCard(key, [d.tag], image, extra);
   extra.visual = await visual(d, image);
   return C.buildCard(key, kind === "news" ? [d.tag, d.title] : kind === "quote" ? [d.title, d.author || ""] : [d.title], image, extra);
@@ -615,13 +616,13 @@ async function change(id, { body, ...v }){
   await update(id);
 }
 const chat = require("./news-chat")({
-  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:placed, place, html:(d)=>F.formatter({ url:mainUrl(d), own:isSelf(d), placed:true }).text(placed(d)), site:()=>siteUrl(), hasAI:AI.hasKey,
+  bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:placed, place, html:(d)=>F.formatter({ url:mainUrl(d), own:isSelf(d), placed:true }).text(placed(d)), site:()=>siteUrl(), hasAI:AI.hasKey, unique,
   revise:(id, wish)=>revise(id, state.drafts[id], wish),
   photo:async (msg)=>P.keep(Buffer.from((await photoBase64(msg)).split(",")[1], "base64"), MEDIA),
   photoLink:(url)=>P.link(url, MEDIA),
   hero:async (name)=>await A.visual({ hero:name }) ? name.slice(0, 40) : "",
   titled:(d)=>C.FORMS[cardOf(d).key].kind !== "lines",
-  looks:(d)=>({ names:C.FORMS[cardOf(d).key].looks || [], now:lookOf(d) || 1 }),
+  own:(d)=>d.tpl === "own", looks:(d)=>({ names:C.FORMS[cardOf(d).key].looks || [], now:lookOf(d) || 1 }),
   // чи бачить власник у цьому повідомленні те, що вийде в канал
   async fresh(id, m){
     const d = state.drafts[id], seen = (d.messages || []).find(([c, n])=>c === String(m.chat.id) && n === m.message_id);
@@ -728,6 +729,26 @@ async function revise(id, now, wish){
   const body = (/^- /m.test(text) && !/оформ|оригінал|пункт|блок|спис/i.test(wish) ? out.body : F.points(out.body)).replace(/^❤\ufe0f? — /gmu, F.HEART + " — ");
   return { ...out, body:place(id, back(body), now.showSource) };
 }
+/* Унікальна картка: складається лише за кнопкою. now: що в редакторі зараз. Повертає поля чернетки */
+async function design(id, now, wish = ""){
+  if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
+  if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
+  const d = id ? editable(id) : null, body = F.park(now.body || "").text.replace(/\{\d+\}/g, "");
+  if(!strip(now.title) && !body.trim()) throw new Error("Спершу напишіть заголовок або текст новини");
+  const image = d?.item.image ? await P.load(d.item.image).then(b=>P.small(b)).catch(()=>null) : null;
+  const card = await AI.design({ ...await A.names(), examples:O.examples(state.cards), news:{ title:strip(now.title), body }, stats:d?.stats || "", original:d && original(d) || "", ...(now.tpl === "own" && { now:JSON.parse(now.lines) }), wish }, image);
+  if(d && wish) d.cardWishes = [...(d.cardWishes || []), wish.slice(0, 200)].slice(-3);
+  save();
+  return { tpl:"own", lines:JSON.stringify(card) };
+}
+// Те саме в чаті: картка міняється одразу, а попередня чекає, якщо власник передумає
+async function unique(id, back){
+  const d = editable(id), was = d.tpl === "own" ? d.before : { tpl:d.tpl, lines:d.lines, look:d.look };
+  if(back) return change(id, was || { tpl:"news16", lines:"" });
+  const v = await design(id, { ...d, body:placed(d) });
+  d.before = was;
+  await change(id, v);
+}
 // Чернетка з турніру (events.js): створюється й оновлюється без повідомлення в чат. Уже надіслану лише перемальовуємо.
 async function quiet(id, v){
   const fresh = !id, d = fresh ? { ...blank(v.title), madeAt:Date.now(), tag:"РОЗКЛАД", text:"", showSource:false } : editable(id), was = cardOf(d).key;
@@ -797,6 +818,8 @@ async function publish(id){
   const e = Y.edit(d, { title:d.title, body:whole(d) });
   if(e) Y.remember(state.style, { ...e, post:d.postId });
   learnSmiles(d);
+  // бот пам'ятає унікальні картки, які вийшли в канал: наступні будуть схожі
+  if(d.tpl === "own") try{ state.cards = O.remember(state.cards, { about:strip(d.title), spec:d.lines, wishes:d.cardWishes }); save(); }catch(e){ console.log("OWN CARD:", e.message); }
   shown(cardOf(d).key, lookOf(d));
   if(e) learn();
   await talkButton(d.postId);
@@ -986,4 +1009,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };

@@ -134,7 +134,9 @@ function edit(d, seed = {}){
       <label class="btn file"><input id="e-file" type="file" accept="image/png,image/jpeg,image/webp">Взяти з галереї</label><progress id="bar" value="0" hidden></progress>
       <div><label for="e-find">Знайти в інтернеті</label><div class="find"><input id="e-find" placeholder="Слова або посилання на фото" enterkeyhint="search"><button class="btn" type="button" id="e-go">Шукати</button></div></div>
       ${S.can.webPhotos ? `<label class="check"><input type="checkbox" id="e-free"><span>Лише фото, які можна використовувати</span></label>` : ""}<div class="found" id="e-found"></div>`)}
-    ${part("type", `<h3>Тип картки</h3><div id="e-groups"></div><div id="e-types"></div><p class="soft" id="e-advice" hidden></p>`)}
+    ${part("type", `${S.can.claude ? `<div class="own"><button class="btn" type="button" id="e-own"></button><small data-kinds="news fact quote frame lines">Claude складе картку саме під цю новину. Потім можна повернутися до свого шаблону.</small>
+      <div data-kinds="own"><label for="e-ownwish">Що змінити на картці</label><div class="find"><input id="e-ownwish" maxlength="300" placeholder="Наприклад: більше про FURIA" enterkeyhint="send"><button class="btn" type="button" id="e-owngo">Змінити</button></div></div></div>` : ""}
+      <h3>Тип картки</h3><div id="e-groups"></div><div id="e-types"></div><p class="soft" id="e-advice" hidden></p>`)}
     ${part("ai", `<h3>Змінити через Claude</h3>${S.can.claude ? `<div class="hints">${Object.keys(WISHES).map(w=>`<button type="button" data-wish="${w}">${w}</button>`).join("")}</div>
       <div class="find"><input id="e-wish" maxlength="300" aria-label="Що змінити" placeholder="Або напишіть, що змінити" enterkeyhint="send"><button class="btn" type="button" id="e-ask">Змінити</button></div>` : `<p class="soft">Потрібен ANTHROPIC_API_KEY.</p>`}
       ${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}<p>${esc(d.original)}</p>${link(source) ? `<p><a href="${link(source)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${S.can.claude ? `<button class="btn" type="button" id="e-again">Написати заново з оригіналу</button>` : ""}</details>` : ""}`)}
@@ -244,6 +246,9 @@ function edit(d, seed = {}){
       if($("#e-looks").dataset.now !== drawn){ $("#e-looks").dataset.now = drawn; $("#e-looks").innerHTML = F.lookTiles(cur.tpl, now); }
       $("#e-lookhint").textContent = S.looks?.[cur.tpl] ? "Бот чергує дизайни сам, поки ви не виберете свій." : "Бот радить дизайн за змістом, поки ви не виберете свій.";
     }
+    const own_ = f.kind === "own";
+    $("[data-chip=title]", sheet).hidden = own_ && !source && !origin;
+    if($("#e-own")) $("#e-own").textContent = own_ ? "Інший варіант" : "Унікальна картка";
     const type = `${cur.tpl} ${g}`;
     if($("#e-types").dataset.now !== type){ $("#e-types").dataset.now = type; $("#e-groups").innerHTML = F.groups(g); $("#e-types").innerHTML = F.tiles(g, cur.tpl); }
     $("#e-advice").hidden = !advice || advice === cur.tpl;
@@ -493,6 +498,23 @@ function edit(d, seed = {}){
   $("#e-go").onclick = find;
   $("#e-find").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); find(); } };
   $("#e-found").onclick = (e)=>{ const b = e.target.closest("[data-photo]"); if(b) work($("#e-go"), "Беру фото…", async ()=>{ const r = await api.act("photo-take", { id:b.dataset.photo }); takePhoto(r.media, r.credit); }); };
+  // Унікальна картка: Claude складає її заново або міняє за побажанням
+  const unique = (b, wish)=>work(b, "Складаю…", async ()=>{
+    status("Claude складає картку, це до хвилини…"); finish();
+    try{
+      const r = await api.act("draft-card", { id, tpl:cur.tpl, lines:cur.lines, title:cur.title || autoTitle(), body:cur.body, wish });
+      if(!root.isConnected) return;
+      if(cur.tpl !== "own"){ if(data || cur.m) kept[cur.tpl] = [cur.lines, cur.m]; cur.title ||= autoTitle(); }
+      cur.tpl = "own"; cur.lines = r.lines; own = look = 0; g = form().group;
+      setData(); $("#e-ownwish").value = ""; fill(); draw(); changed();
+      if(!saving) status("Claude запропонував таку саму картку");
+    }catch(x){ status(""); throw x; }
+  }).then(()=>root.isConnected && draw());
+  if($("#e-own")){
+    $("#e-own").onclick = (e)=>unique(e.target, "");
+    $("#e-owngo").onclick = (e)=>{ const w = $("#e-ownwish").value.trim(); if(w) unique(e.target, w); };
+    $("#e-ownwish").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); $("#e-owngo").click(); } };
+  }
   const ask = async (wish)=>{
     status("Claude пише, це до хвилини…");
     root.querySelectorAll("[data-wish],#e-ask,#e-again").forEach(b=>{ b.disabled = true; });
