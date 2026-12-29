@@ -9,9 +9,10 @@ const DIR = process.env.DATA_DIR || path.join(__dirname, "data"), FILE = path.jo
 const DAY = 24 * 3600e3;
 // Набори, якими користуються цей канал і кіберспортивні канали. Порядок такий самий, як у вікні вибору
 const PACKS = {
-  NewsEmoji:"Новини", DotsIcons:"Dots Icons", ceh9emoji:"Команди", CSAdaptives:"Логотипи одним кольором", Cs3newsCS3NEWSTO:"Турніри", Cs3newsCS3MINDSETSKI:"Цифри й значки", TOByFedos1ch:"Турніри 2",
+  NewsEmoji:"Новини", DotsIcons:"Dots Icons", RestrictedEmoji:"Animated Emoji", shtabsharshar:"Shtab Sharit", CSRarity:"CS Rarity",
+  ceh9emoji:"Команди", CSAdaptives:"Логотипи одним кольором", Cs3newsCS3NEWSTO:"Турніри", Cs3newsCS3MINDSETSKI:"Цифри й значки", TOByFedos1ch:"Турніри 2",
   OlivyejykCS2:"Гравці", ProjectXPlayerProfile:"Гравці 2", CsnewsCS3NEWSHLTVTeams:"Склади", CsnewsCS3NEWSHLTVTeams2:"Склади 2", CsnewsCS3NEWSHLTVTeams3:"Склади 3", CsnewsCS3NEWSHLTVCoachs:"Тренери",
-  ProjectXMapsNCase:"Мапи", FlagsByKoylli:"Прапори", zbr4valnews:"Мої", tgmacicons:"Значки", RestrictedEmoji:"Звичайні", CrayonsEmoji:"Крейда", bttvemojis:"Меми", betterttvgn:"Меми 2"
+  ProjectXMapsNCase:"Мапи", FlagsByKoylli:"Прапори", zbr4valnews:"Мої", tgmacicons:"Значки", CrayonsEmoji:"Крейда", bttvemojis:"Меми", betterttvgn:"Меми 2"
 };
 let bot = null, data = { at:0, sets:[] };
 
