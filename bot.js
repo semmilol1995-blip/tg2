@@ -58,7 +58,7 @@ const HELP = `Обери тип картки в меню: я надішлю пр
 bot.on("message", (msg) => {
 
   const text = msg.text, to = msg.chat.id;
-  if(!text) return;
+  if(!text || autopost.inTalk(msg)) return;
 
   if(Object.hasOwn(BUTTONS, text)){
     const [key, example] = BUTTONS[text];
@@ -85,7 +85,7 @@ async function photoBase64(msg){
 
 bot.on("message", async (msg)=>{
   const input = msg.caption || msg.text;
-  if(!input) return;
+  if(!input || autopost.inTalk(msg)) return;
 
   const all = input.split("\n");
   const name = all[0].trim().toLowerCase().replace("/", "").split("@")[0];

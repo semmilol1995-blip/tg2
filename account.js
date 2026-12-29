@@ -93,9 +93,6 @@ async function logout(){
 }
 const send = (png, html)=>act({ op:"send", session:session(), png, html });
 
-// Де в прив'язаній групі лежать копії дописів каналу: під ними Telegram збирає коментарі
-const threads = (ids, invite)=>act({ op:"threads", session:session(), ids, invite });
-
 // on: публікуємо від акаунта. Якщо Telegram завершив вхід, on лишається, щоб бот не опублікував мовчки без преміум-смайлів
 const status = ()=>({ ready:ready(), on:!!saved, lost:!!saved?.lost, name:saved?.name || "", premium:!!saved?.premium, step:step(), app:!!pending?.app });
-module.exports = { status, code, sign, password, logout, send, threads, reset:()=>{ pending = null; }, _test:{ api, lock, unlock } };
+module.exports = { status, code, sign, password, logout, send, reset:()=>{ pending = null; }, _test:{ api, lock, unlock } };

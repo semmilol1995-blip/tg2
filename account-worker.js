@@ -37,15 +37,6 @@ const OPS = {
     const m = c._getResponseMessage(request, await c.invoke(request), peer);
     return { id:m?.id || 0, premium:(m?.entities || []).filter(e=>e instanceof Api.MessageEntityCustomEmoji).length };
   },
-  // Копії дописів каналу в прив'язаній групі. Читаємо лише повідомлення від самого каналу
-  async threads(c, { channel, ids, invite }){
-    const peer = await c.getInputEntity(channel), full = await c.invoke(new Api.channels.GetFullChannel({ channel:peer })), linked = full.fullChat.linkedChatId;
-    if(!linked) return { linked:false, list:{} };
-    const group = full.chats.find(x=>String(x.id) === String(linked)), list = {};
-    for(const m of await c.getMessages(group, { fromUser:peer, limit:20 })){ const post = m.fwdFrom?.channelPost; if(ids.includes(post)) list[post] = { id:m.id, count:m.replies?.replies || 0 }; }
-    const hash = String(invite || "").match(/t\.me\/(?:\+|joinchat\/)([\w-]+)/)?.[1], to = hash && await c.invoke(new Api.messages.CheckChatInvite({ hash })).catch(()=>null);
-    return { linked:true, group:String(linked), name:group.username || "", same:!!to?.chat && String(to.chat.id) === String(linked), join:!!group.joinToSend, list };
-  },
   async logout(c){ await c.invoke(new Api.auth.LogOut()); return {}; }
 };
 const refused = (text)=>Object.assign(new Error(text), { say:text });

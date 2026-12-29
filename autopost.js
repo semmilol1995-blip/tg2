@@ -38,7 +38,7 @@ const warned = {};                // джерело -> уже попередил
 const UNSURE = "Зв'язок обірвався під час публікації. Перевірте канал: пост міг уже вийти.";
 
 /* ---------- СТАН ---------- */
-let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), digest:{ day:"", note:"" } };
+let state = { seen:[], drafts:{}, next:1, ready:{}, usage:{}, emoji:{}, looks:{}, lastLook:{}, style:Y.blank(), digest:{ day:"", note:"" }, talk:{} };
 
 function load(){
   try{ state = { ...state, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
@@ -283,10 +283,29 @@ function caption(d){
   for(let over; body && (over = F.plain(html).length - LIMIT) > 0; html = build(body)) body = body.slice(0, Math.max(0, body.length - over - 2)).replace(/\{[^{}]*$/, "").trimEnd() + (body.length > over + 2 ? "…" : "");
   return html;
 }
-// Кольорова кнопка під дописом у каналі веде в чат
-function channelButtons(){
-  const chat = cfg().button && cfg().links[1];
-  return chat ? { reply_markup:{ inline_keyboard:[[{ text:chat.text, url:chat.url, style:"primary" }]] } } : {};
+// Під дописом у каналі: 💬 веде в його коментарі, кольорова кнопка в чат
+function channelButtons(post){
+  const chat = cfg().button && cfg().links[1], talk = post && state.talk[post];
+  return chat ? { reply_markup:{ inline_keyboard:[[...(talk ? [{ text:"💬", url:`https://t.me/${talk.group}/${talk.id}?thread=${talk.id}` }] : []), { text:chat.text, url:chat.url, style:"primary" }]] } } : {};
+}
+// Під дописом із кнопкою Telegram ховає рядок коментарів, але копію допису в групу однаково надсилає: коментарі там.
+// Копія може прийти і до, і після того, як ми дізнаємося номер допису, тому кнопку додає той, хто прийшов другим
+let group = 0;
+const inTalk = (msg)=>!!group && msg.chat.id === group;
+async function onCopy(m){
+  const from = m.sender_chat, id = m.forward_origin?.message_id || m.forward_from_message_id;
+  if(!m.is_automatic_forward || !id || !from || (String(from.id) !== CHANNEL && `@${from.username}`.toLowerCase() !== String(CHANNEL).toLowerCase())) return;
+  console.log("TALK", id, "public:", !!m.chat.username);
+  if(!m.chat.username) return;                     // у приватній групі посилання відкриється лише її учасникам
+  state.talk[id] = { id:m.message_id, group:m.chat.username };
+  for(const old of Object.keys(state.talk).slice(0, -50)) delete state.talk[old];
+  save();
+  if(Object.values(state.drafts).some(d=>d.postId === id)) await talkButton(id);
+}
+async function talkButton(id){
+  const { reply_markup } = channelButtons(id);
+  if(!reply_markup || !state.talk[id]) return;
+  await bot.editMessageReplyMarkup(reply_markup, { chat_id:CHANNEL, message_id:id }).catch(e=>{ if(!/not modified/.test(e.message)) console.log("TALK BUTTON:", e.message); });
 }
 // Якщо Telegram не прийме преміум-емодзі або оформлення кнопки, надсилаємо те саме у звичайному вигляді
 const simple = (markup)=>markup && { inline_keyboard:markup.inline_keyboard.map(row=>row.map(({ style, icon_custom_emoji_id, ...b })=>b)) };
@@ -713,6 +732,7 @@ async function publish(id){
   save();
   shown(cardOf(d).key, lookOf(d));
   if(e) learn();
+  await talkButton(d.postId);
   await clearButtons(d);
 }
 // Після кожної виправленої новини оновлюємо правила стилю. Одночасно працює лише один прохід
@@ -864,24 +884,16 @@ function start(b, helpers){
     console.log("BUTTON:", e.message);
     bot.answerCallbackQuery(q.id, { text:("❌ " + e.message).slice(0, 190), show_alert:true }).catch(()=>{});
   }));
-  bot.on("message", m=>onMessage(m).catch(e=>{
+  bot.on("message", m=>onCopy(m).catch(e=>console.log("TALK:", e.message)));
+  bot.on("message", m=>inTalk(m) || onMessage(m).catch(e=>{
     console.log("ADMIN:", e.message);
     bot.sendMessage(m.chat.id, "❌ " + e.message).catch(()=>{});
   }));
   if(!ADMINS.length || !CHANNEL) return console.log("Автопостинг вимкнено: задай ADMIN_ID і CHANNEL_ID");
   if(!env.ANTHROPIC_API_KEY) console.log("Немає ANTHROPIC_API_KEY: чернетки будуть мовою оригіналу");
-  // Разово: чи є в групі гілки дописів 3746 і 3747 і чи лишає Telegram преміум-іконку на кнопці
-  const probe = async ()=>{
-    if(state.redo === "threads" || !Account.status().on || Account.status().lost) return;
-    state.redo = "threads"; save();
-    const r = await Account.threads([3745, 3746, 3747], cfg().links[1].url);
-    console.log("THREADS", JSON.stringify({ linked:r.linked, open:!!r.name, same:r.same, join:r.join, list:Object.entries(r.list).map(([k, v])=>[k, v.count]) }));
-    const { reply_markup } = channelButtons(); if(!reply_markup) return;
-    const b = { ...reply_markup.inline_keyboard[0][0], icon_custom_emoji_id:"6019155812167981039" };
-    const m = await bot.editMessageReplyMarkup({ inline_keyboard:[[b]] }, { chat_id:CHANNEL, message_id:3747 }).catch(e=>({ error:e.message }));
-    console.log("ICON", m.error || JSON.stringify(m.reply_markup));
-  };
-  const run = ()=>refresh().then(probe).catch(e=>console.log("THREADS:", e.message)).then(check).catch(e=>console.log("CHECK:", e.message));
+  // У групі коментарів бот лише слухає копії дописів каналу
+  bot.getChat?.(CHANNEL).then(c=>{ group = c.linked_chat_id; }).catch(e=>console.log("TALK:", e.message));
+  const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
   bot.getMe?.().then(me=>bot.getChatMember(CHANNEL, me.id)).then(m=>console.log("RIGHTS", m.status, "edit:", !!m.can_edit_messages)).catch(e=>console.log("RIGHTS:", e.message));
@@ -893,4 +905,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { tell, digestNow, style, saveStyle, wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { tell, inTalk, digestNow, style, saveStyle, wantVideo, place, emoji:()=>({ known:F.named(state.emoji), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
