@@ -261,14 +261,14 @@ const BUILD = {
     return { TITLE:twoTone(title), SUBTITLE:up(subtitle), NOTE:note === "-" ? "" : esc(note), CARDS:cards.join(""), SIZES:`--ph:${few ? 640 : 560}px;--nf:${few ? 40 : 29}px;--vf:${few ? 88 : 72}px` };
   },
 
-  async news20(lines){
+  async news20(lines, image, visual, hero, tall){
     const name = (lines[0] || "").trim(), rows = rowsOf(lines, 2);
     if(!name || rows.length < 2 || rows.length > 6) throw new InputError("❌ Потрібно: гравець або команда, підзаголовок, далі від 2 до 6 рядків «число підпис»");
     const p = await A.findPlayer(name), tag = A.hasLogo(name) ? A.tag(name) : name;
     if(!p && !A.hasLogo(name) && !await A.teamPlayers(name)) throw new InputError(`❌ «${name}» немає ні серед гравців, ні серед команд`);
     const sub = String(lines[1] || "");
     return BUILD.own([JSON.stringify({ title:p ? p.name : `Статистика *${tag}*`, sub:p ? sub : sub.replace(/^статистика\s+/i, ""), hero:{ kind:p ? "players" : "team", names:[name], place:p ? "left" : "top" },
-      blocks:[{ kind:"tiles", items:rows.map(r=>{ const [value, label] = pair(r); return { value, name:label }; }) }] })]);
+      blocks:[{ kind:"tiles", items:rows.map(r=>{ const [value, label] = pair(r); return { value, name:label }; }) }] })], "", "", "", tall);
   },
 
   async news21(lines){
@@ -304,7 +304,7 @@ const BUILD = {
   }
 };
 
-BUILD.own = (lines)=>O.build(lines[0]).catch(e=>{ throw e instanceof O.SpecError ? new InputError("❌ Картка не склалася: " + e.message) : e; });
+BUILD.own = (lines, image, visual, hero, tall)=>O.build(lines[0], tall).catch(e=>{ throw e instanceof O.SpecError ? new InputError("❌ Картка не склалася: " + e.message) : e; });
 BUILD.news26 = BUILD.news8;       // результати дня: той самий шаблон, що й розклад
 
 // Старі картки, які замінили нові. Їхні команди й збережені чернетки працюють далі
@@ -324,8 +324,8 @@ function modern(key, lines){
 // look: номер дизайну, 1 це основний файл
 // extra: { visual, credit } — готова картинка й підпис автора фото
 async function buildCard(key, lines, image = "", extra = {}){
-  const vars = await BUILD[key](lines, image, extra.visual, extra.hero);
-  return render(page(vars.FILE ? `${vars.FILE}-template.html` : `${key === "news26" ? "news8" : key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }), extra.later);
+  const vars = await BUILD[key](lines, image, extra.visual, extra.hero, extra.tall);
+  return render(page(vars.FILE ? `${vars.FILE}-template.html` : `${key === "news26" ? "news8" : key}${extra.look > 1 ? "-" + extra.look : ""}-template.html`, { ...vars, CREDIT:extra.credit || "" }, extra.tall), extra.later, extra.tall);
 }
 
 // Картки, де дизайн не чергується: бот радить його за змістом, а власник може змінити в редакторі
@@ -387,13 +387,13 @@ const FORMS = {
 
 // Приклад картки для плитки на сайті. Картки, де потрібне фото, беруть мапу
 // key: «news16» або «news16_2» для другого дизайну
-async function sample(name, later){
+async function sample(name, later, tall){
   const [key, look] = name.split("_");
-  if(FORMS[key].hidden) return buildCard(key, [JSON.stringify(O.examples([])[0].card)], "", { later });
+  if(FORMS[key].hidden) return buildCard(key, [JSON.stringify(O.examples([])[0].card)], "", { later, tall });
   const lines = FORMS[key].example.split("\n");
   // Фото гравця не завантажилось: приклад цитати все одно малюється, із силуетом
   const visual = FORMS[key].kind === "quote" ? await A.visual({ hero:lines[1] }) || A.pic("logo", A.getLogo("default")) : "";
-  return buildCard(key, lines, NEED_PHOTO.includes(key) ? await A.getMap("mirage") : "", { later, visual, look:+look });
+  return buildCard(key, lines, NEED_PHOTO.includes(key) ? await A.getMap("mirage") : "", { later, visual, look:+look, tall });
 }
 
 module.exports = { InputError, NO_PHOTO, NEED_PHOTO, BUILD, FORMS, GROUPS, modern, ADVISE, buildCard, sample };
