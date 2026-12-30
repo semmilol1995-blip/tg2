@@ -236,10 +236,10 @@ const redraw = (ids)=>ids.forEach(id=>state.drafts[id]?.messages?.length && upda
 // Сайт зберігає кожну зміну, а чат оновлюємо, коли власник зупинився
 function soon(id, ms = 6000){ clearTimeout(timers.get(id)); timers.set(id, setTimeout(()=>update(id), ms)); }
 
-async function card(d){
+async function card(d, tall = false){
   const { key, lines } = cardOf(d), { kind } = C.FORMS[key], image = await photoOf(d);
   if(C.NEED_PHOTO.includes(key) && !image) throw new C.InputError("Для цієї картки потрібне фото");
-  const extra = { look:lookOf(d), hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
+  const extra = { tall, look:lookOf(d), hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
   if(kind === "lines" || kind === "own") return C.buildCard(key, lines, image, extra);
   if(kind === "frame") return C.buildCard(key, [d.tag], image, extra);
   extra.visual = await visual(d, image);
@@ -735,15 +735,19 @@ async function revise(id, now, wish){
 }
 /* Унікальна картка: складається лише за кнопкою. now: що в редакторі зараз. Повертає поля чернетки */
 async function design(id, now, wish = ""){
+  const card = await invent(id ? editable(id) : null, now, wish);
+  return { tpl:"own", lines:JSON.stringify(card) };
+}
+async function invent(d, now, wish){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
   if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
-  const d = id ? editable(id) : null, body = F.park(now.body || "").text.replace(/\{\d+\}/g, "");
+  const body = F.park(now.body || "").text.replace(/\{\d+\}/g, "");
   if(!strip(now.title) && !body.trim()) throw new Error("Спершу напишіть заголовок або текст новини");
   const image = d?.item.image ? await P.load(d.item.image).then(b=>P.small(b)).catch(()=>null) : null;
   const card = await AI.design({ ...await A.names(), examples:O.examples(state.cards), news:{ title:strip(now.title), body }, stats:d?.stats || "", original:d && original(d) || "", ...(now.tpl === "own" && { now:JSON.parse(now.lines) }), wish }, image);
   if(d && wish) d.cardWishes = [...(d.cardWishes || []), wish.slice(0, 200)].slice(-3);
   save();
-  return { tpl:"own", lines:JSON.stringify(card) };
+  return card;
 }
 // Те саме в чаті: картка міняється одразу, а попередня чекає, якщо власник передумає
 async function unique(id, back){
@@ -935,8 +939,36 @@ async function skip(id){ const d = editable(id); d.status = "skipped"; save(); a
 function wantVideo(id, on){
   const d = state.drafts[id];
   if(!d) throw new Error("Новини вже немає");
-  if(on) d.video ||= Date.now(); else delete d.video;
+  if(on) d.video ||= Date.now(); else{ delete d.video; delete d.tall; }
   save();
+}
+/* «Створити відео»: поки монтажу немає, це картинка новини під TikTok, 1080x1920, у чат власника з ботом.
+   again: інший вигляд. Унікальну картку складає Claude, інші беруть наступний дизайн; картка самого допису не міняється. d.tall: { tpl, lines, look } останньої картинки */
+const filming = new Set();
+async function film(id, again){
+  const d = state.drafts[id];
+  if(!d) throw new Error("Новини вже немає");
+  if(!ADMINS.length) throw new Error("Немає кому надіслати: додайте ADMIN_ID у Railway");
+  if(filming.has(id)) throw new Error("Ця картинка вже малюється");
+  filming.add(id);
+  try{
+    // картку допису змінили: попередній варіант картинки вже не про неї
+    const { key, lines } = cardOf(d), from = [key, lines.join("\n"), d.title, d.tag].join("|"), last = d.tall?.from === from ? d.tall : null, n = looksOf(key);
+    let now = again ? last : null;
+    if(again && key === "own") now = { lines:JSON.stringify(await invent(d, { tpl:"own", lines:last?.lines || lines[0], title:d.title, body:placed(d) }, "")) };
+    else if(again && n) now = { look:(last?.look || lookOf(d)) % n + 1 };
+    const png = await card({ ...d, ...now }, true), name = `tiktok-${id}.png`;
+    let sent = 0;
+    for(const to of ADMINS) try{
+      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
+      sent++;
+      // Telegram стискає фото. Коли вийшло менше за оригінал, поруч іде файл у повній якості
+      if(!m.photo?.some(p=>p.height >= 1920)) await bot.sendDocument(to, png, { caption:"Та сама картинка без стиснення, 1080x1920", reply_to_message_id:m.message_id, disable_notification:true }, { filename:name, contentType:"image/png" }).catch(e=>console.log("TIKTOK FILE:", e.message));
+    }catch(e){ console.log("TIKTOK SEND:", e.message); }
+    if(!sent) throw new Error("Telegram не прийняв картинку. Натисніть /start у боті й спробуйте ще раз");
+    d.tall = { ...now, from };
+    wantVideo(id, true);
+  }finally{ filming.delete(id); }
 }
 // «Очистити» на сайті: прибирає перелічені чернетки, що чекають. Заплановане, опубліковане й те, що з'явилося після натискання, лишається
 function clear(ids, own){
@@ -1004,4 +1036,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };

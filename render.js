@@ -20,11 +20,11 @@ const FIT = `<script>
     await Promise.all(["900 50px Inter","800 50px Inter","400 50px Anton","700 50px Oswald"].map(f=>document.fonts.load(f,"АБВabc123")));
     await document.fonts.ready;
   }catch(e){}
-  const size=(e)=>parseFloat(getComputedStyle(e).fontSize);
+  const size=(e)=>parseFloat(getComputedStyle(e).fontSize), zoom=document.body.getBoundingClientRect().width/document.body.offsetWidth;   // у кадрі для TikTok картка зменшена
   document.querySelectorAll(".fit").forEach(e=>{
     const max=+e.dataset.w||e.clientWidth, r=document.createRange(); r.selectNodeContents(e);
     let s=size(e);
-    while(s>14&&r.getBoundingClientRect().width>max+1){s-=1;e.style.fontSize=s+"px"}
+    while(s>14&&r.getBoundingClientRect().width/zoom>max+1){s-=1;e.style.fontSize=s+"px"}
   });
   document.querySelectorAll(".fitbox").forEach(e=>{
     const h=+e.dataset.h, min=+e.dataset.min||20; let s=size(e);
@@ -47,10 +47,12 @@ const common = ()=>({
 });
 
 // page("news16-template.html", { TEXT:"..." }) збирає готову сторінку
-function page(file, vars){
+// tall: та сама картка для TikTok, 1080x1920 (tall.css)
+function page(file, vars, tall = false){
   const all = { ...common(), ...vars };
   if(vars.CREDIT) all.GRAIN = `<div class="credit">${esc(vars.CREDIT)}</div>` + all.GRAIN;
-  return read(file).replace(/{{([A-Z0-9_]+)}}/g, (m, k)=>String(all[k] ?? ""));
+  const html = read(file).replace(/{{([A-Z0-9_]+)}}/g, (m, k)=>String(all[k] ?? ""));
+  return tall ? html.replace("<html ", `<html class="tall ${file.replace("-template.html", "")}" `).replace("</head>", ()=>`<style>${read("tall.css")}</style></head>`) : html;
 }
 
 /* Два кольори в тексті: *слова в зірочках* стають фіолетовими.
@@ -80,7 +82,7 @@ function twoTone(s){
 }
 
 // Відбиток вигляду карток: змінився шаблон чи стиль, і старі готові картинки вже не годяться
-const LOOK = crypto.createHash("md5").update(["cards.js", "own.js", "own-template.html", "render.js", "theme.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d+(-\d)?-template\.html$/.test(f)).sort()].map(read).join("")).digest("hex").slice(0, 8);
+const LOOK = crypto.createHash("md5").update(["cards.js", "own.js", "own-template.html", "render.js", "theme.css", "tall.css", ...fs.readdirSync(__dirname).filter(f=>/^news\d+(-\d)?-template\.html$/.test(f)).sort()].map(read).join("")).digest("hex").slice(0, 8);
 
 const LIMIT = 10000, TRIES = 3;       // звичайна картка малюється за 1-3 секунди
 const REST = 60 * 1000;               // без роботи браузер закривається: він займає близько 370 МБ
@@ -101,21 +103,21 @@ function stop(){
   b?.process()?.kill("SIGKILL");
 }
 
-async function shoot(html){
+async function shoot(html, tall){
   const p = await (await getBrowser()).newPage();
   // верстка 1080x1080, на виході 1350x1350: Telegram однаково стискає фото до 1280
-  await p.setViewport({ width:1080, height:1080, deviceScaleFactor:1.25 });
+  await p.setViewport(tall ? { width:1080, height:1920, deviceScaleFactor:1 } : { width:1080, height:1080, deviceScaleFactor:1.25 });
   await p.setContent(html, { waitUntil:"load", timeout:LIMIT });
   await p.waitForFunction("window.__ready", { timeout:LIMIT });
   const png = Buffer.from(await p.screenshot({ type:"png" }));
   await p.close();
   return png;
 }
-async function draw(html){
+async function draw(html, tall){
   for(let n=1;;n++){
     let timer;
     try{
-      return await Promise.race([shoot(html), new Promise((_, no)=>{ timer = setTimeout(()=>no(new Error("браузер не відповів")), LIMIT); })]);
+      return await Promise.race([shoot(html, tall), new Promise((_, no)=>{ timer = setTimeout(()=>no(new Error("браузер не відповів")), LIMIT); })]);
     }catch(e){
       console.log(`RENDER ${n}/${TRIES}:`, e.message);
       stop();
@@ -131,13 +133,13 @@ async function run(){
   if(working) return;
   working = true;
   clearTimeout(resting);
-  for(let job; job = waiting.shift() || idle.shift();) await draw(job.html).then(job.done, job.fail);
+  for(let job; job = waiting.shift() || idle.shift();) await draw(job.html, job.tall).then(job.done, job.fail);
   working = false;
   resting = setTimeout(stop, REST);
   resting.unref();
 }
-function render(html, later = false){
-  return new Promise((done, fail)=>{ (later ? idle : waiting).push({ html, done, fail }); run(); });
+function render(html, later = false, tall = false){
+  return new Promise((done, fail)=>{ (later ? idle : waiting).push({ html, tall, done, fail }); run(); });
 }
 
 module.exports = { render, page, esc, strip, twoTone, read, LOOK };

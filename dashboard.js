@@ -470,7 +470,7 @@ const POST = {
   "account-logout":async ()=>({ left:await Account.logout() }),
   "draft-publish":(b)=>autopost.publish(String(b.id)),
   "digest":async (b)=>({ news:await autopost.digestNow(b.day !== "today") }),
-  "draft-video":(b)=>autopost.wantVideo(String(b.id), b.on === true),
+  "draft-video":(b)=>b.on === true ? autopost.film(String(b.id), b.again === true) : autopost.wantVideo(String(b.id), false),
   "draft-skip":(b)=>autopost.skip(String(b.id)),
   "draft-clear":(b)=>({ gone:autopost.clear((Array.isArray(b.ids) ? b.ids : []).slice(0, 300).map(String), b.own === true) }),
   "draft-schedule":async (b)=>autopost.schedule(String(b.id), when(b.at)),

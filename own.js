@@ -123,9 +123,12 @@ async function heroOf({ kind, names, place:at }, y, w, h, x){
 
 /* ---------- КАРТКА ---------- */
 const BOTTOM = 962;                                      // нижче посилання й місце для лого партнерів
-async function build(line){
-  const s = await clean(line), hero = s.hero.kind !== "none", side = hero && s.hero.place !== "top", top = (s.sub ? 186 : 152) + (hero && !side ? 6 : 0), avail = BOTTOM - top;
-  const hw = side ? 380 : 0, bw = side ? 540 : 860, bx = side ? s.hero.place === "left" ? 480 : 60 : 110;
+// tall: кадр для TikTok, 1080x1920. Усе важливе між y 240 і 1260 та лівіше x 900: решту закриває інтерфейс TikTok
+async function build(line, tall = false){
+  const s = await clean(line), hero = s.hero.kind !== "none", side = hero && s.hero.place !== "top", head = strip(s.title).length > 18 ? 204 : 104;
+  if(tall && side) s.hero.place = "left";
+  const top = tall ? 250 + head + (s.sub ? 50 : 6) + (hero && !side ? 36 : 14) : (s.sub ? 186 : 152) + (hero && !side ? 6 : 0), avail = (tall ? 1246 : BOTTOM) - top;
+  const hw = side ? tall ? 330 : 380 : 0, bw = side ? tall ? 460 : 540 : tall ? 770 : 860, bx = side ? s.hero.place === "left" ? tall ? 430 : 480 : 60 : tall ? 120 : 110;
   let rows = rowsOf(s.blocks, bw), above = hero && !side;
   const need = ()=>rows.reduce((n, r)=>n + r.nat, 0) + (rows.length - 1) * GAP;
   // не вміщується: спершу прибираємо останній блок, бо без людей картка порожня, і лише потім героя
@@ -138,12 +141,13 @@ async function build(line){
   let y = top + (above ? heroH + GAP + (room - sum * k) / 2 : (avail - used) / 2);
   const parts = [];
   if(above) parts.push(await heroOf(s.hero, top, 960, heroH, 60));
-  if(side) parts.push(await heroOf(s.hero, top, hw, avail, s.hero.place === "left" ? 60 : 640));
+  const sideH = tall ? Math.min(avail, 680) : avail;
+  if(side) parts.push(await heroOf(s.hero, top + (avail - sideH) / 2, hw, sideH, s.hero.place === "left" ? 60 : 640));
   for(const { r, w, nat } of rows){
     for(const [i, b] of r.entries()) parts.push(await place(b, bx + i * (w + 44), y, w, nat * k));
     y += nat * k + GAP;
   }
-  return { FILE:"own", SCENE:s.scene, PARTS:parts.join("\n"), TITLE:`<div class="head2 oswald title fit" data-w="900">${twoTone(s.title)}</div>`, SUBTITLE:s.sub ? `<div class="head2 sub fit" data-w="860">${up(s.sub)}</div>` : "" };
+  return { FILE:"own", SCENE:s.scene, PARTS:parts.join("\n"), TITLE:tall ? `<div class="head2 title" style="height:${head}px"><div class="oswald fitbox" data-h="${head}" data-min="40">${twoTone(s.title)}</div></div>` : `<div class="head2 oswald title fit" data-w="900">${twoTone(s.title)}</div>`, SUBTITLE:s.sub ? `<div class="head2 sub fit" data-w="${tall ? 760 : 860}" ${tall ? `style="top:${250 + head + 6}px"` : ""}>${up(s.sub)}</div>` : "" };
 }
 
 /* ---------- ПАМ'ЯТЬ СТИЛЮ ---------- */
