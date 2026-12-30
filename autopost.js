@@ -236,10 +236,10 @@ const redraw = (ids)=>ids.forEach(id=>state.drafts[id]?.messages?.length && upda
 // Сайт зберігає кожну зміну, а чат оновлюємо, коли власник зупинився
 function soon(id, ms = 6000){ clearTimeout(timers.get(id)); timers.set(id, setTimeout(()=>update(id), ms)); }
 
-async function card(d, tall = false){
+async function card(d, tall = false, facts = []){
   const { key, lines } = cardOf(d), { kind } = C.FORMS[key], image = await photoOf(d);
   if(C.NEED_PHOTO.includes(key) && !image) throw new C.InputError("Для цієї картки потрібне фото");
-  const extra = { tall, look:lookOf(d), hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
+  const extra = { tall, facts, look:lookOf(d), hero:d.hero, credit:image && !C.NO_PHOTO.includes(key) ? d.credit : "" };
   if(kind === "lines" || kind === "own") return C.buildCard(key, lines, image, extra);
   if(kind === "frame") return C.buildCard(key, [d.tag], image, extra);
   extra.visual = await visual(d, image);
@@ -945,6 +945,16 @@ function wantVideo(id, on){
 /* «Створити відео»: поки монтажу немає, це картинка новини під TikTok, 1080x1920, у чат власника з ботом.
    again: інший вигляд. Унікальну картку складає Claude, інші беруть наступний дизайн; картка самого допису не міняється. d.tall: { tpl, lines, look } останньої картинки */
 const filming = new Set();
+async function tellMore(d, key, lines){
+  const news = F.park(placed(d)).text.replace(/\{\d+\}/g, "").trim();
+  if(!C.TELLS.includes(key) || !news && !original(d)) return [];
+  if(!AI.hasKey()) throw new Error("немає ANTHROPIC_API_KEY");
+  if(spent() >= AI_PER_DAY) throw new Error("денний ліміт звернень до Claude вичерпано");
+  const shown = { news16:[d.tag, d.title], news17:[d.title, d.author], news24:[d.title], news10:[d.tag] }[key] || lines;
+  const list = await AI.points({ original:original(d), news, card:shown.filter(Boolean).map(strip).join("\n") });
+  console.log("TIKTOK FACTS", JSON.stringify(list));
+  return list;
+}
 async function film(id, again){
   const d = state.drafts[id];
   if(!d) throw new Error("Новини вже немає");
@@ -953,20 +963,24 @@ async function film(id, again){
   filming.add(id);
   try{
     // картку допису змінили: попередній варіант картинки вже не про неї
-    const { key, lines } = cardOf(d), from = [key, lines.join("\n"), d.title, d.tag].join("|"), last = d.tall?.from === from ? d.tall : null, n = looksOf(key);
+    const { key, lines } = cardOf(d), from = [key, lines.join("\n"), d.title, d.tag, placed(d)].join("|"), last = d.tall?.from === from ? d.tall : null, n = looksOf(key);
     let now = again ? last : null;
     if(again && key === "own") now = { lines:JSON.stringify(await invent(d, { tpl:"own", lines:last?.lines || lines[0], title:d.title, body:placed(d) }, "")) };
     else if(again && n) now = { look:(last?.look || lookOf(d)) % n + 1 };
-    const png = await card({ ...d, ...now }, true), name = `tiktok-${id}.png`;
+    // глядач TikTok не бачить тексту новини: чого бракує на картці, Claude бере звідти. Без Claude картинка вийде без фактів
+    let facts = last?.facts, lack = "";
+    if(!facts) try{ facts = await tellMore(d, key, now?.lines ? [now.lines] : lines); }
+    catch(e){ facts = []; lack = e.message; console.log("TIKTOK FACTS:", e.message); }
+    const png = await card({ ...d, ...now }, true, facts), name = `tiktok-${id}.png`;
     let sent = 0;
     for(const to of ADMINS) try{
-      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
+      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}${lack ? `\n\nФакти з тексту не додано: ${lack}` : ""}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
       sent++;
       // Telegram стискає фото. Коли вийшло менше за оригінал, поруч іде файл у повній якості
       if(!m.photo?.some(p=>p.height >= 1920)) await bot.sendDocument(to, png, { caption:"Та сама картинка без стиснення, 1080x1920", reply_to_message_id:m.message_id, disable_notification:true }, { filename:name, contentType:"image/png" }).catch(e=>console.log("TIKTOK FILE:", e.message));
     }catch(e){ console.log("TIKTOK SEND:", e.message); }
     if(!sent) throw new Error("Telegram не прийняв картинку. Натисніть /start у боті й спробуйте ще раз");
-    d.tall = { ...now, from };
+    d.tall = { ...now, from, ...(!lack && { facts }) };
     wantVideo(id, true);
   }finally{ filming.delete(id); }
 }

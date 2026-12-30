@@ -337,3 +337,66 @@
 .own .title>div{line-height:1.1}
 .own .sub{font-size:38px}
 .own .label{height:42px}.own .tile .label{bottom:-21px}
+
+/* ---------- ФАКТИ З ТЕКСТУ НОВИНИ ---------- */
+/* html.more: під заголовком до трьох фактів. --up це їхня висота з відступом (рахує render.js), на неї піднімається решта */
+.facts{left:80px;width:880px;bottom:470px;z-index:30;display:flex;flex-direction:column;gap:22px;font-size:52px;font-weight:700;line-height:1.2;letter-spacing:-.4px}
+.facts p{padding-left:28px;border-left:7px solid #b76bff}
+.facts b{font-weight:800;color:#cf9dff}
+.more .floor{height:calc(1100px + var(--up))}
+.more.news16 .cut{top:190px;height:1240px}.more.news16 .logo{top:150px;width:440px;height:440px;left:300px}
+.more.news16 .col{bottom:calc(474px + var(--up))}.more.news16 .title{--fh:290;font-size:104px}
+.more.news16 .floor{background:linear-gradient(transparent,#0b0514d9 20%,#0b0514 40%)}
+
+.more.news16-2 .edge{clip-path:polygon(0 calc(1062px - var(--up)),100% calc(892px - var(--up)),100% calc(921px - var(--up)),0 calc(1091px - var(--up)))}
+.more.news16-2 .dark{clip-path:polygon(0 calc(1090px - var(--up)),100% calc(920px - var(--up)),100% 100%,0 100%)}
+.more.news16-2 .cut{top:115px;height:960px}.more.news16-2 .logo{left:350px;top:150px;width:380px;height:380px;padding:60px}
+.more.news16-2 .photo{height:900px}
+.more.news16-2 .chip{top:calc(1112px - var(--up))}.more.news16-2 .title{--fh:255;top:calc(1192px - var(--up));font-size:112px}
+.more.news16-2 .badge{top:calc(1010px - var(--up));width:130px;height:130px}
+
+.more.news16-3 .title{height:350px}.more.news16-3 .title>div{--fh:350;font-size:120px}
+.more.news16-3 .frame{top:650px;height:calc(800px - var(--up))}.more.news16-3 .stage{height:calc(1446px - var(--up))}
+.more.news16-3 .cut{top:490px;height:1000px}.more.news16-3 .logo{left:370px;top:720px;width:300px;height:300px}
+.more.news16-3 .photo{top:654px;height:calc(792px - var(--up))}.more.news16-3 .shade{top:calc(1246px - var(--up));height:200px}
+.more.news16-3 .chip{top:612px}.more.news16-3 .badge{top:690px}
+
+.more.news16-4 .cut{top:115px;height:1010px}.more.news16-4 .logo{left:330px;top:150px;width:420px;height:420px}.more.news16-4 .photo{height:900px}
+.more.news16-4 .back{top:calc(1024px - var(--up))}.more.news16-4 .slab{top:calc(1052px - var(--up))}
+.more.news16-4 .chip{top:calc(1080px - var(--up))}.more.news16-4 .title{top:calc(1180px - var(--up));height:270px}.more.news16-4 .title>div{--fh:270;font-size:100px}
+.news16-4 .facts{color:#160a2b}.news16-4 .facts b{color:#7a2be0}.news16-4 .facts p{border-color:#8b3df0}
+
+.more.news17 .cut{top:130px;height:1200px}.more.news17 .logo{left:300px;top:190px;width:440px;height:440px}
+.more.news17 .side,.more.news24 .side{background:linear-gradient(transparent 22%,#0b0514d9 40%,#0b0514 56%)}
+.more.news17 .col{top:calc(800px - var(--up))}.more.news17 .text{--fh:300;font-size:84px}.more.news17 .q{width:160px}
+
+.more.news17-2 .cut{top:590px;height:1000px}.more.news17-2 .logo{top:660px;width:400px;height:400px;left:340px}.more.news17-2 .photo{top:640px}
+.more.news17-2 .low{background:linear-gradient(transparent 44%,#160a2be6 58%,#160a2b 68%)}
+.more.news17-2 .text{--fh:350;font-size:92px}.more.news17-2 .q{width:160px}.more.news17-2 .author{bottom:var(--up)}
+
+.more.news17-3 .frame{top:140px;height:540px}.more.news17-3 .frame .cut{top:20px;height:880px}.more.news17-3 .frame .logo{left:230px;top:110px;width:300px;height:300px}.more.news17-3 .frame .photo{height:540px}
+.more.news17-3 .q{top:340px}.more.news17-3 .col{top:640px;height:calc(810px - var(--up))}.more.news17-3 .mid{height:auto;flex:1;min-height:0}.more.news17-3 .text{--fh:300;font-size:90px}
+
+.more.news17-4 .text{--fh:470;font-size:140px}.more.news17-4 .cut{top:560px;height:1080px}.more.news17-4 .logo{top:640px}.more.news17-4 .photo{top:660px}
+.more.news17-4 .low{background:linear-gradient(transparent 44%,#0b0514d9 58%,#0b0514 70%)}.more.news17-4 .who{bottom:calc(480px + var(--up))}
+
+.more.news24 .cut{top:130px;height:1200px}.more.news24 .logo{left:300px;top:190px;width:440px;height:440px}
+.more.news24 .col{bottom:calc(474px + var(--up))}.more.news24 .text{--fh:340;font-size:84px}
+
+.more.news24-2 .word{font-size:380px}.more.news24-2 .cut{top:270px;height:1050px}.more.news24-2 .logo{left:360px;top:430px;width:330px;height:330px}
+.more.news24-2 .floor{background:linear-gradient(transparent,#0b0514d9 20%,#0b0514 40%)}
+.more.news24-2 .box{top:calc(1130px - var(--up));height:320px}.more.news24-2 .box>div{--fh:320;font-size:84px}
+
+.more.news24-3 .cap{height:150px;font-size:104px}.more.news24-3 .hero{top:300px;height:400px}.more.news24-3 .hero .cut{height:720px;top:24px}.more.news24-3 .hero .logo{left:300px;top:60px;width:280px;height:280px}.more.news24-3 .hero .photo{height:400px}
+.more.news24-3 .white{top:720px;height:calc(730px - var(--up))}.more.news24-3 .white .fitbox{--fh:300;font-size:76px}
+
+/* під діагоналлю темна смуга: факти не заходять на гравця */
+.more.news24-4 .text{height:calc(1290px - var(--up))}.more.news24-4 .text>div{--fh:840;font-size:96px}
+.more.news24-4 .cut{top:330px}.more.news24-4 .logo{top:420px}
+.more.news24-4 .low{background:linear-gradient(transparent calc(1230px - var(--up)),#0b0514 calc(1420px - var(--up)))}
+.news24-4 .facts{left:180px;width:780px}
+
+.more.news18 .ghost{font-size:360px}.more.news18 .cut{top:190px;height:1080px}
+.more.news18 .floor{background:linear-gradient(transparent,#0b0514d9 20%,#0b0514 40%)}
+.more.news18 .club{top:calc(880px - var(--up))}.more.news18 .arrow{top:calc(960px - var(--up))}.more.news18 .nick{top:calc(1208px - var(--up))}.more.news18 .status{top:calc(1386px - var(--up))}
+.more.news10 .frame{height:calc(1050px - var(--up))}
