@@ -23,7 +23,7 @@ const FIT = `<script>
   const size=(e)=>parseFloat(getComputedStyle(e).fontSize), limit=(e,k,d)=>+getComputedStyle(e).getPropertyValue(k)||d;   // --fw, --fh: свої межі в кадрі для TikTok (tall.css)
   // головні факти новини під заголовком: решта картки піднімається рівно на їхню висоту (--up у tall.css)
   const facts=document.querySelector(".facts");
-  if(facts){let s=size(facts); while(s>28&&facts.offsetHeight>330){s-=1;facts.style.fontSize=s+"px"} document.documentElement.style.setProperty("--up",facts.offsetHeight+44+"px")}
+  if(facts){let s=size(facts); while(s>32&&facts.offsetHeight>(s>40?330:500)){s-=1;facts.style.fontSize=s+"px"} if(facts.offsetHeight>345) document.documentElement.classList.add("rich"); document.documentElement.style.setProperty("--up",facts.offsetHeight+44+"px")}
   document.querySelectorAll(".fit").forEach(e=>{
     const max=limit(e,"--fw",+e.dataset.w||e.clientWidth), r=document.createRange(); r.selectNodeContents(e);
     let s=size(e);
@@ -52,7 +52,8 @@ const common = ()=>({
 // page("news16-template.html", { TEXT:"..." }) збирає готову сторінку
 // tall: та сама картка для TikTok, 1080x1920 (tall.css)
 // facts: що ще треба знати глядачеві, який не бачить тексту новини
-const factsOf = (list)=>`<div class="abs facts">${list.map(t=>`<p>${esc(glue(t)).replace(/\*([^*]+)\*/g, "<b>$1</b>").replace(/\*/g, "")}</p>`).join("")}</div>`;
+// { value, label } стають плитками з числами, рядки під ними тезами
+const factsOf = (list)=>`<div class="abs facts">${list.some(x=>x.value) ? `<div class="nums">${list.filter(x=>x.value).map(x=>`<div><b class="fit">${esc(x.value)}</b><i>${esc(x.label)}</i></div>`).join("")}</div>` : ""}${list.filter(x=>!x.value).map(t=>`<p>${esc(glue(t)).replace(/\*([^*]+)\*/g, "<b>$1</b>").replace(/\*/g, "")}</p>`).join("")}</div>`;
 function page(file, vars, tall = false, facts = []){
   const all = { ...common(), ...vars };
   if(vars.CREDIT) all.GRAIN = `<div class="credit">${esc(vars.CREDIT)}</div>` + all.GRAIN;

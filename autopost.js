@@ -119,10 +119,12 @@ async function stats(w, { hero, title, lead }){
   return { stats:lines, tpl:"news20", lines, lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
 }
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
+// Прочитане першоджерело лишається з новиною: з нього беруться й факти на картинку для TikTok
+const keepFull = ({ url, text })=>({ url, text:text.slice(0, 12000) });
 async function compose(item, force, known = recent(), asked = false){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
   const full = await R.source(item, asked);              // повна стаття або допис, на який посилається джерело
-  if(full) console.log("READ", full.url, full.text.length);
+  if(full){ console.log("READ", full.url, full.text.length); item.full = keepFull(full); }
   const w = await AI.write({ ...item, article:full?.text }, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style) + M.guide(marks()), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
     tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), ua:w.ukrainians.map(s=>s.trim().slice(0, 40)).filter(Boolean).slice(0, 6), translated:true, ...originOf(item.links?.[w.origin]) };
@@ -950,14 +952,20 @@ function wantVideo(id, on){
 /* «Створити відео»: поки монтажу немає, це картинка новини під TikTok, 1080x1920, у чат власника з ботом.
    again: інший вигляд. Унікальну картку складає Claude, інші беруть наступний дизайн; картка самого допису не міняється. d.tall: { tpl, lines, look } останньої картинки */
 const filming = new Set();
+const unread = (d, key)=>C.TELLS.includes(key) && !d.item.full && R.waits(d.item);
 async function tellMore(d, key, lines){
-  const news = F.park(placed(d)).text.replace(/\{\d+\}/g, "").trim();
-  if(!C.TELLS.includes(key) || !news && !original(d)) return [];
+  const { item } = d, post = F.park(placed(d)).text.replace(/\{\d+\}/g, "").trim();
+  if(!C.TELLS.includes(key) || !post && !original(d)) return [];
   if(!AI.hasKey()) throw new Error("немає ANTHROPIC_API_KEY");
   if(spent() >= AI_PER_DAY) throw new Error("денний ліміт звернень до Claude вичерпано");
+  if(!item.full && item.id !== "site"){                  // HLTV і dust2.us source сам не відкриє: лише кнопка «Прочитати джерело»
+    const full = await R.source(item).catch(()=>null);
+    if(full) item.full = keepFull(full);
+  }
+  const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(()=>null) : null;
   const shown = { news16:[d.tag, d.title], news17:[d.title, d.author], news24:[d.title], news10:[d.tag] }[key] || lines;
-  const list = await AI.points({ original:original(d), news, card:shown.filter(Boolean).map(strip).join("\n") });
-  console.log("TIKTOK FACTS", JSON.stringify(list));
+  const list = await AI.points({ article:item.full?.text || "", original:original(d), post, card:shown.filter(Boolean).map(strip).join("\n") }, image);
+  console.log("TIKTOK FACTS", JSON.stringify({ article:item.full?.text.length || 0, original:original(d).length, post:post.length, image:!!image, list }));
   return list;
 }
 async function film(id, again){
@@ -968,7 +976,7 @@ async function film(id, again){
   filming.add(id);
   try{
     // картку допису змінили: попередній варіант картинки вже не про неї
-    const { key, lines } = cardOf(d), from = [key, lines.join("\n"), d.title, d.tag, placed(d)].join("|"), last = d.tall?.from === from ? d.tall : null, n = looksOf(key);
+    const { key, lines } = cardOf(d), from = [key, lines.join("\n"), d.title, d.tag, placed(d), d.item.full?.url, 2].join("|"), last = d.tall?.from === from ? d.tall : null, n = looksOf(key);
     let now = again ? last : null;
     if(again && key === "own") now = { lines:JSON.stringify(await invent(d, { tpl:"own", lines:last?.lines || lines[0], title:d.title, body:placed(d) }, "")) };
     else if(again && n) now = { look:(last?.look || lookOf(d)) % n + 1 };
@@ -979,7 +987,7 @@ async function film(id, again){
     const png = await card({ ...d, ...now }, true, facts), name = `tiktok-${id}.png`;
     let sent = 0;
     for(const to of ADMINS) try{
-      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}${lack ? `\n\nФакти з тексту не додано: ${lack}` : ""}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
+      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}${lack ? `\n\nФакти з тексту не додано: ${lack}` : unread(d, key) ? "\n\nПовну статтю джерела ще не прочитано, факти взято з анонсу й допису. Натисніть у новині «Прочитати джерело», потім «Перегенерувати»" : ""}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
       sent++;
       // Telegram стискає фото. Коли вийшло менше за оригінал, поруч іде файл у повній якості
       if(!m.photo?.some(p=>p.height >= 1920)) await bot.sendDocument(to, png, { caption:"Та сама картинка без стиснення, 1080x1920", reply_to_message_id:m.message_id, disable_notification:true }, { filename:name, contentType:"image/png" }).catch(e=>console.log("TIKTOK FILE:", e.message));

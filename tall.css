@@ -400,3 +400,49 @@
 .more.news18 .floor{background:linear-gradient(transparent,#0b0514d9 20%,#0b0514 40%)}
 .more.news18 .club{top:calc(880px - var(--up))}.more.news18 .arrow{top:calc(960px - var(--up))}.more.news18 .nick{top:calc(1208px - var(--up))}.more.news18 .status{top:calc(1386px - var(--up))}
 .more.news10 .frame{height:calc(1050px - var(--up))}
+
+/* плитки з числами над фактами */
+.facts .nums{display:flex;gap:16px;margin-bottom:6px}
+.facts .nums div{flex:1 1 0;min-width:0;height:148px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:linear-gradient(160deg,#2a1550f2,#160a2bf2);border:1px solid #c58bff80;color:#fff}
+.facts .nums b{--fw:250;font:400 76px/1 'Anton',sans-serif;color:#fff}
+.facts .nums i{font:700 23px/1.1 'Inter',sans-serif;color:#dcc6ff;text-align:center;padding:0 8px;letter-spacing:0}
+.news16-4 .facts .nums b{color:#fff}
+
+/* html.rich: фактів багато, блок вищий за 345 px. Герой стоїть угорі меншим, заголовок займає менше */
+.rich.news16 .ghost{font-size:300px}.rich.news16 .cut{top:150px;height:960px}.rich.news16 .logo{top:140px;left:370px;width:310px;height:310px}
+.rich.news16 .title{--fh:220;font-size:84px}.rich.news16 .floor{height:1400px}.rich.news16 .badge{width:104px;height:104px}
+
+.rich.news16-2 .cut{height:760px}.rich.news16-2 .logo{left:400px;top:140px;width:280px;height:280px;padding:44px}
+.rich.news16-2 .edge{clip-path:polygon(0 calc(1122px - var(--up)),100% calc(952px - var(--up)),100% calc(981px - var(--up)),0 calc(1151px - var(--up)))}
+.rich.news16-2 .dark{clip-path:polygon(0 calc(1150px - var(--up)),100% calc(980px - var(--up)),100% 100%,0 100%)}
+.rich.news16-2 .chip{top:calc(1172px - var(--up))}.rich.news16-2 .title{--fh:200;top:calc(1248px - var(--up));font-size:92px}.rich.news16-2 .badge{top:calc(1064px - var(--up))}
+
+.rich.news16-3 .title{height:250px}.rich.news16-3 .title>div{--fh:250;font-size:104px}
+.rich.news16-3 .frame{top:520px;height:calc(930px - var(--up))}.rich.news16-3 .cut{top:400px;height:860px}.rich.news16-3 .logo{left:400px;top:560px;width:240px;height:240px}
+.rich.news16-3 .photo{top:524px;height:calc(922px - var(--up))}.rich.news16-3 .chip{top:482px}.rich.news16-3 .badge{top:560px}
+
+.rich.news16-4 .cut{height:800px}.rich.news16-4 .logo{left:380px;top:130px;width:320px;height:320px}
+.rich.news16-4 .back{top:calc(1084px - var(--up))}.rich.news16-4 .slab{top:calc(1112px - var(--up))}
+.rich.news16-4 .chip{top:calc(1140px - var(--up))}.rich.news16-4 .title{--fh:210;top:calc(1236px - var(--up));height:214px}.rich.news16-4 .title>div{--fh:210;font-size:84px}
+
+.rich:is(.news17,.news24) .side{background:linear-gradient(transparent 14%,#0b0514d9 30%,#0b0514 46%)}
+.rich:is(.news17,.news24) .cut{top:115px;height:920px}.rich:is(.news17,.news24) .logo{left:370px;top:140px;width:310px;height:310px}
+.rich.news17 .text{--fh:230;font-size:70px}.rich.news17 .q{width:120px}.rich.news17 .col{gap:24px}
+.rich.news24 .text{--fh:260;font-size:72px}
+
+.rich.news17-2 .text{--fh:270;font-size:78px}.rich.news17-2 .q{width:120px}.rich.news17-2 .cut{top:470px;height:860px}.rich.news17-2 .logo{top:520px;width:320px;height:320px;left:380px}.rich.news17-2 .photo{top:520px}
+.rich.news17-2 .low{background:linear-gradient(transparent 38%,#160a2be6 50%,#160a2b 60%)}
+.rich.news17-3 .frame{top:130px;height:400px}.rich.news17-3 .frame .cut{height:660px}.rich.news17-3 .frame .logo{left:270px;top:70px;width:220px;height:220px}
+.rich.news17-3 .q{top:270px;width:130px}.rich.news17-3 .col{top:492px;height:calc(958px - var(--up));gap:18px}.rich.news17-3 .text{--fh:260;font-size:76px}
+.rich.news17-4 .text{--fh:330;font-size:112px}.rich.news17-4 .cut{top:430px;height:960px}.rich.news17-4 .logo{top:500px;width:320px;height:320px;left:620px}.rich.news17-4 .photo{top:480px}
+.rich.news17-4 .low{background:linear-gradient(transparent 36%,#0b0514d9 50%,#0b0514 60%)}.rich.news17-4 .q{width:170px}
+
+.rich.news24-2 .word{font-size:270px}.rich.news24-2 .cut{top:210px;height:840px}.rich.news24-2 .logo{left:400px;top:330px;width:270px;height:270px}
+.rich.news24-2 .floor{height:1420px}.rich.news24-2 .box{top:calc(1210px - var(--up));height:240px}.rich.news24-2 .box>div{--fh:240;font-size:72px}
+.rich.news24-3 .cap{height:120px;font-size:80px}.rich.news24-3 .hero{top:266px;height:330px}.rich.news24-3 .hero .cut{height:580px}.rich.news24-3 .hero .logo{left:330px;top:50px;width:220px;height:220px}.rich.news24-3 .hero .photo{height:330px}
+.rich.news24-3 .white{top:612px;height:calc(838px - var(--up))}.rich.news24-3 .white .fitbox{--fh:250;font-size:66px}
+.rich.news24-4 .text>div{--fh:680;font-size:84px}.rich.news24-4 .cut{top:190px;height:1080px}.rich.news24-4 .logo{top:300px}
+
+.rich.news18 .ghost{font-size:270px}.rich.news18 .cut{top:150px;height:900px}
+.rich.news18 .floor{height:1420px}
+.rich.news18 .club{top:calc(930px - var(--up));height:280px}.rich.news18 .club img{width:180px;height:180px}.rich.news18 .arrow{top:calc(1130px - var(--up))}.rich.news18 .nick{font-size:130px;top:calc(1240px - var(--up))}
