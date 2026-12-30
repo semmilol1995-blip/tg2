@@ -41,7 +41,7 @@ module.exports = (ctx)=>{
   }
   const MENU = {
     text:(id, d)=>[[...(ctx.titled(d) ? [b("Заголовок на картці", `title:${id}`)] : []), b("Текст допису", `body:${id}`)],
-      ...(ctx.hasAI() ? [Object.entries(WISHES).slice(0, ctx.titled(d) ? 2 : 1).map(([k, [name]])=>b(name, `ai:${id}:${k}`)), [b(WISHES.l[0], `ai:${id}:l`), b("✨ Своє побажання", `wish:${id}`)]] : []), back(id)],
+      ...(ctx.hasAI() ? [Object.entries(WISHES).slice(0, ctx.titled(d) ? 2 : 1).map(([k, [name]])=>b(name, `ai:${id}:${k}`)), [b(WISHES.l[0], `ai:${id}:l`), b("✨ Своє побажання", `wish:${id}`)], ...(ctx.waits(d) ? [[b("📖 Прочитати джерело", `read:${id}`)]] : [])] : []), back(id)],
     look:(id, d)=>{ const { names, now } = ctx.looks(d); return [names.length ? [b("◀️", `turn:${id}:-1`), b(`${now} з ${names.length}: ${names[now - 1]}`, `turn:${id}:1`), b("▶️", `turn:${id}:1`)] : [b(ctx.own(d) ? "Повернути мій шаблон" : "У цієї картки один дизайн", ctx.own(d) ? `own:${id}:back` : `back:${id}`)], ...(ctx.hasAI() ? [[b(ctx.own(d) ? "✨ Інший варіант" : "✨ Унікальна картка", `own:${id}`)]] : []), [b("‹ Готово", `back:${id}`)]]; },
     photo:(id, d)=>[...(d.photo || d.photoFile || d.hero ? [[b("Прибрати фото", `nophoto:${id}`)]] : []), back(id)],
     when:(id, d)=>[...[["h1", "h3"], ["e", "m"], ["n", "t"]].map(r=>r.filter(k=>SLOTS[k][1]() > Date.now()).map(k=>b(SLOTS[k][0], `at:${id}:${k}`))).filter(r=>r.length), [b("Свій час", `time:${id}`), ...(d.publishAt ? [b("Зняти з розкладу", `at:${id}:off`)] : [])], back(id)]
@@ -91,6 +91,11 @@ module.exports = (ctx)=>{
       say("Claude пише, це до хвилини");
       await ctx.change(id, await ctx.revise(id, WISHES[arg][1]));
       return done(chat, q.message.message_id, "✨ Готово");
+    }
+    if(action === "read"){
+      say("Читаю статтю й пишу, це до двох хвилин");
+      await ctx.change(id, await ctx.read(id));
+      return done(chat, q.message.message_id, "📖 Текст написано з повної статті");
     }
     if(action === "turn"){
       const { names, now } = ctx.looks(d);
