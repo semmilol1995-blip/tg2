@@ -128,6 +128,7 @@ const BOTTOM = 962;                                      // нижче поси�
 // facts: головне з тексту новини, стає списком під числами, якщо для нього є місце
 async function build(line, tall = false, facts = []){
   const s = await clean(line);
+  facts = facts.filter(f=>typeof f === "string");
   if(tall && facts.length && !s.blocks.some(b=>b.kind === "list")) s.blocks = [...s.blocks.slice(0, 2), { kind:"list", half:false, head:"", left:"", right:"", items:facts.slice(0, 2).map(t=>({ name:strip(t), value:"", note:"", main:false })) }];
   const hero = s.hero.kind !== "none", side = !tall && hero && s.hero.place !== "top", z = tall ? 1.3 : 1;
   if(tall) s.hero.place = "top";
