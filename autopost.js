@@ -8,6 +8,7 @@ const A = require("./assets");
 const { said } = require("./news-repeat");
 const C = require("./cards");
 const O = require("./own");
+const R = require("./news-read");
 const N = require("./news-sources");
 const AI = require("./news-ai");
 const P = require("./news-photo");
@@ -120,7 +121,9 @@ async function stats(w, { hero, title, lead }){
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
 async function compose(item, force, known = recent()){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
-  const w = await AI.write(item, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style) + M.guide(marks()), rules:Y.guide(state.style, "news", false) });
+  const full = await R.source(item);              // повна стаття або допис, на який посилається джерело
+  if(full) console.log("READ", full.url, full.text.length);
+  const w = await AI.write({ ...item, article:full?.text }, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style) + M.guide(marks()), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
     tpl:w.card === "quote" && w.author ? "news17" : w.card === "fact" ? "news24" : "news16", lines:"", author:w.author.trim().slice(0, 40), emoji:w.emoji, hero:w.hero.trim().slice(0, 40), fixes:(w.problems || []).slice(0, 6).map(p=>p.slice(0, 200)), ua:w.ukrainians.map(s=>s.trim().slice(0, 40)).filter(Boolean).slice(0, 6), translated:true, ...originOf(item.links?.[w.origin]) };
   for(const k of ["lead", "text"]) out[k] = M.fill(out[k], marks());
@@ -1038,6 +1041,18 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
+  // Разово: новий текст про 13-те місце makazze, написаний за повною статтею на прохання власника
+  if(state.redo !== "makazze") setTimeout(async ()=>{
+    state.redo = "makazze"; save();
+    const [id, d] = Object.entries(state.drafts).find(([, d])=>/news\/46332\//.test(d.item.url || "")) || [];
+    if(d?.status !== "new") return console.log("MAKAZZE", id, d?.status);
+    try{
+      d.kept = { title:d.title, body:whole(d) };
+      const body = "*makazze* [дебютував] у топ-20 за підсумками свого першого повного року на найвищому рівні.\n\nНа *ESL Pro League Season 23* він допоміг *NAVI* взяти трофей і став першим гравцем із Косова, який здобув MVP. Ще на трьох турнірах, *BLAST Open Rotterdam*, *BLAST Rivals Season 1* і *PGL Major Singapore*, 20-річний косовар отримав EVP.\n\nПіднятися вище завадили матчі проти команд із топ-5: там його рейтинг лише *0.99*, другий найгірший показник у списку.\n\nmakazze про цілі на 2027 рік:\n> «Як команда, виграти якомога більше трофеїв і бути в хорошій формі. А особисто потрапити в топ-3»";
+      await change(id, { title:"makazze 13-й у топ-20 гравців 2026 року за версією HLTV", body:place(id, body, d.showSource) });
+      console.log("MAKAZZE", id, d.tpl, JSON.stringify({ was:d.kept, now:caption(state.drafts[id]) }));
+    }catch(e){ console.log("MAKAZZE:", e.message); }
+  }, 5000).unref();
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
