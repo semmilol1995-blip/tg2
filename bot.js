@@ -109,3 +109,4 @@ bot.on("message", async (msg)=>{
 
 autopost.start(bot, { photoBase64 });
 require("./dashboard").start(bot);
+require("./mem-log");
