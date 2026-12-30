@@ -41,11 +41,11 @@ function invented(spec, source){
 /* ---------- БЛОКИ ---------- */
 // Легка верстка: темне тло, тонкі лінії, колір лише на підписах і головному пункті. Кожен блок каже, скільки місця хоче (size), і малюється в w на h
 const HEAD = 44, GAP = 34;
-const colsOf = (n, w)=>w > 700 ? n === 4 ? 4 : Math.min(n, 3) : w > 360 ? 2 : 1;
+const colsOf = (n, w, z = 1)=>w > 700 ? n === 4 ? z > 1 ? 2 : 4 : Math.min(n, 3) : w > 360 ? 2 : 1;
 const px = (n)=>`${Math.round(n)}px`;
 const fit = (cls, w, size, html)=>`<span class="${cls} fit" data-w="${Math.round(w)}" style="font-size:${px(size)}">${html}</span>`;
 const box = (cls, w, h, size, html, min = 18)=>`<p class="${cls} fitbox" data-h="${Math.round(h)}" data-min="${min}" style="width:${px(w)};font-size:${px(size)}">${html}</p>`;
-const label = (w, html)=>`<b class="label">${fit("", w, 21, html)}</b>`;
+const label = (w, html, z = 1)=>`<b class="label">${fit("", w, 21 * z, html)}</b>`;
 // Логотип команди або обличчя гравця біля назви
 async function mark(name, size){
   if(!name) return "";
@@ -56,52 +56,53 @@ async function mark(name, size){
 }
 const number = (v)=>{ const n = parseFloat(String(v).replace(/[^\d.,-]/g, "").replace(/,(?=\d{3}\b)/g, "").replace(",", ".")); return Number.isFinite(n) ? Math.abs(n) : 0; };
 
+// z: у скільки разів більші підписи й межі чисел (кадр TikTok просторіший за квадрат)
 const BLOCK = {
-  tiles:{ size:(b, w)=>Math.ceil(b.items.length / colsOf(b.items.length, w)) * 178,
-    draw(b, w, h){
-      const n = b.items.length, c = colsOf(n, w), rows = Math.ceil(n / c), gx = c === 4 || w < 460 ? 22 : 36, cw = Math.floor(Math.min(330, (w - (c - 1) * gx) / c)) - 1, ch = Math.min(230, (h - (rows - 1) * 34) / rows);
-      return `<div class="tls" style="gap:${px(Math.max(34, Math.min(56, (h - ch * rows) / Math.max(rows - 1, 1))))} ${px(gx)}">${b.items.map(x=>`<div class="tile ${x.main ? "main" : ""}" style="width:${px(cw)};height:${px(ch - 17)}"><div class="mid" style="height:${px(ch - 34)}">${fit("num3", cw - 40, Math.min(112, (ch - 34) * .74), esc(x.value))}</div>${x.name ? label(cw - (x.name.length > 20 ? 34 : cw < 230 ? 62 : 84), up(x.name)) : ""}</div>`).join("")}</div>`;
+  tiles:{ size:(b, w, z)=>Math.ceil(b.items.length / colsOf(b.items.length, w, z)) * 178,
+    draw(b, w, h, z){
+      const n = b.items.length, c = colsOf(n, w, z), rows = Math.ceil(n / c), gx = c === 4 || w < 460 ? 22 : 36, cw = Math.floor(Math.min(330 * z, (w - (c - 1) * gx) / c)) - 1, ch = Math.min(230 * z, (h - (rows - 1) * 34) / rows);
+      return `<div class="tls" style="gap:${px(Math.max(34, Math.min(56, (h - ch * rows) / Math.max(rows - 1, 1))))} ${px(gx)}">${b.items.map(x=>`<div class="tile ${x.main ? "main" : ""}" style="width:${px(cw)};height:${px(ch - 17)}"><div class="mid" style="height:${px(ch - 34)}">${fit("num3", cw - 40, Math.min(112 * z, (ch - 34) * .74), esc(x.value))}</div>${x.name ? label(cw - (x.name.length > 20 ? 34 : cw < 230 ? 62 : 84), up(x.name), z) : ""}</div>`).join("")}</div>`;
     } },
   bars:{ size:(b)=>b.items.length * 84,
-    async draw(b, w, h){
-      const n = b.items.length, rh = h / n, top = Math.max(...b.items.map(x=>number(x.value))) || 1, m = Math.min(46, rh * .52);
-      return (await Promise.all(b.items.map(async x=>`<div class="bar ${x.main ? "main" : ""}" style="height:${px(rh)}"><div class="lab">${await mark(x.name, m)}${fit("nm", w - m - 170, Math.min(32, rh * .36), club(x.name))}${fit("num3 pt", 140, Math.min(46, rh * .52), esc(x.value))}</div><div class="rail"><i style="width:${Math.max(4, number(x.value) / top * 100).toFixed(1)}%"></i></div></div>`))).join("");
+    async draw(b, w, h, z){
+      const n = b.items.length, rh = h / n, top = Math.max(...b.items.map(x=>number(x.value))) || 1, m = Math.min(46 * z, rh * .52);
+      return (await Promise.all(b.items.map(async x=>`<div class="bar ${x.main ? "main" : ""}" style="height:${px(rh)}"><div class="lab">${await mark(x.name, m)}${fit("nm", w - m - 170, Math.min(32 * z, rh * .36), club(x.name))}${fit("num3 pt", 140, Math.min(46 * z, rh * .52), esc(x.value))}</div><div class="rail"><i style="width:${Math.max(4, number(x.value) / top * 100).toFixed(1)}%"></i></div></div>`))).join("");
     } },
   rank:{ size:(b)=>b.items.length * 76,
-    async draw(b, w, h){
-      const n = b.items.length, rh = h / n, m = Math.min(54, rh * .64);
-      return (await Promise.all(b.items.map(async (x, i)=>{ const inner = w - m - 320, note = x.note && x.note !== x.value; return `<div class="rank ${x.main ? "main" : ""}" style="height:${px(rh)}"><span class="num3 pos">${i + 1}</span>${await mark(x.name, m)}<div class="who">${fit("nm", inner, Math.min(34, rh * .4), club(x.name))}${note ? fit("nt", inner, 20, esc(x.note)) : ""}</div>${fit("num3 pt", 200, Math.min(50, rh * .58), esc(x.value))}</div>`; }))).join("");
+    async draw(b, w, h, z){
+      const n = b.items.length, rh = h / n, m = Math.min(54 * z, rh * .64);
+      return (await Promise.all(b.items.map(async (x, i)=>{ const inner = w - m - 320, note = x.note && x.note !== x.value; return `<div class="rank ${x.main ? "main" : ""}" style="height:${px(rh)}"><span class="num3 pos">${i + 1}</span>${await mark(x.name, m)}<div class="who">${fit("nm", inner, Math.min(34 * z, rh * .4), club(x.name))}${note ? fit("nt", inner, 20 * z, esc(x.note)) : ""}</div>${fit("num3 pt", 200, Math.min(50 * z, rh * .58), esc(x.value))}</div>`; }))).join("");
     } },
   list:{ size:(b, w)=>b.items.length * (w > 700 ? 92 : 124),
-    draw(b, w, h){
+    draw(b, w, h, z){
       const n = b.items.length, rh = h / n;
-      return b.items.map((x, i)=>`<div class="item ${x.main ? "main" : ""}" style="height:${px(rh)}">${n > 1 ? `<i class="num3">${i + 1}</i>` : ""}${box("", w - (n > 1 ? 74 : 0), rh - 26, Math.min(33, rh * .32), esc(x.name))}</div>`).join("");
+      return b.items.map((x, i)=>`<div class="item ${x.main ? "main" : ""}" style="height:${px(rh)}">${n > 1 ? `<i class="num3">${i + 1}</i>` : ""}${box("", w - (n > 1 ? 74 : 0), rh - 26, Math.min(33 * z, rh * .32), esc(x.name))}</div>`).join("");
     } },
   versus:{ size:(b)=>104 + b.items.length * 84,
-    async draw(b, w, h){
-      const n = b.items.length, hh = Math.min(120, h * .3), rh = (h - hh) / n, side = w * .26, m = hh * .72;
-      return `<div class="vs" style="height:${px(hh)}"><div>${await mark(b.left, m)}${fit("oswald", w / 2 - m - 70, 46, club(b.left))}</div><em>VS</em><div>${fit("oswald", w / 2 - m - 70, 46, club(b.right))}${await mark(b.right, m)}</div></div>`
-        + b.items.map(x=>{ const l = number(x.value), r = number(x.note), f = Math.min(66, rh * .66); return `<div class="duel" style="height:${px(rh)}"><span style="width:${px(side)}" class="${l < r ? "less" : ""}">${fit("num3", side, f, esc(x.value))}</span>${label(w - 2 * side - 60, up(x.name))}<span style="width:${px(side)}" class="${r < l ? "less" : ""}">${fit("num3", side, f, esc(x.note))}</span></div>`; }).join("");
+    async draw(b, w, h, z){
+      const n = b.items.length, hh = Math.min(120 * z, h * .3), rh = (h - hh) / n, side = w * .26, m = hh * .72;
+      return `<div class="vs" style="height:${px(hh)}"><div>${await mark(b.left, m)}${fit("oswald", w / 2 - m - 70, 46 * z, club(b.left))}</div><em>VS</em><div>${fit("oswald", w / 2 - m - 70, 46 * z, club(b.right))}${await mark(b.right, m)}</div></div>`
+        + b.items.map(x=>{ const l = number(x.value), r = number(x.note), f = Math.min(66 * z, rh * .66); return `<div class="duel" style="height:${px(rh)}"><span style="width:${px(side)}" class="${l < r ? "less" : ""}">${fit("num3", side, f, esc(x.value))}</span>${label(w - 2 * side - 60, up(x.name), z)}<span style="width:${px(side)}" class="${r < l ? "less" : ""}">${fit("num3", side, f, esc(x.note))}</span></div>`; }).join("");
     } },
   big:{ size:()=>230,
-    draw(b, w, h){
-      const [x] = b.items, f = Math.min(220, (h - 60) * .8);
-      return `<div class="huge" style="height:${px(h)}">${fit("num3 p", w - 40, f, esc(x.value))}${x.name ? label(w - 80, up(x.name)) : ""}</div>`;
+    draw(b, w, h, z){
+      const [x] = b.items, f = Math.min(220 * z, (h - 60) * .8);
+      return `<div class="huge" style="height:${px(h)}">${fit("num3 p", w - 40, f, esc(x.value))}${x.name ? label(w - 80, up(x.name), z) : ""}</div>`;
     } }
 };
-const natural = (b, w)=>BLOCK[b.kind].size(b, w) + (b.head ? HEAD : 0);
-async function place(b, x, y, w, h){
+const natural = (b, w, z)=>BLOCK[b.kind].size(b, w, z) + (b.head ? HEAD : 0);
+async function place(b, x, y, w, h, z){
   const top = b.head ? HEAD : 0;
-  return `<section class="abs b-${b.kind}" style="left:${px(x)};top:${px(y)};width:${px(w)};height:${px(h)}">${b.head ? `<h3>${fit("", w, 24, up(b.head))}</h3>` : ""}<div class="body" style="height:${px(h - top)}">${await BLOCK[b.kind].draw(b, w, h - top)}</div></section>`;
+  return `<section class="abs b-${b.kind}" style="left:${px(x)};top:${px(y)};width:${px(w)};height:${px(h)}">${b.head ? `<h3>${fit("", w, 24 * z, up(b.head))}</h3>` : ""}<div class="body" style="height:${px(h - top)}">${await BLOCK[b.kind].draw(b, w, h - top, z)}</div></section>`;
 }
 // Дві половинки поруч стають в один ряд, решта на всю ширину
-function rowsOf(blocks, w){
+function rowsOf(blocks, w, z){
   const rows = [];
   for(const b of blocks){
     const last = rows.at(-1);
     if(w > 700 && b.half && last?.length === 1 && last[0].half) last.push(b); else rows.push([b]);
   }
-  return rows.map(r=>({ r, w:(w - (r.length - 1) * 44) / r.length })).map(({ r, w })=>({ r, w, nat:Math.max(...r.map(b=>natural(b, w))) }));
+  return rows.map(r=>({ r, w:(w - (r.length - 1) * 44) / r.length })).map(({ r, w })=>({ r, w, nat:Math.max(...r.map(b=>natural(b, w, z))) }));
 }
 
 /* ---------- ГЕРОЙ ---------- */
@@ -123,31 +124,31 @@ async function heroOf({ kind, names, place:at }, y, w, h, x){
 
 /* ---------- КАРТКА ---------- */
 const BOTTOM = 962;                                      // нижче посилання й місце для лого партнерів
-// tall: кадр для TikTok, 1080x1920. Усе важливе між y 240 і 1260 та лівіше x 900: решту закриває інтерфейс TikTok
+// tall: кадр для TikTok, 1080x1920. Важливе між y 140 і 1446, x 80-960: решту закриває інтерфейс TikTok. Герой завжди вгорі на всю ширину, блоки під ним
 async function build(line, tall = false){
-  const s = await clean(line), hero = s.hero.kind !== "none", side = hero && s.hero.place !== "top", head = strip(s.title).length > 18 ? 204 : 104;
-  if(tall && side) s.hero.place = "left";
-  const top = tall ? 250 + head + (s.sub ? 50 : 6) + (hero && !side ? 36 : 14) : (s.sub ? 186 : 152) + (hero && !side ? 6 : 0), avail = (tall ? 1246 : BOTTOM) - top;
-  const hw = side ? tall ? 330 : 380 : 0, bw = side ? tall ? 460 : 540 : tall ? 770 : 860, bx = side ? s.hero.place === "left" ? tall ? 430 : 480 : 60 : tall ? 120 : 110;
-  let rows = rowsOf(s.blocks, bw), above = hero && !side;
-  const need = ()=>rows.reduce((n, r)=>n + r.nat, 0) + (rows.length - 1) * GAP;
+  const s = await clean(line), hero = s.hero.kind !== "none", side = !tall && hero && s.hero.place !== "top", z = tall ? 1.3 : 1;
+  if(tall) s.hero.place = "top";
+  const head = strip(s.title).length > 18 ? 264 : 136, bottom = tall ? 1446 : BOTTOM, gap = tall ? 44 : GAP;
+  const top = tall ? 140 + head + (s.sub ? 62 : 0) + (hero ? 56 : 24) : (s.sub ? 186 : 152) + (hero && !side ? 6 : 0), avail = bottom - top;
+  const hw = side ? 380 : 0, bw = side ? 540 : tall ? 880 : 860, bx = side ? s.hero.place === "left" ? 480 : 60 : tall ? 80 : 110;
+  let rows = rowsOf(s.blocks, bw, z), above = hero && !side;
+  const need = ()=>rows.reduce((n, r)=>n + r.nat, 0) + (rows.length - 1) * gap;
   // не вміщується: спершу прибираємо останній блок, бо без людей картка порожня, і лише потім героя
-  const least = ["team", "players"].includes(s.hero.kind) ? 330 : 260, tight = ()=>need() * .8 > avail - least - GAP;
-  while(above && tight() && (rows.length > 1 || rows[0].r.length > 1)) rows = rows.length > 1 ? rows.slice(0, -1) : rowsOf([rows[0].r[0]], bw);
+  const least = (["team", "players"].includes(s.hero.kind) ? 330 : 260) * (tall ? 1.1 : 1), tight = ()=>need() * .8 > avail - least - gap;
+  while(above && tight() && (rows.length > 1 || rows[0].r.length > 1)) rows = rows.length > 1 ? rows.slice(0, -1) : rowsOf([rows[0].r[0]], bw, z);
   if(above && tight()) above = false;
   while(rows.length > 1 && need() * .68 > avail) rows = rows.slice(0, -1);
-  const gaps = (rows.length - 1) * GAP, sum = need() - gaps;
-  const heroH = above ? Math.max(least, Math.min(470, avail - GAP - gaps - sum)) : 0, room = avail - (above ? heroH + GAP : 0) - gaps, k = Math.min(room / sum, side ? 1.7 : 1.35), used = sum * k + gaps;
-  let y = top + (above ? heroH + GAP + (room - sum * k) / 2 : (avail - used) / 2);
+  const gaps = (rows.length - 1) * gap, sum = need() - gaps;
+  const heroH = above ? Math.max(least, Math.min(tall ? 640 : 470, avail - gap - gaps - sum * (tall ? 1.3 : 1))) : 0, room = avail - (above ? heroH + gap : 0) - gaps, k = Math.min(room / sum, tall && !above ? 2.4 : side || tall ? 1.7 : 1.35), used = sum * k + gaps;
+  let y = top + (above ? heroH + gap + (room - sum * k) / 2 : (avail - used) / 2);
   const parts = [];
-  if(above) parts.push(await heroOf(s.hero, top, 960, heroH, 60));
-  const sideH = tall ? Math.min(avail, 680) : avail;
-  if(side) parts.push(await heroOf(s.hero, top + (avail - sideH) / 2, hw, sideH, s.hero.place === "left" ? 60 : 640));
+  if(above) parts.push(await heroOf(s.hero, top, tall ? 880 : 960, heroH, tall ? 80 : 60));
+  if(side) parts.push(await heroOf(s.hero, top, hw, avail, s.hero.place === "left" ? 60 : 640));
   for(const { r, w, nat } of rows){
-    for(const [i, b] of r.entries()) parts.push(await place(b, bx + i * (w + 44), y, w, nat * k));
-    y += nat * k + GAP;
+    for(const [i, b] of r.entries()) parts.push(await place(b, bx + i * (w + 44), y, w, nat * k, z));
+    y += nat * k + gap;
   }
-  return { FILE:"own", SCENE:s.scene, PARTS:parts.join("\n"), TITLE:tall ? `<div class="head2 title" style="height:${head}px"><div class="oswald fitbox" data-h="${head}" data-min="40">${twoTone(s.title)}</div></div>` : `<div class="head2 oswald title fit" data-w="900">${twoTone(s.title)}</div>`, SUBTITLE:s.sub ? `<div class="head2 sub fit" data-w="${tall ? 760 : 860}" ${tall ? `style="top:${250 + head + 6}px"` : ""}>${up(s.sub)}</div>` : "" };
+  return { FILE:"own", SCENE:s.scene, PARTS:parts.join("\n"), TITLE:tall ? `<div class="head2 title" style="height:${head}px"><div class="oswald fitbox" data-h="${head}" data-min="40">${twoTone(s.title)}</div></div>` : `<div class="head2 oswald title fit" data-w="900">${twoTone(s.title)}</div>`, SUBTITLE:s.sub ? `<div class="head2 sub fit" data-w="860" ${tall ? `style="top:${140 + head + 8}px"` : ""}>${up(s.sub)}</div>` : "" };
 }
 
 /* ---------- ПАМ'ЯТЬ СТИЛЮ ---------- */

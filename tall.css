@@ -1,30 +1,339 @@
-/* Картка для TikTok, 1080x1920. Інтерфейс TikTok закриває 240 px згори, 660 знизу і 180 справа (від y 840), тому квадрат картки стоїть між ними, а тло йде на весь кадр.
-   --tl, --tr, --tt, --tb: від квадрата до країв кадру в його масштабі */
-html.tall{--tl:-26px;--tr:-151px;--tt:-300px;--tb:-853px;position:relative;width:1080px;height:1920px;overflow:hidden;background:
-  linear-gradient(122deg,transparent 18%,#ffffff24 18.1%,#ffffff0a 25%,transparent 25.1% 29%,#ffffff17 29.1%,#ffffff08 31.5%,transparent 31.6% 57%,#0b051466 57.1%,#0b051433 66%,transparent 66.1% 69%,#ffffff1f 69.1%,#ffffff08 78%,transparent 78.1% 80.5%,#ffffff17 80.6%,#ffffff08 82%,transparent 82.1%),
-  radial-gradient(ellipse 84% 44% at 50% 31%,#8a3be6,#4c1da6 50%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
-.tall body{position:absolute;left:22px;top:258px;transform:scale(.86);transform-origin:0 0;overflow:visible;background:none}
-.tall .scene,.tall .calm,.tall .grain{inset:var(--tt) var(--tr) var(--tb) var(--tl)}
-.tall .grain{width:1257px;height:2233px}
-/* темний низ картки продовжується донизу */
-.tall .floor,.tall:not(.news7-3) .side,.tall .low{left:var(--tl);right:var(--tr)}
-.tall .floor::after,.tall.news17 .side::after,.tall.news24 .side::after,.tall.news7-2 body::after,.tall .low::after{content:"";position:absolute;left:0;right:0;top:100%;height:853px;background:linear-gradient(#0b0514 40%,#0b0514d9)}
-.tall.news7-2 body::after{left:var(--tl);right:var(--tr)}
+/* Картка для TikTok, 1080x1920. Не квадрат на тлі: кожен дизайн розкладено під цей кадр окремо, тло й гравці йдуть на весь кадр.
+   Усе важливе стоїть у x 80-960, y 130-1450, підпис каналу до y 1520. Звичайний допис у TikTok закриває 108 px згори, 320 знизу, 60 зліва й 120 справа.
+   --fh, --fw: межі тексту замість data-h і data-w шаблона (render.js, FIT) */
+.tall,.tall body{width:1080px;height:1920px;overflow:hidden}
+.tall .grain{width:1080px;height:1920px}
+.tall .base{left:80px;right:120px;bottom:auto;top:1486px}
+.tall .head2{left:80px;width:880px}
+.tall .credit{top:92px;right:120px;max-width:800px}
+.tall .ghost.fit{--fw:940;top:124px;width:1040px}
+.tall .floor{height:1100px;background:linear-gradient(transparent,#0b0514d9 27%,#0b0514 48%)}
 /* низ кадру під описом: світло й дрібна зебра */
-html.tall::after{content:"";position:absolute;inset:1290px 0 0;pointer-events:none;background:repeating-linear-gradient(122deg,#c58bff24 0 9px,transparent 9px 24px),radial-gradient(ellipse 90% 80% at 20% 110%,#6a2fd0,transparent);-webkit-mask:radial-gradient(ellipse 86% 78% at 0 100%,#000,transparent)}
-/* дизайни, де світлі й темні площини ріжуть увесь квадрат: картка стає плиткою на фірмовому тлі */
-:is(.news16-2,.news16-4,.news17-2,.news24-4,.news7,.news7-4,.news25,.news25-2).tall body{overflow:hidden;outline:2px solid #c58bff}
-:is(.news16-2,.news16-4,.news17-2,.news24-4,.news7,.news7-4,.news25,.news25-2).tall :is(.scene,.calm,.grain){inset:0}
-:is(.news16-2,.news17-2,.news24-4,.news7,.news25).tall .low{left:0;right:0}
-.tall.news24-4 .scene{left:130px}
-.tall.news17-2 body{background:radial-gradient(circle at 28% 40%,#fff,#eadcff 46%,#c9a4fb)}
-.tall:is(.news7,.news7-4) body{background:#0b0514}
-/* «Статистика» й унікальна картка верстаються під цей кадр окремо (own.js) */
-.tall.own body{left:0;top:0;width:1080px;height:1920px;transform:none}
-.tall.own .scene,.tall.own .grain{inset:0;width:1080px;height:1920px}
-.tall.own .scene{background:none}.tall.own .scene::before{display:none}
-.tall.own .floor{left:0;right:0;height:1080px;background:linear-gradient(transparent,#0b05148c 34%,#0b0514cc)}
-.tall.own .title{top:250px;left:80px;width:920px;font-size:92px;display:flex;align-items:center;justify-content:center;text-wrap:balance}
-.tall.own .title>div{line-height:1.1}
-.tall.own .sub{font-size:32px}
-.tall.own .base{left:120px;right:200px;top:1300px;bottom:auto}
+.tall body::after{content:"";position:absolute;z-index:39;inset:1560px 0 0;pointer-events:none;background:repeating-linear-gradient(122deg,#c58bff24 0 9px,transparent 9px 24px),radial-gradient(ellipse 90% 80% at 20% 110%,#6a2fd0,transparent);-webkit-mask:radial-gradient(ellipse 86% 90% at 0 100%,#000,transparent)}
+
+/* ---------- НОВИНА ---------- */
+.news16 .ghost{font-size:420px}
+.news16 .cut{top:250px;height:1400px}
+.news16 .logo{left:230px;top:330px;width:580px;height:580px}
+.news16 .photo{height:1320px}
+.news16 .col{left:80px;right:120px;bottom:474px;gap:30px}
+.news16 .title{--fh:400;width:880px;font-size:116px}
+.news16 .top{width:880px}.news16 .chip{font-size:36px}.news16 .badge{width:124px;height:124px}
+
+/* зріз іде впоперек кадру: герой угорі на світлому, заголовок на темному під ним */
+.news16-2 .slab{clip-path:none}
+.news16-2 .edge{clip-path:polygon(0 962px,100% 792px,100% 821px,0 991px)}
+.news16-2 .dark{clip-path:polygon(0 990px,100% 820px,100% 100%,0 100%)}
+.news16-2 .cut{left:540px;top:120px;height:1230px}
+.news16-2 .logo{left:270px;top:240px;width:520px;height:520px;padding:84px}
+.news16-2 .photo{left:0;width:1080px;height:1000px;clip-path:none}
+.news16-2 .low{display:none}
+.news16-2 .chip{left:80px;top:1020px;font-size:36px}
+.news16-2 .title{--fh:350;left:80px;top:1106px;width:880px;font-size:136px}
+.news16-2 .badge{left:auto;right:120px;bottom:auto;top:930px;width:140px;height:140px}
+
+.news16-3 .title{left:80px;top:130px;width:880px;height:430px}
+.news16-3 .title>div{--fh:430;width:880px;font-size:138px}
+.news16-3 .frame{left:80px;top:760px;width:880px;height:690px}
+.news16-3 .frame .ghost{--fw:800;width:872px;top:24px;font-size:320px}
+.news16-3 .stage{height:1446px}
+.news16-3 .cut{left:520px;top:590px;height:1220px}
+.news16-3 .logo{left:320px;top:880px;width:400px;height:400px}
+.news16-3 .photo{left:84px;top:764px;width:872px;height:682px}
+.news16-3 .shade{left:84px;top:1200px;width:872px;height:246px}
+.news16-3 .chip{left:120px;top:722px;font-size:36px}
+.news16-3 .badge{right:156px;top:800px;width:124px;height:124px}
+
+.news16-4 .cut{top:150px;height:1330px}
+.news16-4 .logo{left:260px;top:300px;width:520px;height:520px}
+.news16-4 .photo{height:1100px}
+.news16-4 .back{top:944px;bottom:260px;clip-path:polygon(0 88px,100% 0,100% calc(100% - 88px),0 100%)}
+.news16-4 .slab{top:972px;bottom:288px;clip-path:polygon(0 88px,100% 0,100% calc(100% - 88px),0 100%)}
+.news16-4 .chip{left:80px;top:1000px;font-size:36px}
+.news16-4 .title{left:80px;top:1106px;width:880px;height:340px}
+.news16-4 .title>div{--fh:340;width:880px;font-size:112px}
+.news16-4 .badge{right:120px;top:130px;width:150px;height:150px}
+.news16-4 .scene{background:linear-gradient(transparent 74%,#0b0514 84%),radial-gradient(ellipse 80% 44% at 50% 30%,#b76bff,#6a2ee0 55%,#35136f)}
+
+/* ---------- ЦИТАТА ---------- */
+.news17 .scene{background:radial-gradient(ellipse 72% 44% at 56% 30%,#9b45f5,#5320b0 46%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+.news17 .emblem{left:140px;top:150px;width:820px;height:820px}
+.news17 .cut{left:560px;top:170px;height:1360px}
+.news17 .logo{left:240px;top:300px;width:560px;height:560px}
+.news17 .photo{left:0;width:1080px;height:1300px;-webkit-mask-image:none}
+.news17 .side{background:linear-gradient(transparent 36%,#0b0514d9 52%,#0b0514 66%)}
+.news17 .col{left:80px;top:800px;width:880px;height:650px;justify-content:flex-end}
+.news17 .q{width:210px}
+.news17 .text{--fh:430;width:880px;font-size:100px}
+.news17 .author{font-size:40px}
+
+.news17-2 body{background:radial-gradient(ellipse 90% 60% at 50% 44%,#fff,#eadcff 46%,#c9a4fb)}
+.news17-2 .emblem{left:130px;top:640px;width:820px;height:820px}
+.news17-2 .cut{left:560px;top:690px;height:1130px}
+.news17-2 .logo{left:300px;top:850px;width:480px;height:480px}
+.news17-2 .photo{top:720px;width:1080px;height:1200px;clip-path:polygon(0 110px,100% 0,100% 100%,0 100%)}
+.news17-2 .low{background:linear-gradient(transparent 60%,#160a2be6 76%,#160a2b 84%)}
+.news17-2 .col{left:80px;top:140px;width:880px;height:1310px;justify-content:flex-start;gap:34px}
+.news17-2 .q{width:210px}
+.news17-2 .text{--fh:430;width:880px;font-size:102px}
+.news17-2 .author{position:absolute;left:0;bottom:0;font-size:46px;color:#160a2b;background:#fff}
+
+.news17-3 .frame{left:140px;top:190px;width:760px;height:720px;clip-path:polygon(140px 0,100% 0,calc(100% - 140px) 100%,0 100%)}
+.news17-3 .frame .cut{left:380px;top:40px;height:1160px}
+.news17-3 .frame .logo{left:190px;top:160px;width:380px;height:380px}
+.news17-3 .frame .photo{width:760px;height:720px}
+.news17-3 .q{top:480px}.news17-3 .q.l{left:60px}.news17-3 .q.r{right:100px}
+.news17-3 .col{left:80px;top:868px;width:880px;height:582px;gap:30px}
+.news17-3 .author{font-size:44px}
+.news17-3 .mid{height:460px}
+.news17-3 .text{--fh:460;width:880px;font-size:108px}
+
+.news17-4 .text{--fh:600;left:80px;top:130px;width:880px;font-size:164px}
+.news17-4 .cut{left:690px;top:700px;height:1240px}
+.news17-4 .logo{left:560px;top:880px;width:400px;height:400px}
+.news17-4 .photo{left:380px;top:840px;width:700px;height:1080px;clip-path:polygon(240px 0,100% 0,100% 100%,0 100%)}
+.news17-4 .low{background:linear-gradient(transparent 60%,#0b0514d9 78%,#0b0514)}
+.news17-4 .who{left:80px;bottom:480px}
+.news17-4 .author{font-size:52px}
+
+/* ---------- ФАКТ ---------- */
+.news24 .emblem{left:60px;top:150px;width:640px;height:640px}
+.news24 .cut{left:620px;top:200px;height:1380px}
+.news24 .logo{left:240px;top:260px;width:580px;height:580px}
+.news24 .photo{height:1260px}
+.news24 .side{background:linear-gradient(transparent 34%,#0b0514d9 52%,#0b0514 66%)}
+.news24 .col{left:80px;right:120px;bottom:474px}
+.news24 .chip{font-size:36px}
+.news24 .text{--fh:480;width:880px;font-size:96px}
+
+.news24-2 .word{--fw:960;top:110px;width:1040px;font-size:470px}
+.news24-2 .cut{top:360px;height:1240px}
+.news24-2 .logo{left:320px;top:540px;width:420px;height:420px}
+.news24-2 .photo{height:1300px}
+.news24-2 .box{left:80px;top:1010px;width:880px;height:440px}
+.news24-2 .box>div{--fh:440;width:880px;font-size:96px}
+
+.news24-3 .cap{left:80px;top:130px;width:880px;height:190px;font-size:130px}
+.news24-3 .hero{left:80px;top:340px;width:880px;height:600px}
+.news24-3 .hero .cut{left:440px;top:40px;height:980px}
+.news24-3 .hero .logo{left:260px;top:110px;width:360px;height:360px}
+.news24-3 .hero .photo{width:880px;height:600px}
+.news24-3 .hero .emblem{left:160px;top:20px}
+.news24-3 .white{left:80px;top:960px;width:880px;height:490px;padding:0 44px}
+.news24-3 .white .fitbox{--fh:420;width:792px;font-size:86px}
+
+.news24-4 .scene{background:linear-gradient(104deg,#5320b0 40%,#9b45f5)}
+.news24-4 .cut{left:882px;top:520px;height:1240px}
+.news24-4 .logo{left:715px;top:680px;width:320px;height:320px}
+.news24-4 .photo{height:1920px;clip-path:polygon(75% 0,100% 0,100% 100%,0 100%)}
+.news24-4 .low{background:linear-gradient(transparent 62%,#0b0514e6 77%,#0b0514)}
+.news24-4 .dark{height:1920px;clip-path:polygon(0 0,800px 0,330px 100%,0 100%)}
+.news24-4 .spine{height:1920px}
+.news24-4 .spine span{top:790px;font-size:124px;letter-spacing:26px}
+.news24-4 .text{left:180px;top:150px;width:420px;height:1200px}
+.news24-4 .text>div{--fh:1200;width:420px;font-size:112px}
+.news24-4 .base{left:180px}
+
+/* ---------- ТРАНСФЕР, ДАЙДЖЕСТ, ФОТО ---------- */
+.news18 .ghost{font-size:420px}
+.news18 .cut{top:230px;height:1300px}
+.news18 .club{top:860px;height:320px;width:280px}.news18 .from{left:80px}.news18 .to{right:120px}
+.news18 .club img{width:230px;height:230px}.news18 .club b{font-size:38px}
+.news18 .arrow{left:350px;top:950px;width:340px}
+.news18 .nick{--fw:880;left:80px;top:1200px;width:880px;font-size:170px}
+.news18 .status{left:80px;width:880px;top:1384px}.news18 .status .chip{font-size:36px}
+
+.news23 .cut{left:800px;top:320px;height:940px}
+.news23 .logo{left:520px;top:180px;width:440px;height:440px}
+.news23 .photo{left:200px;width:880px;height:900px}
+.news23 .floor{height:1240px;background:linear-gradient(transparent,#0b0514e6 16%,#0b0514 40%)}
+.news23 .top{left:80px;top:130px}.news23 .title{font-size:146px;line-height:1.16}.news23 .chip{font-size:36px}
+.news23 .list{left:80px;bottom:470px;width:880px;max-height:none;gap:16px}
+.news23 .line{padding-right:32px}.news23 .line .num2{width:112px;font-size:76px}
+.news23 .line p{--fh:120;font-size:44px}
+.news23 .n2 .line{height:250px}.news23 .n3 .line{height:210px}.news23 .n4 .line{height:172px}.news23 .n5 .line{height:140px}
+.news23 .n2 .line p{--fh:210;font-size:58px}.news23 .n3 .line p{--fh:170;font-size:50px}.news23 .n4 .line p{--fh:145;font-size:46px}
+
+.news10 .ghost{font-size:420px}
+.news10 .frame{left:80px;top:400px;width:880px;height:1050px}
+.news10 .chip{left:80px;top:362px;font-size:42px}
+
+/* ---------- ГРАВЦІ Й ТОПИ ---------- */
+.news4 .ghost{top:110px;width:1040px;font-size:480px}
+.news4 .cut{left:420px;top:270px;height:1330px}
+.news4 .stats{right:120px;top:620px;width:320px;gap:16px}
+.news4 .box{height:150px}.news4 .box:first-child{height:230px}
+.news4 .box .num2{font-size:76px}.news4 .box:first-child .num2{font-size:124px}.news4 .box b{font-size:23px}
+.news4 .col{left:80px;bottom:474px;width:880px}
+.news4 .chip{font-size:36px}.news4 .nick{--fw:700;font-size:190px}.news4 .team{width:160px;height:160px}
+
+/* топ: замість вузьких стовпців рядки на всю ширину */
+.news19 .title{--fw:880;top:130px;font-size:150px;line-height:160px}
+.news19 .sub{top:304px;font-size:38px;line-height:1.2}
+.news19 .row{left:80px;top:430px;width:880px;height:960px;flex-direction:column;gap:26px}
+.news19 .one{width:880px;flex:1 1 0;display:flex;min-height:0}
+.news19 .cell{flex:1;height:100%;clip-path:inset(-26px 0 0 0)}
+.news19 .cut{left:210px;top:-22px;height:210%}
+.news19 .cell::after{background:linear-gradient(90deg,transparent 40%,#0b0514a6 62%)}
+.news19 .nick{left:352px;right:112px;bottom:auto;top:50%;transform:translateY(-50%);text-align:left;font-size:58px}
+.news19 .tl{left:auto;right:24px;bottom:auto;top:50%;transform:translateY(-50%);width:78px;height:78px}
+.news19 .white{width:210px;height:100%}.news19 .white .num2{font-size:80px}.news19 .white b{font-size:23px}
+.news19 .pos{width:62px;height:70px;font-size:46px}
+.news19 .note{top:1414px;font-size:28px}
+
+.news21 .title{--fw:880;top:130px;font-size:150px;line-height:160px}
+.news21 .sub{top:304px;font-size:36px;line-height:1.2}
+.news21 .grid{--n:2!important;--h:290px!important;--more:190px!important;left:80px;top:446px;width:880px;height:1004px;gap:67px 18px}
+.news21 .one{width:calc((880px - 18px*(var(--n) - 1))/var(--n) - .1px)}
+.news21 .grid:not(:has(.one:nth-child(5))){--h:468px!important;--more:200px!important}
+.news21 .grid:not(:has(.one:nth-child(3))){--h:1004px!important;--more:0px!important}
+.news21 .grid:has(.one:nth-child(7)){--n:3!important}
+.news21 .white{height:66px;font-size:36px}
+
+.news22 .scene{background:radial-gradient(ellipse 74% 40% at 50% 34%,#9b45f5,#5320b0 46%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+.news22 .title{--fh:250;top:130px;font-size:112px}
+.news22 .cut{left:520px;top:400px;height:1100px}
+.news22 .mark{left:320px;top:400px;width:400px;font-size:440px}
+.news22 .photo{top:360px;width:1080px;height:700px;-webkit-mask-image:linear-gradient(transparent,#000 14%)}
+.news22 .floor{height:1160px;background:linear-gradient(transparent,#0b0514d9 24%,#0b0514 50%)}
+.news22 .list{left:80px;top:850px;width:880px;height:600px;justify-content:flex-end;gap:10px}
+.news22 .list:has(.line:nth-child(7)){top:740px;height:710px}
+.news22:has(.line:nth-child(7)) .mark{top:400px;font-size:310px}.news22:has(.line:nth-child(7)) .cut{top:370px;height:900px}
+.news22 .line{font-size:46px;max-height:150px}
+.news22 .line:nth-child(1):nth-last-child(n+8),.news22 .line:nth-child(1):nth-last-child(n+8)~.line{font-size:38px}
+.news22 .line div:first-child{width:250px}.news22 .line .fit{--fw:590}
+
+/* ---------- РЕЗУЛЬТАТ ---------- */
+.news7 .half .cut{top:250px;height:1160px}.news7 .h1 .cut{left:290px}.news7 .h2 .cut{left:800px}
+.news7 .half .emblem{top:150px;width:720px;height:720px}
+.news7 .half:not(:has(.cut)) .emblem{top:360px;width:420px;height:420px}
+.news7 .h1:not(:has(.cut)) .emblem{left:70px}.news7 .h2:not(:has(.cut)) .emblem{right:70px}
+.news7 .low{background:linear-gradient(transparent 34%,#0b0514e0 48%,#0b0514 60%)}
+.news7 .photo{height:1200px}
+.news7 .sub{top:136px;font-size:32px}.news7 .sub .fit{--fw:800}
+.news7 .score{left:310px;top:800px;width:420px;height:240px;font-size:230px}
+.news7 .tm{top:816px;width:220px;height:210px;gap:18px}.news7 .t1{left:80px}.news7 .t2{right:120px}
+.news7 .tm img{width:130px;height:130px}.news7 .tm .fit{--fw:220}.news7 .tm div{font-size:50px}
+.news7 .maps{left:80px;top:1080px;width:880px;height:370px;flex-direction:column;gap:12px}
+.news7 .map{height:auto;flex-direction:row;padding:0 40px;gap:30px}
+.news7 .map .wl{display:block;position:relative;order:3;width:70px;height:70px}
+.news7 .map .nm{order:1;flex:1;font-size:46px;color:#fff}.news7 .map .sc{order:2;font-size:66px}
+.news7 .map.off::before{order:2;font-size:60px}
+.news7 .bo5 .nm{font-size:34px}.news7 .bo5 .sc,.news7 .bo5 .map.off::before{font-size:46px}.news7 .bo5 .wl{width:50px;height:50px}
+.news7 .bo1 .nm{font-size:110px}.news7 .bo1 .wl{width:170px;height:170px}
+
+.news7-2 .scene{background:radial-gradient(ellipse 80% 44% at 60% 32%,#9b45f5,#5320b0 48%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 82%)}
+.news7-2 .ghost{font-size:420px}
+.news7-2 .cut{left:560px;top:270px;height:1200px}
+.news7-2 .photo{left:0;width:1080px;height:1200px;-webkit-mask-image:none}
+.news7-2 .side{background:linear-gradient(transparent 32%,#0b0514d9 46%,#0b0514 58%);-webkit-mask-image:none}
+.news7-2 .chip{left:80px;top:690px;font-size:36px}
+.news7-2 .score{left:72px;top:772px;height:240px;font-size:270px}.news7-2 .score.fit{--fw:400}
+.news7-2 .score[data-s^="1"],.news7-2 .score[data-s^="4"]{left:78px}
+.news7-2 .vs,.news7-2 .vs.bo1{left:510px;top:786px;gap:20px}
+.news7-2 .vs div,.news7-2 .vs.bo1 div{height:96px;gap:22px;font-size:54px}
+.news7-2 .vs img,.news7-2 .vs.bo1 img{width:92px;height:92px}.news7-2 .vs span{--fh:96;width:330px}
+.news7-2 .sub{--fh:40;left:80px;top:1026px;bottom:auto;width:880px;font-size:30px}
+.news7-2 .maps{left:80px;top:1084px;width:880px;height:366px;gap:12px}
+.news7-2 .map{padding:0 36px;gap:30px}.news7-2 .map .nm{font-size:40px}.news7-2 .map .sc{font-size:62px}.news7-2 .map .wl{width:66px;height:66px;order:4}
+.news7-2 .map.off::after{font-size:30px}
+.news7-2 .bo5 .nm{font-size:32px}.news7-2 .bo5 .sc{font-size:44px}.news7-2 .bo5 .wl{width:46px;height:46px}.news7-2 .bo5 .map.off::after{font-size:26px}
+.news7-2 .maps.bo1 .nm{font-size:110px}.news7-2 .maps.bo1 .wl{width:190px;height:190px}
+
+.news7-3 .photo{height:1920px}
+.news7-3 .sub{top:140px;font-size:36px}.news7-3 .sub.fit{--fw:880}
+.news7-3 .side{top:216px;width:431px;height:620px}.news7-3 .s1{left:80px}.news7-3 .s2{right:120px}
+.news7-3 .side .lg{width:160px;height:160px}
+.news7-3 .side .num2{left:0;right:0;top:172px;text-align:center;font-size:290px}.news7-3 .side .num2 .fit{--fw:360}
+.news7-3 .side .h{font-size:64px}.news7-3 .side .h.fit{--fw:360}
+.news7-3 .maps{left:80px;top:854px;width:880px;height:596px;gap:14px}
+.news7-3 .map{max-height:none}
+.news7-3 .map .nm{font-size:52px}.news7-3 .map .sc{font-size:84px}.news7-3 .map .wl{width:92px;height:92px}
+.news7-3 .bo5 .nm{font-size:40px}.news7-3 .bo5 .sc{font-size:58px}.news7-3 .bo5 .wl{width:64px;height:64px}
+.news7-3 .bo1 .map{flex-wrap:wrap;align-content:center;justify-content:space-between;row-gap:40px}
+.news7-3 .bo1 .nm{flex:0 0 100%;font-size:130px;text-align:center}.news7-3 .bo1 .wl{width:220px;height:220px;margin:0 auto}
+
+.news7-4 .maps{top:0;height:1010px}
+.news7-4 .maps .wl{top:300px;width:170px;height:170px}
+.news7-4 .maps .sc{top:500px;font-size:150px}.news7-4 .maps .nm{top:680px;font-size:46px}
+.news7-4 .maps .map.off::after{top:540px;font-size:36px}
+.news7-4 .bo5 .wl{width:130px;height:130px;top:330px}.news7-4 .bo5 .sc{font-size:92px;top:500px}.news7-4 .bo5 .nm{font-size:32px;top:624px}.news7-4 .bo5.maps .map.off::after{top:530px;font-size:28px}
+.news7-4 .maps.bo1{height:1010px}.news7-4 .maps.bo1 .wl{top:280px;width:260px;height:260px}.news7-4 .maps.bo1 .nm{top:590px;font-size:180px}
+.news7-4 .sub,.news7-4 .sub.bo1{top:136px;font-size:32px}.news7-4 .sub .fit{--fw:800}
+.news7-4 .back{top:884px;bottom:260px;clip-path:polygon(0 88px,100% 0,100% calc(100% - 88px),0 100%)}
+.news7-4 .slab{top:912px;bottom:288px;clip-path:polygon(0 88px,100% 0,100% calc(100% - 88px),0 100%)}
+.news7-4 .score{left:320px;top:1030px;width:400px;height:330px;font-size:290px}
+.news7-4 .tm{top:1060px;width:240px}.news7-4 .t1{left:80px}.news7-4 .t2{right:120px}
+.news7-4 .tm .lg{width:200px;height:200px;padding:32px;margin-bottom:26px}.news7-4 .tm .h{font-size:52px}.news7-4 .tm .fit{--fw:240}
+
+/* ---------- АФІША, РОЗКЛАД, РЕЗУЛЬТАТИ ДНЯ ---------- */
+.news25 .band{height:662px}
+.news25 .info{left:80px;top:142px;width:880px;height:56px;font-size:38px}.news25 .info .fit{--fw:880}
+.news25 .big{top:216px;height:450px}.news25 .big svg{transform:scaleY(1.34);transform-origin:0 0}
+.news25 .cut{top:420px;height:1240px;-webkit-mask-image:linear-gradient(#000 50%,transparent 76%)}
+.news25 .low{height:1000px;background:linear-gradient(transparent,#0d0718f2 40%,#0d0718)}
+.news25 .duo{left:80px;top:1130px;width:880px;height:320px;grid-template-columns:minmax(0,1fr) 340px minmax(0,1fr)}
+.news25 .team,.news25 .team.b{flex-direction:column;text-align:center;gap:18px}
+.news25 .team img{width:180px;height:180px}.news25 .team div{--fh:100;flex:none;width:100%;font-size:50px}
+.news25 .clock{font-size:150px}.news25 .clock .chip{font-size:32px;margin-top:22px}
+.news25 .big1{top:760px;width:330px;height:330px}.news25 .nosolo .l,.nosolo .big1.l{left:110px}.nosolo .big1.r{right:150px}
+.news25 .x{top:880px;left:0;right:40px;font-size:96px}
+
+.news25-2 .pane{width:532px;height:1010px}.news25-2 .p1{left:0}.news25-2 .p2{right:0}
+.news25-2 .faces .pane img{top:130px;width:400px;height:320px}.news25-2 .nofaces .pane img{top:330px;width:420px;height:420px}
+.news25-2 .face{height:1010px}
+.news25-2 .f1{width:700px}.news25-2 .f2{left:380px;width:700px}
+.news25-2 .face .cut{top:290px;height:1260px}.news25-2 .f1 .cut{left:262px}.news25-2 .f2 .cut{left:438px}
+.news25-2 .shade{top:640px;height:370px}
+.news25-2 .tags{left:80px;top:900px;width:880px}.news25-2 .tags div{height:80px;font-size:34px}.news25-2 .tags .t{font-size:56px}
+.news25-2 .slab{top:1010px;bottom:350px}
+.news25-2 .cup{top:1010px;height:68px;font-size:34px}.news25-2 .cup .fit{--fw:880}
+.news25-2 .name{left:80px;width:880px;height:150px;font-size:160px}.news25-2 .name .fit{--fw:880}
+.news25-2 .n1{top:1098px}.news25-2 .vs{top:1254px;right:40px;font-size:28px}.news25-2 .n2{top:1286px}
+
+.news8 .chip{left:520px;top:134px;font-size:36px}
+.news8 .title{--fw:880;top:214px;font-size:130px}
+.news8 .sub{top:376px;font-size:36px}
+.news8 .rows{left:80px;top:446px;width:880px;height:1004px;gap:14px;--row:150px;--logo:80px;--name:38px;--time:56px;--bo:30px;--mid:180px;--pad:24px}
+.news8 .x12{gap:10px;--logo:54px;--name:32px;--time:42px;--bo:24px;--mid:150px;--pad:20px}
+.news8 .big{gap:24px;--row:260px;--logo:120px;--name:48px;--time:88px;--bo:36px;--mid:210px}
+.news8 .few{--row:340px;--logo:112px;--name:50px;--time:90px;--mid:190px;--pad:18px}
+.news8 .sched{--mid:150px}.news8 .sched.big{--mid:156px;--logo:78px;--name:40px;--time:58px}.news8 .sched.x12{--mid:140px;--logo:50px;--name:30px}
+.news8 .team div.fitbox{--fh:120}
+.news8 .title:has(+.sub:empty){top:250px}
+.news8 .poster{top:500px;height:950px;gap:120px}
+.news8 .poster .hero{top:-110px}.news8 .poster .hero .cut{height:155%;top:20px}
+.news8 .poster .hero.l .cut{left:38%}.news8 .poster .hero.r .cut{left:62%}
+.news8 .poster .clubs{top:26px}.news8 .poster .club{width:210px}.news8 .poster .club img{width:130px;height:130px}.news8 .poster .club .h{font-size:34px}
+.news8 .poster .logos .club{width:360px}
+.news8 .poster .when{height:104px;min-width:340px}.news8 .poster .when b{font-size:74px}.news8 .poster .when span{font-size:30px}
+
+/* вето: кожна мапа рядком на всю ширину */
+.news6 .top{left:80px;top:134px;width:880px;height:150px;grid-template-columns:140px minmax(0,1fr) 140px}
+.news6 .top img{width:140px;height:140px}.news6 .title{--fw:556;font-size:110px}
+.news6 .sub{--fw:880;top:310px;font-size:38px}
+.news6 .maps{left:80px;top:390px;width:880px;height:1060px;flex-direction:column;gap:12px;-webkit-box-reflect:initial}
+.news6 .map{max-width:none;min-height:0}
+.news6 .map .pic{object-position:50% 42%}
+.news6 .map .in{background:linear-gradient(90deg,#0b0514e6,#0b051466 55%,#0b051440)}
+.news6 .map .nm{left:36px;right:470px;top:50%;transform:translateY(-50%);text-align:left;font-size:66px;line-height:1.2}
+.news6 .map .tl{left:auto;right:240px;transform:translateY(-50%);width:auto;height:78%;aspect-ratio:1}
+.news6 .map .ty{left:auto;right:0;top:0;width:200px;height:100%;font-size:32px;border:0;clip-path:polygon(24px 0,100% 0,100% 100%,0 100%)}
+
+/* ---------- ЧЕМПІОНИ ---------- */
+.news11 .ghost{font-size:420px}
+.news11 .p1{top:310px;height:1000px}
+.news11 .p2,.news11 .p3{top:400px;height:900px}.news11 .p2{left:270px}.news11 .p3{left:810px}
+.news11 .p4,.news11 .p5{top:520px;height:780px}.news11 .p4{left:60px}.news11 .p5{left:1020px}
+.news11 .floor{height:1080px}
+.news11 .team{left:520px;top:900px;width:190px;height:190px}
+.news11 .word{left:80px;top:1120px;width:880px;height:200px}
+.news11 .sub{top:1356px;width:1040px}.news11 .sub .chip{font-size:42px}
+
+/* ---------- СТАТИСТИКА Й УНІКАЛЬНА КАРТКА (own.js) ---------- */
+.own .scene{background:radial-gradient(ellipse 84% 44% at 50% 30%,#8a3be6,#4c1da6 50%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 88%)}
+.own .floor{height:1100px;background:linear-gradient(transparent,#0b05148c 34%,#0b0514cc)}
+.own .title{top:140px;font-size:120px;display:flex;align-items:center;justify-content:center;text-wrap:balance}
+.own .title>div{line-height:1.1}
+.own .sub{font-size:38px}
+.own .label{height:42px}.own .tile .label{bottom:-21px}

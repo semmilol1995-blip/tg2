@@ -20,14 +20,14 @@ const FIT = `<script>
     await Promise.all(["900 50px Inter","800 50px Inter","400 50px Anton","700 50px Oswald"].map(f=>document.fonts.load(f,"АБВabc123")));
     await document.fonts.ready;
   }catch(e){}
-  const size=(e)=>parseFloat(getComputedStyle(e).fontSize), zoom=document.body.getBoundingClientRect().width/document.body.offsetWidth;   // у кадрі для TikTok картка зменшена
+  const size=(e)=>parseFloat(getComputedStyle(e).fontSize), limit=(e,k,d)=>+getComputedStyle(e).getPropertyValue(k)||d;   // --fw, --fh: свої межі в кадрі для TikTok (tall.css)
   document.querySelectorAll(".fit").forEach(e=>{
-    const max=+e.dataset.w||e.clientWidth, r=document.createRange(); r.selectNodeContents(e);
+    const max=limit(e,"--fw",+e.dataset.w||e.clientWidth), r=document.createRange(); r.selectNodeContents(e);
     let s=size(e);
-    while(s>14&&r.getBoundingClientRect().width/zoom>max+1){s-=1;e.style.fontSize=s+"px"}
+    while(s>14&&r.getBoundingClientRect().width>max+1){s-=1;e.style.fontSize=s+"px"}
   });
   document.querySelectorAll(".fitbox").forEach(e=>{
-    const h=+e.dataset.h, min=+e.dataset.min||20; let s=size(e);
+    const h=limit(e,"--fh",+e.dataset.h), min=+e.dataset.min||20; let s=size(e);
     while(s>min&&(e.offsetHeight>h||e.scrollWidth>e.clientWidth+1)){s-=1;e.style.fontSize=s+"px"}
   });
   window.__ready=true;
