@@ -70,7 +70,7 @@ function create(g = "news"){
   const S = app.state();
   let busy = false;
   window_(`<form class="ed start"><div class="top"><h2 id="sheet-title">Новий пост</h2><button class="icon" type="button" id="e-close" aria-label="Закрити">${ICON.close}</button></div>
-    <div class="ed-scroll"><section class="sec"><h3>З готової новини</h3><textarea id="e-raw" maxlength="4000" aria-label="Текст новини" placeholder="Вставте новину будь-якою мовою. Claude перекладе її, напише допис і підбере картку" ${S.can.claude ? "" : "disabled"}></textarea>
+    <div class="ed-scroll"><section class="sec"><h3>З готової новини</h3><textarea id="e-raw" maxlength="14000" aria-label="Текст новини" placeholder="Вставте новину будь-якою мовою. Claude перекладе її, напише допис і підбере картку" ${S.can.claude ? "" : "disabled"}></textarea>
       <button class="btn main" id="e-write" ${S.can.claude ? "" : "disabled"}>${S.can.claude ? "Написати через Claude" : "Для Claude потрібен ANTHROPIC_API_KEY"}</button><p class="err" role="alert"></p></section>
     <section class="sec"><h3>Або почати з картки</h3><div id="e-groups"></div><div id="e-types"></div></section></div></form>`);
   const types = ()=>{ $("#e-groups").innerHTML = F.groups(g); $("#e-types").innerHTML = F.tiles(g, ""); };
@@ -139,6 +139,7 @@ function edit(d, seed = {}){
       <h3>Тип картки</h3><div id="e-groups"></div><div id="e-types"></div><p class="soft" id="e-advice" hidden></p>`)}
     ${part("ai", `<h3>Змінити через Claude</h3>${S.can.claude ? `<div class="hints">${Object.keys(WISHES).map(w=>`<button type="button" data-wish="${w}">${w}</button>`).join("")}</div>
       <div class="find"><input id="e-wish" maxlength="300" aria-label="Що змінити" placeholder="Або напишіть, що змінити" enterkeyhint="send"><button class="btn" type="button" id="e-ask">Змінити</button></div>` : `<p class="soft">Потрібен ANTHROPIC_API_KEY.</p>`}
+      ${d?.waits && S.can.claude ? `<button class="btn" type="button" id="e-read">Прочитати джерело й написати</button><small>Claude відкриє повну статтю на сайті й напише текст із неї.</small>` : ""}
       ${d?.original ? `<details class="box"><summary>Оригінал: ${esc(d.source)}</summary>${link(d.originalImage) ? `<img src="${link(d.originalImage)}" alt="Картинка з джерела" referrerpolicy="no-referrer">` : ""}<p>${esc(d.original)}</p>${link(source) ? `<p><a href="${link(source)}" target="_blank" rel="noopener">Відкрити джерело</a></p>` : ""}${S.can.claude ? `<button class="btn" type="button" id="e-again">Написати заново з оригіналу</button>` : ""}</details>` : ""}`)}
     </div></div>
   <div class="ed-tools"><div class="tools" id="e-tools"><button type="button" data-mark="bold" aria-label="Жирне"><b>Ж</b></button><button type="button" data-mark="underline" aria-label="Підкреслене"><u>П</u></button><button type="button" data-mark="link" aria-label="Посилання">${ICON.link}</button><button type="button" data-mark="quote" aria-label="Цитата">${ICON.quote}</button><button type="button" data-mark="list" aria-label="Список">${ICON.list}</button><button type="button" data-mark="emoji" aria-label="Преміум-смайл">${ICON.smile}</button><span id="e-count"></span><button type="button" class="ok" id="e-ok">Готово</button></div>
@@ -515,13 +516,13 @@ function edit(d, seed = {}){
     $("#e-owngo").onclick = (e)=>{ const w = $("#e-ownwish").value.trim(); if(w) unique(e.target, w); };
     $("#e-ownwish").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); $("#e-owngo").click(); } };
   }
-  const ask = async (wish)=>{
-    status("Claude пише, це до хвилини…");
-    root.querySelectorAll("[data-wish],#e-ask,#e-again").forEach(b=>{ b.disabled = true; });
+  const ask = async (wish, read)=>{
+    status(read ? "Claude читає статтю й пише, це до двох хвилин…" : "Claude пише, це до хвилини…");
+    root.querySelectorAll("[data-wish],#e-ask,#e-again,#e-read").forEach(b=>{ b.disabled = true; });
     try{
       if(wish){ const r = await api.act("draft-revise", { id, title:cur.title, body:cur.body, showSource:cur.showSource, wish }); cur.title = r.title; cur.body = r.body; }
       else{
-        const r = await api.act("draft-rewrite", { id });
+        const r = await api.act("draft-rewrite", { id, read });
         for(const k of ["tag", "title", "body", "author", "hero", "emoji", "written"]) cur[k] = r[k];
         cur.media = r.media || ""; cur.credit = r.credit || ""; advice = r.tpl; from.stats = r.stats || from.stats;
       }
@@ -529,13 +530,14 @@ function edit(d, seed = {}){
       if($("#e-wish")) $("#e-wish").value = "";
       fill(); caption(""); draw(); changed(); mode("post"); status(saving ? "Зберігаю…" : "Claude нічого не змінив");
     }catch(x){ if(root.isConnected){ err.textContent = x.message; status(""); } }
-    root.querySelectorAll("[data-wish],#e-ask,#e-again").forEach(b=>{ b.disabled = false; });
+    root.querySelectorAll("[data-wish],#e-ask,#e-again,#e-read").forEach(b=>{ b.disabled = false; });
   };
   $("[data-part=ai]", sheet).onclick = (e)=>{
     const w = e.target.closest("[data-wish]")?.dataset.wish;
     if(w) ask(WISHES[w]);
     if(e.target.id === "e-ask" && $("#e-wish").value.trim()) ask($("#e-wish").value.trim());
     if(e.target.id === "e-again") ask("");
+    if(e.target.id === "e-read") ask("", true);
   };
   if($("#e-wish")) $("#e-wish").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); $("#e-ask").click(); } };
 

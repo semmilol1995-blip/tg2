@@ -411,7 +411,7 @@ const POST = {
   // Унікальна картка під цю новину, лише за кнопкою
   "draft-card":(b)=>autopost.design(b.id ? String(b.id) : "", { tpl:text(b.tpl, 10), lines:text(b.lines, OWN_MAX), title:text(b.title, 140), body:text(b.body, 6000) }, text(b.wish, 300)),
   "draft-rewrite":async (b)=>{
-    const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 4000));
+    const { photo:f, ...r } = await autopost.rewrite(b.id ? String(b.id) : "", text(b.text, 14000), !!b.read);
     return { ...r, ...(f && { media:keepUpload(f), credit:f.credit }) };
   },
   "draft-restore":(b)=>autopost.restore(String(b.id)),

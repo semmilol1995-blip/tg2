@@ -119,9 +119,9 @@ async function stats(w, { hero, title, lead }){
   return { stats:lines, tpl:"news20", lines, lead:told ? lead : `${title.replace(/[.\s]+$/, "")}. ${lead}`.trim() };
 }
 // Чужий допис -> поля нашої новини. Кидає помилку, якщо Claude не відповів
-async function compose(item, force, known = recent()){
+async function compose(item, force, known = recent(), asked = false){
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(e=>{ console.log("SOURCE IMAGE:", e.message); return null; }) : null;
-  const full = await R.source(item);              // повна стаття або допис, на який посилається джерело
+  const full = await R.source(item, asked);              // повна стаття або допис, на який посилається джерело
   if(full) console.log("READ", full.url, full.text.length);
   const w = await AI.write({ ...item, article:full?.text }, image, { names:await A.names(), ukrainians:cfg().ua, recent:force ? [] : known, force, style:Y.guide(state.style) + M.guide(marks()), rules:Y.guide(state.style, "news", false) });
   const out = { verdict:force ? "news" : w.verdict, reason:w.reason.slice(0, 200), seen:w.picture.slice(0, 300), tag:w.tag, title:w.title.trim().slice(0, 140), lead:w.lead.trim().slice(0, 300), text:body(w),
@@ -624,7 +624,8 @@ async function change(id, { body, ...v }){
 }
 const chat = require("./news-chat")({
   bot:()=>bot, draft:(id)=>state.drafts[id], save, change, publish, skip, schedule, original, body:placed, place, html:(d)=>F.formatter({ url:mainUrl(d), own:isSelf(d), placed:true }).text(placed(d)), site:()=>siteUrl(), hasAI:AI.hasKey, unique,
-  revise:(id, wish)=>revise(id, state.drafts[id], wish),
+  revise:(id, wish)=>revise(id, state.drafts[id], wish), waits:(d)=>R.waits(d.item),
+  read:async (id)=>{ const { title, body, author } = await rewrite(id, "", true); return { title, body, author }; },
   photo:async (msg)=>P.keep(Buffer.from((await photoBase64(msg)).split(",")[1], "base64"), MEDIA),
   photoLink:(url)=>P.link(url, MEDIA),
   hero:async (name)=>await A.visual({ hero:name }) ? name.slice(0, 40) : "",
@@ -774,13 +775,14 @@ const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, 
 const send = async (id)=>{ editable(id); await sendDraft(id); save(); };
 const drafted = new Map();         // текст Claude, який ще не збережено чернеткою
 // Claude пише новину заново: з чернетки або з будь-якого тексту власника
-async function rewrite(id, text){
+// asked: спершу прочитати повну статтю джерела
+async function rewrite(id, text, asked){
   if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
   const d = id ? state.drafts[id] : null;
   if(id && !d) throw new Error("Чернетки вже немає");
   const item = d && d.item.id !== "site" ? d.item : { id:"site", source:"власник каналу", title:"", body:text };
   if(!item.title && !item.body) throw new Error("Вставте текст новини");
-  const { verdict, reason, photoFile, photoMime, credit, ai, ...out } = await compose(item, true), written = crypto.randomBytes(6).toString("hex");
+  const { verdict, reason, photoFile, photoMime, credit, ai, ...out } = await compose(item, true, undefined, asked), written = crypto.randomBytes(6).toString("hex");
   if(d && out.origin && !d.origin) Object.assign(d, { origin:out.origin, showOrigin:false });
   drafted.set(written, ai);
   for(const k of [...drafted.keys()].slice(0, -30)) drafted.delete(k);
@@ -1000,7 +1002,7 @@ function fail(id, error){ const d = state.drafts[id]; delete d.publishAt; d.erro
 // Зробив сам власник: з нуля або з турніру
 const isOwn = (d)=>d.item.id === "site" || !!d.event;
 const list = ()=>Object.entries(state.drafts).map(([id, d])=>({ id, tag:d.tag, title:strip(d.title), raw:d.title, body:placed(d), status:d.status, error:d.error || "",
-  own:isOwn(d), ua:d.ua || [], video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, date:d.item.date || 0,
+  own:isOwn(d), ua:d.ua || [], video:d.video || 0, event:d.event || "", publishAt:d.publishAt || 0, publishedAt:d.publishedAt || 0, source:d.item.source, sourceUrl:d.item.url, waits:d.status === "new" && R.waits(d.item), date:d.item.date || 0,
   author:d.author || "", hero:d.hero || "", emoji:d.emoji || "", lines:cardOf(d).lines.join("\n"), stats:d.stats || "", showSource:!!d.item.url && d.showSource !== false, translated:d.translated !== false, origin:d.origin || null, showOrigin:!!originUrl(d),
   made:d.madeAt || 0, seen:d.seen || "", reason:d.reason || "", original:d.item.id === "site" ? "" : d.item.body || "", originalImage:d.item.image || "", onCard:onCard(d), ...edited(d) })).reverse();
 const cost = ()=>{
@@ -1041,18 +1043,6 @@ function start(b, helpers){
   bot.getChat?.(CHANNEL).then(c=>{ state.group = c.linked_chat_id || 0; save(); }).catch(e=>console.log("TALK:", e.message));
   bot.getMe?.().then(me=>bot.getChatMember("@zbr4_comments", me.id)).then(m=>console.log("TALK RIGHTS", m.status)).catch(e=>console.log("TALK RIGHTS:", e.message));
   showCounts();                                    // те, що не встигли оновити до перезапуску
-  // Разово: новий текст про 13-те місце makazze, написаний за повною статтею на прохання власника
-  if(state.redo !== "makazze") setTimeout(async ()=>{
-    state.redo = "makazze"; save();
-    const [id, d] = Object.entries(state.drafts).find(([, d])=>/news\/46332\//.test(d.item.url || "")) || [];
-    if(d?.status !== "new") return console.log("MAKAZZE", id, d?.status);
-    try{
-      d.kept = { title:d.title, body:whole(d) };
-      const body = "*makazze* [дебютував] у топ-20 за підсумками свого першого повного року на найвищому рівні.\n\nНа *ESL Pro League Season 23* він допоміг *NAVI* взяти трофей і став першим гравцем із Косова, який здобув MVP. Ще на трьох турнірах, *BLAST Open Rotterdam*, *BLAST Rivals Season 1* і *PGL Major Singapore*, 20-річний косовар отримав EVP.\n\nПіднятися вище завадили матчі проти команд із топ-5: там його рейтинг лише *0.99*, другий найгірший показник у списку.\n\nmakazze про цілі на 2027 рік:\n> «Як команда, виграти якомога більше трофеїв і бути в хорошій формі. А особисто потрапити в топ-3»";
-      await change(id, { title:"makazze 13-й у топ-20 гравців 2026 року за версією HLTV", body:place(id, body, d.showSource) });
-      console.log("MAKAZZE", id, d.tpl, JSON.stringify({ was:d.kept, now:caption(state.drafts[id]) }));
-    }catch(e){ console.log("MAKAZZE:", e.message); }
-  }, 5000).unref();
   const run = ()=>refresh().then(check).catch(e=>console.log("CHECK:", e.message));
   E.start(bot);
   // Щоб додати кнопку до допису власника, боту потрібне право редагувати дописи
