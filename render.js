@@ -21,6 +21,9 @@ const FIT = `<script>
     await document.fonts.ready;
   }catch(e){}
   const size=(e)=>parseFloat(getComputedStyle(e).fontSize), limit=(e,k,d)=>+getComputedStyle(e).getPropertyValue(k)||d;   // --fw, --fh: свої межі в кадрі для TikTok (tall.css)
+  // головні факти новини під заголовком: решта картки піднімається рівно на їхню висоту (--up у tall.css)
+  const facts=document.querySelector(".facts");
+  if(facts){let s=size(facts); while(s>28&&facts.offsetHeight>330){s-=1;facts.style.fontSize=s+"px"} document.documentElement.style.setProperty("--up",facts.offsetHeight+44+"px")}
   document.querySelectorAll(".fit").forEach(e=>{
     const max=limit(e,"--fw",+e.dataset.w||e.clientWidth), r=document.createRange(); r.selectNodeContents(e);
     let s=size(e);
@@ -48,11 +51,14 @@ const common = ()=>({
 
 // page("news16-template.html", { TEXT:"..." }) збирає готову сторінку
 // tall: та сама картка для TikTok, 1080x1920 (tall.css)
-function page(file, vars, tall = false){
+// facts: що ще треба знати глядачеві, який не бачить тексту новини
+const factsOf = (list)=>`<div class="abs facts">${list.map(t=>`<p>${esc(glue(t)).replace(/\*([^*]+)\*/g, "<b>$1</b>").replace(/\*/g, "")}</p>`).join("")}</div>`;
+function page(file, vars, tall = false, facts = []){
   const all = { ...common(), ...vars };
   if(vars.CREDIT) all.GRAIN = `<div class="credit">${esc(vars.CREDIT)}</div>` + all.GRAIN;
+  if(tall && facts.length) all.GRAIN = factsOf(facts) + all.GRAIN;
   const html = read(file).replace(/{{([A-Z0-9_]+)}}/g, (m, k)=>String(all[k] ?? ""));
-  return tall ? html.replace("<html ", `<html class="tall ${file.replace("-template.html", "")}" `).replace("</head>", ()=>`<style>${read("tall.css")}</style></head>`) : html;
+  return tall ? html.replace("<html ", `<html class="tall ${facts.length ? "more " : ""}${file.replace("-template.html", "")}" `).replace("</head>", ()=>`<style>${read("tall.css")}</style></head>`) : html;
 }
 
 /* Два кольори в тексті: *слова в зірочках* стають фіолетовими.

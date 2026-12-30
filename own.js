@@ -22,7 +22,7 @@ async function clean(spec){
   const crew = kind === "logos" && names.length === 1 && await A.teamPlayers(names[0]);
   const blocks = (Array.isArray(s.blocks) ? s.blocks : []).slice(0, 3).filter(b=>b && Object.hasOwn(KINDS, b.kind)).map(b=>{
     const [min, most] = KINDS[b.kind], need = b.kind === "versus" ? ["value", "note"] : b.kind === "big" ? ["value"] : b.kind === "list" ? ["name"] : ["name", "value"];
-    const items = (Array.isArray(b.items) ? b.items : []).map(x=>({ name:cut(x?.name, { list:90, tiles:30 }[b.kind] || 44), value:cut(x?.value, 14), note:cut(x?.note, b.kind === "versus" ? 14 : 30), main:!!x?.main })).filter(x=>need.every(k=>x[k])).slice(0, most);
+    const items = (Array.isArray(b.items) ? b.items : []).map(x=>({ name:cut(x?.name || b.kind === "list" && (x?.value || x?.note), { list:90, tiles:30 }[b.kind] || 44), value:cut(x?.value, 14), note:cut(x?.note, b.kind === "versus" ? 14 : 30), main:!!x?.main })).filter(x=>need.every(k=>x[k])).slice(0, most);
     return items.length < min || b.kind === "versus" && !(cut(b.left, 24) && cut(b.right, 24)) ? null : { kind:b.kind, half:!!b.half && !(b.kind === "tiles" && items.length > 4), head:cut(b.head, 40), left:cut(b.left, 24), right:cut(b.right, 24), items };
   }).filter(Boolean);
   const title = cut(s.title, 60);
@@ -76,7 +76,7 @@ const BLOCK = {
   list:{ size:(b, w)=>b.items.length * (w > 700 ? 92 : 124),
     draw(b, w, h, z){
       const n = b.items.length, rh = h / n;
-      return b.items.map((x, i)=>`<div class="item ${x.main ? "main" : ""}" style="height:${px(rh)}">${n > 1 ? `<i class="num3">${i + 1}</i>` : ""}${box("", w - (n > 1 ? 74 : 0), rh - 26, Math.min(33 * z, rh * .32), esc(x.name))}</div>`).join("");
+      return b.items.map((x, i)=>`<div class="item ${x.main ? "main" : ""}" style="height:${px(rh)}">${n > 1 ? `<i class="num3">${i + 1}</i>` : ""}${box("", w - (n > 1 ? 74 : 0), rh - 26, Math.min(33 * z, rh * (z > 1 ? .42 : .32)), esc(x.name))}</div>`).join("");
     } },
   versus:{ size:(b)=>104 + b.items.length * 84,
     async draw(b, w, h, z){
@@ -125,8 +125,11 @@ async function heroOf({ kind, names, place:at }, y, w, h, x){
 /* ---------- КАРТКА ---------- */
 const BOTTOM = 962;                                      // нижче посилання й місце для лого партнерів
 // tall: кадр для TikTok, 1080x1920. Важливе між y 140 і 1446, x 80-960: решту закриває інтерфейс TikTok. Герой завжди вгорі на всю ширину, блоки під ним
-async function build(line, tall = false){
-  const s = await clean(line), hero = s.hero.kind !== "none", side = !tall && hero && s.hero.place !== "top", z = tall ? 1.3 : 1;
+// facts: головне з тексту новини, стає списком під числами, якщо для нього є місце
+async function build(line, tall = false, facts = []){
+  const s = await clean(line);
+  if(tall && facts.length && !s.blocks.some(b=>b.kind === "list")) s.blocks = [...s.blocks.slice(0, 2), { kind:"list", half:false, head:"", left:"", right:"", items:facts.slice(0, 2).map(t=>({ name:strip(t), value:"", note:"", main:false })) }];
+  const hero = s.hero.kind !== "none", side = !tall && hero && s.hero.place !== "top", z = tall ? 1.3 : 1;
   if(tall) s.hero.place = "top";
   const head = strip(s.title).length > 18 ? 264 : 136, bottom = tall ? 1446 : BOTTOM, gap = tall ? 44 : GAP;
   const top = tall ? 140 + head + (s.sub ? 62 : 0) + (hero ? 56 : 24) : (s.sub ? 186 : 152) + (hero && !side ? 6 : 0), avail = bottom - top;
@@ -163,4 +166,4 @@ function remember(list, { about, spec, wishes = [] }){
 const FIRST = { about:"Підсумки команди за рік: зіграні мапи, перемоги, поразки, вінрейт, K/D, рейтинг", spec:{ title:"Статистика *FURIA*", sub:"за 2026 рік", scene:"bright", hero:{ kind:"team", names:["FURIA"], place:"top" }, blocks:[{ kind:"tiles", half:false, head:"", left:"", right:"", items:[["мап зіграно", "246"], ["перемог", "145"], ["поразка", "101"], ["вінрейт", "59%"], ["загальне K/D", "1.06"], ["рейтинг 3.0", "1.07"]].map(([name, value])=>({ name, value, note:"", main:false })) }] } };
 const examples = (list)=>[FIRST, ...list.slice(-SHOW)].map(({ about, spec, wishes })=>({ about, card:spec, ...(wishes && { wishes }) }));
 
-module.exports = { clean, invented, build, remember, examples, SpecError, KINDS, HEROES, PLACES, LIMIT };
+module.exports = { clean, invented, digits, build, remember, examples, SpecError, KINDS, HEROES, PLACES, LIMIT };
