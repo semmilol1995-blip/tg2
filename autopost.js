@@ -953,13 +953,14 @@ function wantVideo(id, on){
    again: інший вигляд. Унікальну картку складає Claude, інші беруть наступний дизайн; картка самого допису не міняється. d.tall: { tpl, lines, look } останньої картинки */
 const filming = new Set();
 const unread = (d, key)=>C.TELLS.includes(key) && !d.item.full && R.waits(d.item);
-async function tellMore(d, key, lines){
+// asked: власник натиснув «Створити відео» й дозволив цим натисканням відкрити одну статтю HLTV чи dust2.us. «Перегенерувати» їх не відкриває
+async function tellMore(d, key, lines, asked){
   const { item } = d, post = F.park(placed(d)).text.replace(/\{\d+\}/g, "").trim();
   if(!C.TELLS.includes(key) || !post && !original(d)) return [];
   if(!AI.hasKey()) throw new Error("немає ANTHROPIC_API_KEY");
   if(spent() >= AI_PER_DAY) throw new Error("денний ліміт звернень до Claude вичерпано");
-  if(!item.full && item.id !== "site"){                  // HLTV і dust2.us source сам не відкриє: лише кнопка «Прочитати джерело»
-    const full = await R.source(item).catch(()=>null);
+  if(!item.full && item.id !== "site"){
+    const full = asked && R.waits(item) && await R.source(item, true).catch(e=>console.log("TIKTOK READ:", e.message)) || await R.source(item).catch(()=>null);
     if(full) item.full = keepFull(full);
   }
   const image = item.image ? await P.load(item.image).then(b=>P.small(b)).catch(()=>null) : null;
@@ -976,24 +977,24 @@ async function film(id, again){
   filming.add(id);
   try{
     // картку допису змінили: попередній варіант картинки вже не про неї
-    const { key, lines } = cardOf(d), from = [key, lines.join("\n"), d.title, d.tag, placed(d), d.item.full?.url, 2].join("|"), last = d.tall?.from === from ? d.tall : null, n = looksOf(key);
+    const { key, lines } = cardOf(d), from = ()=>[key, lines.join("\n"), d.title, d.tag, placed(d), d.item.full?.url, 2].join("|"), last = d.tall?.from === from() ? d.tall : null, n = looksOf(key);
     let now = again ? last : null;
     if(again && key === "own") now = { lines:JSON.stringify(await invent(d, { tpl:"own", lines:last?.lines || lines[0], title:d.title, body:placed(d) }, "")) };
     else if(again && n) now = { look:(last?.look || lookOf(d)) % n + 1 };
     // глядач TikTok не бачить тексту новини: чого бракує на картці, Claude бере звідти. Без Claude картинка вийде без фактів
     let facts = last?.facts, lack = "";
-    if(!facts) try{ facts = await tellMore(d, key, now?.lines ? [now.lines] : lines); }
+    if(!facts) try{ facts = await tellMore(d, key, now?.lines ? [now.lines] : lines, !again); }
     catch(e){ facts = []; lack = e.message; console.log("TIKTOK FACTS:", e.message); }
     const png = await card({ ...d, ...now }, true, facts), name = `tiktok-${id}.png`;
     let sent = 0;
     for(const to of ADMINS) try{
-      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}${lack ? `\n\nФакти з тексту не додано: ${lack}` : unread(d, key) ? "\n\nПовну статтю джерела ще не прочитано, факти взято з анонсу й допису. Натисніть у новині «Прочитати джерело», потім «Перегенерувати»" : ""}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
+      const m = await bot.sendPhoto(to, png, { caption:`Для TikTok: ${strip(d.title)}${lack ? `\n\nФакти з тексту не додано: ${lack}` : unread(d, key) ? `\n\nПовну статтю джерела ${again ? "не прочитано" : "відкрити не вдалося"}, факти взято з анонсу й допису` : ""}`.slice(0, 1000) }, { filename:name, contentType:"image/png" });
       sent++;
       // Telegram стискає фото. Коли вийшло менше за оригінал, поруч іде файл у повній якості
       if(!m.photo?.some(p=>p.height >= 1920)) await bot.sendDocument(to, png, { caption:"Та сама картинка без стиснення, 1080x1920", reply_to_message_id:m.message_id, disable_notification:true }, { filename:name, contentType:"image/png" }).catch(e=>console.log("TIKTOK FILE:", e.message));
     }catch(e){ console.log("TIKTOK SEND:", e.message); }
     if(!sent) throw new Error("Telegram не прийняв картинку. Натисніть /start у боті й спробуйте ще раз");
-    d.tall = { ...now, from, ...(!lack && { facts }) };
+    d.tall = { ...now, from:from(), ...(!lack && { facts }) };
     wantVideo(id, true);
   }finally{ filming.delete(id); }
 }
