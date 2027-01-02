@@ -180,7 +180,7 @@ function draw(){
 function draft(v){
   const [tpl, cid, mid] = v.split(" "), c = store.cups.find(x=>x.id === cid), name = c.name.replace(/,/g, " "), dm = (d)=>d ? ` | ${d.slice(8)}.${d.slice(5, 7)}` : "";
   const line = (m)=>`${m.ta} vs ${m.tb} ${m.time || "15:00"} bo${m.bo}`;
-  if(tpl === "news8"){ const today = iso(new Date()), st = new Set(K.byDay(c.matches)[today].filter(m=>m.ta && m.tb).map(m=>m.stage || "")); return { tpl, body:K.hello(c, today, st.size === 1 ? [...st][0] : "", c.smile), lines:[name + dm(today), ...K.byDay(c.matches)[today].filter(m=>m.ta && m.tb).slice(0, 12).map(line)].join("\n") }; }
+  if(tpl === "news8"){ const today = iso(new Date()); return { tpl, hello:true, lines:[name + dm(today), ...K.byDay(c.matches)[today].filter(m=>m.ta && m.tb).slice(0, 12).map(line)].join("\n") }; }
   const m = K.resolve(c.matches).find(x=>x.id === mid);
   return tpl === "news7" ? { tpl, lines:[`${m.ta} vs ${m.tb}`, name, `bo${m.bo}`, m.stage, `${m.x}-${m.y}`].join("\n") } : { tpl, lines:`${[name, m.stage].filter(Boolean).join(", ")}${dm(m.day)}\n${line(m)}` };
 }

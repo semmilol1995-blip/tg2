@@ -410,6 +410,7 @@ const POST = {
   },
   // Смайли з наборів біля назв команд, гравців і турнірів
   "draft-emoji":(b)=>({ body:autopost.place(b.id ? String(b.id) : "", text(b.body, 6000), b.showSource !== false) }),
+  "draft-hello":async (b)=>({ body:await events.hello(text(b.lines, 1000)) }),
   "draft-revise":async (b)=>{
     const wish = text(b.wish, 500);
     if(!wish) throw new Bad("Напишіть, що змінити");

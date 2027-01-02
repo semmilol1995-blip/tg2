@@ -265,13 +265,6 @@ function veto(bo, n){
   const first = picks ? Math.min(2, bans) : bans;
   return [...Array(first).fill("ban"), ...Array(picks).fill("pick"), ...Array(bans - first).fill("ban")];
 }
-// Анонс під розкладом за зразком t.me/zbr4_cast/3680: смайл, турнір і стадія. Першого дня ще фраза про початок.
-// Трансляції власник додає кнопками в редакторі. stage порожня, якщо стадії в дня різні
-const SMILE = "{🏆:5398033026393347567}";
-function hello(cup, day, stage = "", smile = SMILE){
-  const first = Object.keys(byDay(cup.matches)).sort()[0], name = [cup.name, stage && stage[0].toUpperCase() + stage.slice(1)].filter(Boolean).join(" - ").replace(/[*_[\]{}]/g, " ").replace(/\s+/g, " ").trim();
-  return `${smile} *${name}*` + (day === first && (!cup.start || Date.parse(day) - Date.parse(cup.start) <= 864e5) ? "\n\nПочинаємо! Стежимо за всіма матчами турніру." : "");
-}
-const core = { POOL, veto, SWISS, format, build, rebuild, seeds, ranks, resolve, standings, byDay, hello, match };
+const core = { POOL, veto, SWISS, format, build, rebuild, seeds, ranks, resolve, standings, byDay, match };
 if(typeof module === "object") module.exports = core; else window.cupCore = core;
 }

@@ -776,7 +776,24 @@ async function quiet(id, v){
   return id;
 }
 const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || ""), text:whole(d) }; };
-const eventSmile = (name)=>F.eventSmile(name, smiles());
+const { MUTED } = require("./news-ua");
+// Анонс розкладу. day описано в news-ai.js. live: писати через Claude, інакше або коли Claude не відповів, простий текст
+async function hello(day, live){
+  const ua = new Set([...cfg().ua, "Inner Circle"]), { teams } = await A.people(), who = (t)=>{ const x = [...teams.values()].find(x=>A.short(x.name) === A.short(t)); return [x?.name, t].some(n=>ua.has(n)) ? { team:true, nicks:[] } : { nicks:(x?.players || []).map(p=>p.nick || p).filter(n=>ua.has(n)) }; };
+  const muted = new Set(MUTED.map(t=>A.short(t))), names = [...new Set(day.matches.flatMap(m=>[m.a, m.b]))].filter(t=>t && t !== "TBD" && !muted.has(A.short(t))), ukrainians = Object.fromEntries(names.map(t=>[t, who(t)]).filter(([, w])=>w.team || w.nicks.length).map(([t, w])=>[t, w.nicks]));
+  let text = "";
+  if(live && names.length && AI.hasKey() && spent() < AI_PER_DAY) try{
+    const out = await AI.hello({ tournament:day.tournament, stage:day.stage, opening:day.opening, teams:names, single:day.matches.length === 1, ukrainians }, Y.guide(state.style, "news", false));
+    text = `${out.first}${out.emoji ? ` {${out.emoji}:${F.ACCENTS[out.emoji]}}` : ""}\n\n${out.second}`;
+  }catch(e){ console.log("HELLO:", e.message); }
+  if(!text){
+    const first = [...Object.keys(ukrainians), ...names.filter(t=>!ukrainians[t])].map(t=>`*${t}*`), cup = `*${day.tournament.split(":")[0].trim()}*`, l = first.slice(0, 3);
+    text = `${day.opening ? "Починаємо" : "Ігровий день на"} ${cup}!\n\n${!names.length ? "" : `Сьогодні ${names.length > 1 ? "грають" : "грає"} ${first.length > 3 ? `${l.join(", ")} та інші` : l.join(l.length > 2 ? ", " : " та ")}. `}Стежимо за всіма матчами!`;
+  }
+  const body = placed({ item:{ id:"site" }, title:"", lead:"", text, tpl:"news8", emoji:"" });
+  console.log("HELLO", JSON.stringify({ body, ukrainians }));
+  return body;
+}
 const send = async (id)=>{ editable(id); await sendDraft(id); save(); };
 const drafted = new Map();         // текст Claude, який ще не збережено чернеткою
 // Claude пише новину заново: з чернетки або з будь-якого тексту власника
@@ -1067,4 +1084,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, eventSmile, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, hello, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };

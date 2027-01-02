@@ -244,11 +244,6 @@ function toMarkup(html, url){
     .replace(/<a href="([^"]*)">([^]*?)<\/a>/g, (_, to, w)=>`[${w}]${unesc(to) === url ? "" : `(${to})`}`)
     .replace(/^— /gm, "- ").split("\n").map(unesc).join("\n");
 }
-// Смайл турніру за початком його назви: «PGL Bucharest 2026» -> логотип PGL Bucharest. Порожньо, якщо турнір невідомий
-function eventSmile(name, names = {}){
-  const hit = [...allNames(names)].filter(([n, x])=>x.event && name.startsWith(n) && !/^[\p{L}\p{N}]/u.test(name.slice(n.length))).sort((a, b)=>b[0].length - a[0].length)[0]?.[1];
-  return hit ? `{${hit.char}:${hit.id}}` : undefined;
-}
 // Усі назви зі своїм смайлом для пошуку в редакторі: [id, символ, назва, інші написання]
 function named(names = {}){
   const list = new Map();
@@ -294,4 +289,4 @@ function fromMessage(text, entities = []){
   return out.replace(/(?:\*__|__\*)([^*_\n]+)(?:\*__|__\*)/g, "__$1__");
 }
 
-module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), points, HEART, WHITE, whiten, isDigit, fromMessage, table:allNames, linkWord, eventSmile, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };
+module.exports = { TEAMS:TEAMS.split("\n").map(l=>l.match(/^[^,]+?(?=,| \S+ \d+$)/)[0]), points, HEART, WHITE, whiten, isDigit, fromMessage, table:allNames, linkWord, named, toMarkup, strip, park, hasToken:(s)=>TOKEN.test(s), ACCENTS, KNOWN:[...BASE.keys()], IDS:[...new Set([...Object.values(ACCENTS), ...[...BASE.values()].map(x=>x.id)])], accent, tg, formatter, startsKnown, plain, hasLink };

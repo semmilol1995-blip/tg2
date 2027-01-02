@@ -105,7 +105,7 @@ async function plan(ev){
   const all = cards(Object.fromEntries(Object.entries(core.byDay(ev.matches)).filter(([day])=>day >= today)), ev.name), keys = new Set(all.map(c=>c.key));
   for(const { key, day, ...card } of all){
     const old = ev.days[key], d = old && autopost.peek(old.id);
-    if(!old){ const text = key === day ? greeting(ev, day) : ""; ev.days[key] = { day, id:await autopost.quiet("", { ...card, ...(text && { text, placed:true }), event:ev.id }), lines:card.lines, hello:HELLO }; }
+    if(!old)ev.days[key] = { day, id:await autopost.quiet("", { ...card, event:ev.id }), lines:card.lines };
     else if(old.lines !== card.lines){
       if(d?.status === "new" && d.lines.trim() === old.lines) await autopost.quiet(old.id, card);
       else if(d?.status === "new") notes.push(`${human(day)}: чернетку ви правили самі, тож я її не змінив.`);
@@ -119,38 +119,47 @@ async function plan(ev){
     delete ev.days[key];
   }
   save();
+  await greet(ev);
   await announce(ev);
   return notes;
 }
-// Анонс до розкладу дня; HELLO змінюємо разом із виглядом анонсу
-const HELLO = 2, OLD = "*Починаємо!* Стежимо за всіма матчами турніру: розклад, результати й усе найважливіше шукайте тут.\n\nЗа кого вболіваєте?";
-const greeting = (ev, day)=>core.hello(ev, day, stageOf(core.byDay(ev.matches)[day] || []), autopost.eventSmile(ev.name));
-// Розклад, створений до появи анонсу або зі старим: ставимо анонс один раз, якщо власник свого тексту не писав
+// Анонс за рядками картки розкладу чи афіші: «турнір, стадія | 02.01», далі «A vs B 12:00 bo3»
+async function hello(lines, live = true){
+  const [head, ...rows] = String(lines).split("\n"), [name, ...stage] = head.split("|")[0].split(",").map(s=>s.trim()).filter(Boolean), [, dd, mm] = head.match(/\|\s*(\d{1,2})\.(\d{1,2})/) || [];
+  const matches = rows.map(r=>r.match(/^(.+?) vs (.+?) (\d{1,2}:\d\d)(?:\s|$)/i)).filter(Boolean).map(([, a, b, time])=>({ time, a:a.trim(), b:b.trim() }));
+  if(!name || !matches.length) throw new Error("Впишіть турнір і матчі на картці, тоді бот складе анонс");
+  const ev = Object.values(db.events).find(e=>A.norm(e.name) === A.norm([name, ...stage].join(" ")) || A.norm(e.name) === A.norm(name)), days = ev && Object.keys(core.byDay(ev.matches)).sort(), i = days ? days.findIndex(d=>d.slice(5) === `${mm?.padStart(2, "0")}-${dd?.padStart(2, "0")}`) : -1;
+  // Перший день відомий, лише коли розклад починається разом із турніром
+  const opening = i < 0 ? null : i > 0 ? false : !ev.start || Date.parse(days[0]) - Date.parse(ev.start) <= 864e5;
+  return autopost.hello({ tournament:name, stage:stage.join(", "), opening, matches }, live);
+}
+/* Анонс у чернетках бота. Спершу простий текст, а за добу до гри його переписує Claude: так він не пише про дні, які ще зміняться.
+   r.text: що поставив бот. Якщо в чернетці вже інше, її правив власник, і ми її не чіпаємо */
+const HELLO = 3, EARLY = /^(\*Починаємо!\* Стежимо за всіма матчами турніру: розклад[^]*За кого вболіваєте\?|\{🏆?[^{}]*\} \*[^*\n]+\*(\n\nПочинаємо! Стежимо за всіма матчами турніру\.)?)$/u;
 async function greet(ev){
-  for(const [key, r] of Object.entries(ev.days)) if(r.hello !== HELLO){
-    r.hello = HELLO;
-    const text = key === r.day && greeting(ev, r.day), d = autopost.peek(r.id);
-    if(text && d?.status === "new" && (!d.text || d.text === OLD)) await autopost.quiet(r.id, { text, lead:"", placed:true });
+  const { today } = nowKyiv(), soon = new Date(Date.parse(today) + 864e5).toISOString().slice(0, 10);
+  for(const [key, r] of Object.entries(ev.days)){
+    if(key !== r.day || r.hello === HELLO && (r.live || r.day > soon)) continue;
+    const d = autopost.peek(r.id), live = r.day <= soon;
+    if(d?.status === "new" && (!d.text || d.text === r.text || EARLY.test(d.text))){
+      const text = await hello(d.lines, live).catch(e=>{ console.log("HELLO:", e.message); return ""; }), now = autopost.peek(r.id);
+      if(text && now?.status === "new" && now.text === d.text){ await autopost.quiet(r.id, { text, lead:"", placed:true }); r.text = text; }     // поки Claude писав, чернетку могли змінити
+    }
+    Object.assign(r, { hello:HELLO, live });
     save();
   }
 }
-// Разове, прибрати з наступним PR: розклад RES Showdown на 02.01 власник правив до появи зразка й попросив оформити за ним.
-// Власні слова лишаємо під назвою, попередній текст зберігаємо в чернетці (textBefore)
+// Разове, прибрати з наступним PR: чернетка, яку PR 103 оформив за попереднім зразком. Якщо власник її відтоді змінив, не чіпаємо
 async function redo(){
-  if(db.redo0102) return;
-  db.redo0102 = true; save();
-  const ev = Object.values(db.events).find(e=>/^RES Showdown 5 Europe/.test(e.name)), day = "2027-01-02";
-  let found = 0;
-  for(const d of autopost.list().filter(d=>d.status === "new" && ["news8", "news25"].includes(d.tpl) && /RES Showdown/i.test(d.lines) && !/\|\s*0?[13-9]\.0?1/.test(d.lines.split("\n")[0]))){
-    found++;
-    if(/twitch\.tv|youtube\.com/.test(d.body)) continue;
-    const [name, stage] = d.lines.split("|")[0].split(",").map(s=>s.trim()), hello = ev ? greeting(ev, day) : core.hello({ name, matches:[] }, day, stage), head = hello.split("\n")[0];
-    const own = d.body.trim() && d.body !== OLD && !/showdown/i.test(d.body) ? d.body.trim() : d.body === OLD ? hello.split("\n").slice(2).join("\n") : "";
-    const text = [head, own, "{🎬:5251644632386796149} [*Трансляція на Twitch*](https://www.twitch.tv/cs2_maincast)\n{📹:5249094950821332648} [*Трансляція на YouTube*](https://www.youtube.com/@CS2_Maincast)"].filter(Boolean).join("\n\n");
-    await autopost.quiet(d.id, { text, lead:"", placed:true, textBefore:d.body });
-    console.log("REDO", d.id, JSON.stringify({ before:d.body, after:text }));
+  if(db.redo0102b) return;
+  db.redo0102b = true; save();
+  const d = autopost.list().find(d=>d.id === "550"), was = "{🏆:5398033026393347567} *RES Showdown 5 Europe: BLAST Premier Rising Event - Чвертьфінали*\n\nРозклад ігрового дня.Трансляці\n\n{🎬:5251644632386796149} [*Трансляція на Twitch*](https://www.twitch.tv/cs2_maincast)\n{📹:5249094950821332648} [*Трансляція на YouTube*](https://www.youtube.com/@CS2_Maincast)";
+  const same = d?.status === "new" && d.body === was;
+  if(same){
+    const text = `${await hello(d.lines)}\n\n${was.split("\n").slice(-2).map(r=>"> " + r).join("\n")}`;
+    if(autopost.peek("550").text === was) await autopost.quiet("550", { text, lead:"", placed:true });
   }
-  if(!found) console.log("REDO none", JSON.stringify(autopost.list().filter(d=>["news8", "news25"].includes(d.tpl)).slice(0, 5).map(d=>[d.id, d.status, d.lines.slice(0, 80)])));
+  console.log("REDO", d?.status, same, JSON.stringify(autopost.peek("550")?.text));
 }
 async function dropAll(ev){
   for(const r of Object.values(ev.days)) if(autopost.peek(r.id)?.lines.trim() === r.lines) await drop(r.id);
@@ -552,7 +561,7 @@ const stop = (id)=>line(async ()=>{ const ev = need(id); ev.auto = false; await 
 
 const open = ({ id, name, url, start, end, teams, maps = [], blocks, matches, auto, format = "", tier = 0, place = "", count = 0, rev = 0, src })=>{ const l = maps.filter(A.hasMap); return { id, name, url, start, end, teams, maps:l.length ? l : pool(), blocks, matches:matches.map(({ src, seen, ...m })=>seen && Object.keys(seen).some(k=>seen[k] !== m[k]) ? { ...m, mine:true } : m), auto, format, tier, place, count, rev, feed:src ? !src.off : null }; };
 const newest = ()=>Object.values(db.events).sort((a, b)=>(b.start || "9") < (a.start || "9") ? -1 : 1);
-const cups = ()=>newest().map(ev=>({ ...open(ev), smile:autopost.eventSmile(ev.name) }));
+const cups = ()=>newest().map(ev=>open(ev));
 const view = (ev)=>({ id:ev.id, name:ev.name, url:ev.url, done:!!ev.end && ev.end < nowKyiv().today,
   days:Object.values(ev.days).sort((a, b)=>a.day < b.day ? -1 : 1).map(r=>({ day:r.day, id:r.id, count:r.lines.split("\n").length - 1, status:autopost.peek(r.id)?.status || "" })) });
 const list = ()=>newest().filter(e=>e.auto).map(view);
@@ -570,4 +579,4 @@ function start(){
   setInterval(go, EVERY);
 }
 
-module.exports = { start, add, put, remove, stop, list, cups, playing, pool, setPool, zone:()=>db.zone || "kyiv", feed:feedState, setFeed, _test:{ pull, takeCup, takeTeams, takeMatches, parseLink, moment, stage, tick, db:()=>db } };
+module.exports = { start, hello, add, put, remove, stop, list, cups, playing, pool, setPool, zone:()=>db.zone || "kyiv", feed:feedState, setFeed, _test:{ pull, takeCup, takeTeams, takeMatches, parseLink, moment, stage, tick, db:()=>db } };
