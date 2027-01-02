@@ -362,7 +362,7 @@ function grow(ev){
     b = { id, name, type:"groups", mode:s.type === "round" ? "round" : "double", legs:1, cut:s.type === "round" ? 0 : s.cut || 1, groups:groups.map((teams, i)=>({ name:"ABCDEFGH"[i], teams })) };
   }else{
     // 6 і 12 команд: першими грають дві третини, решту дає попередній етап: це ті, хто там не програв
-    const part = s.type === "single" && size % 3 === 0, pairs = opening(list, part ? size / 3 * 2 : size);
+    const part = s.type === "single" && size % 3 === 0, need = part ? size / 3 * 2 : size, pairs = s.pairs?.length === need / 2 ? s.pairs.map(p=>p.map(t=>ev.teams.find(x=>same(x, t)) || t)) : opening(list, need);
     if(!pairs) return false;
     const rest = part ? rows.filter(r=>!r.lose && !pairs.flat().some(t=>same(t, r.team))).map(r=>r.team) : [];
     if(part && rest.length !== size / 3) return false;
@@ -399,6 +399,19 @@ let pulling = false, probed = false;
    Запити йдуть поза чергою line, бо тривають хвилини; у черзі лише запис */
 // Команди турнірів із автододавання, які ще тривають або попереду
 const playing = ()=>[...new Set(linked().filter(e=>!(e.end && e.end < nowKyiv().today)).flatMap(e=>[...e.teams, ...e.matches.flatMap(m=>[m.a, m.b])]).filter(Boolean))];
+// Пари й час, які організатор оголосив сам: стоять у календарі, GGScore для них не потрібен. Кожен матч додаємо один раз, далі його веде розклад
+async function announced(ev, c, club){
+  const had = ev.src.plan || [], fresh = (c.matches || []).map((m, i)=>({ ...m, id:`${c.id}-m${i + 1}`, at:Date.parse(m.at) })).filter(m=>!had.includes(m.id));
+  if(!fresh.length) return false;
+  ev.src.plan = [...had, ...fresh.map(m=>m.id)];
+  const now = core.resolve(ev.matches), there = (m)=>now.some(x=>same(x.ta, club(m.a)) && same(x.tb, club(m.b)) || same(x.ta, club(m.b)) && same(x.tb, club(m.a)));
+  takeMatches(ev, fresh.filter(m=>!there(m)), club, "");
+  try{ grid(ev); }catch(e){ console.log("FEED: сітка:", ev.name, e.message); }
+  ev.rev = (ev.rev || 0) + 1;
+  console.log(`FEED: ${ev.name}: з календаря матчів ${fresh.length}, етапів у сітці ${ev.blocks.length}`);
+  if(ev.auto) await plan(ev);
+  return true;
+}
 async function pull(){
   if(pulling) return;
   pulling = true;
@@ -413,6 +426,7 @@ async function pull(){
         const r = takeCup(c);
         if(r?.made) news.push(`Новий турнір: ${r.ev.name}`);
         if(r && c.teams){ const n = takeTeams(r.ev, c.teams.map(club)); if(!r.made) newTeams(r.ev, n); }
+        if(r && await announced(r.ev, c, club)) save();
       }
       save();
     }));
