@@ -265,6 +265,12 @@ function veto(bo, n){
   const first = picks ? Math.min(2, bans) : bans;
   return [...Array(first).fill("ban"), ...Array(picks).fill("pick"), ...Array(bans - first).fill("ban")];
 }
-const core = { POOL, veto, SWISS, format, build, rebuild, seeds, ranks, resolve, standings, byDay, match };
+// Анонс під розкладом першого дня турніру: канал починає стежити за матчами. В інші дні ""
+function hello(cup, day){
+  const first = Object.keys(byDay(cup.matches)).sort()[0];
+  return day === first && (!cup.start || Date.parse(day) - Date.parse(cup.start) <= 864e5)
+    ? "*Починаємо!* Стежимо за всіма матчами турніру: розклад, результати й усе найважливіше шукайте тут.\n\nЗа кого вболіваєте?" : "";
+}
+const core = { POOL, veto, SWISS, format, build, rebuild, seeds, ranks, resolve, standings, byDay, hello, match };
 if(typeof module === "object") module.exports = core; else window.cupCore = core;
 }
