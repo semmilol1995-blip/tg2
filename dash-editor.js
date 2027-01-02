@@ -55,6 +55,29 @@ function toMarkup(root){
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/* ---------- ТРАНСЛЯЦІЇ ---------- */
+// Вигляд рядків узято з допису власника t.me/zbr4_cast/3680: смайл і жирне посилання, кожен канал у своєму рядку
+const CAST = { twitch:"{🎬:5251644632386796149}", youtube:"{📹:5249094950821332648}" };
+const castLine = (c)=>`${CAST[/twitch\.tv/i.test(c.url) ? "twitch" : "youtube"]} [*Трансляція на ${c.name}*](${c.url})`;
+// Рядок, у якому, крім смайла й розділових знаків, є лише посилання на цей канал. Підпис у ньому власник міг змінити
+const isCast = (row, c)=>row.includes(`](${c.url})`) && /^(\{[^\s{}:]+:\d{10,25}\}\s*)*\[[^[\]]*\]\([^\s()]+\)[^\p{L}\p{N}]*$/u.test(row);
+const castsIn = (body, casts)=>casts.filter(c=>String(body).split("\n").some(r=>isCast(r.trim(), c)));
+// Лишає в тексті рядки саме цих каналів: на тому місці, де вони стояли, або в кінці
+function putCasts(body, casts, urls){
+  const rows = String(body || "").split("\n"), had = new Map(), rest = [];
+  let at = -1;
+  for(const r of rows){
+    const c = casts.find(c=>isCast(r.trim(), c));
+    if(!c){ rest.push(r); continue; }
+    if(at < 0) at = rest.length;
+    had.set(c.url, r.trim());
+  }
+  const block = casts.filter(c=>urls.includes(c.url)).map(c=>had.get(c.url) || castLine(c));
+  if(at < 0 && block.length){ while(rest.length && !rest.at(-1).trim()) rest.pop(); if(rest.length) rest.push(""); at = rest.length; }
+  if(block.length) rest.splice(at, 0, ...block);
+  return rest.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /* ---------- ВІКНО ---------- */
 function window_(html){
   sheet.classList.add("wide");
@@ -96,12 +119,12 @@ function create(g = "news"){
 
 /* ---------- РЕДАКТОР ---------- */
 let live = null;
-const PARTS = { title:"Заголовок", look:"Дизайн", photo:"Фото", type:"Картка", ai:"Claude" };
+const PARTS = { title:"Заголовок", look:"Дизайн", photo:"Фото", type:"Картка", cast:"Трансляція", ai:"Claude" };
 const WISHES = { "Коротше":"Скороти допис до найважливішого, 1-2 речення.", "Живіше":"Зроби мову живішою, як у розмові з підписниками каналу, без зміни змісту.", "Інший заголовок":"Запропонуй інший, чіпкіший заголовок для картки. Допис не змінюй.", "Простіше":"Спрости речення, щоб читалося з першого разу. Зміст не змінюй." };
 
 // d: чернетка зі списку або null; seed: з чого почати нову
 function edit(d, seed = {}){
-  const S = app.state(), forms = S.forms, editor = S.role === "editor", from = { ...(d ? { ...d, title:d.raw } : {}), ...seed };
+  const S = app.state(), forms = S.forms, casts = S.casts || [], editor = S.role === "editor", from = { ...(d ? { ...d, title:d.raw } : {}), ...seed };
   const source = d?.sourceUrl || "", origin = d?.origin, names = [...S.known.players, ...S.known.teams, ...S.known.maps];
   let id = d?.id || "", own = 0, look = d?.look || 0, data = null, g = "news", advice = "";
   const cur = { tpl:forms[from.tpl] ? from.tpl : "news16", tag:from.tag || "НОВИНА", title:from.title || "", body:from.body || "", author:from.author || "", hero:from.hero || "", emoji:from.emoji || "", written:from.written || "", lines:from.lines || "", m:null, showSource:from.showSource !== false, showOrigin:!!from.showOrigin, media:from.media ?? from.photo ?? "", credit:from.credit || "" };
@@ -137,6 +160,7 @@ function edit(d, seed = {}){
     ${part("type", `${S.can.claude ? `<div class="own"><button class="btn" type="button" id="e-own"></button><small data-kinds="news fact quote frame lines">Claude складе картку саме під цю новину. Потім можна повернутися до свого шаблону.</small>
       <div data-kinds="own"><label for="e-ownwish">Що змінити на картці</label><div class="find"><input id="e-ownwish" maxlength="300" placeholder="Наприклад: більше про FURIA" enterkeyhint="send"><button class="btn" type="button" id="e-owngo">Змінити</button></div></div></div>` : ""}
       <h3>Тип картки</h3><div id="e-groups"></div><div id="e-types"></div><p class="soft" id="e-advice" hidden></p>`)}
+    ${part("cast", `<h3>Трансляція</h3>${casts.length ? `<div class="hints" id="e-casts"></div><small>Рядок із посиланням і преміум-смайлом з'явиться в кінці тексту. Натисніть ще раз, щоб прибрати.</small>` : `<p class="soft">Додайте канали в «Налаштуваннях», «Новини».</p>`}`)}
     ${part("ai", `<h3>Змінити через Claude</h3>${S.can.claude ? `<div class="hints">${Object.keys(WISHES).map(w=>`<button type="button" data-wish="${w}">${w}</button>`).join("")}</div>
       <div class="find"><input id="e-wish" maxlength="300" aria-label="Що змінити" placeholder="Або напишіть, що змінити" enterkeyhint="send"><button class="btn" type="button" id="e-ask">Змінити</button></div>` : `<p class="soft">Потрібен ANTHROPIC_API_KEY.</p>`}
       ${d?.waits && S.can.claude ? `<button class="btn" type="button" id="e-read">Прочитати джерело й написати</button><small>Claude відкриє повну статтю на сайті й напише текст із неї.</small>` : ""}
@@ -247,6 +271,7 @@ function edit(d, seed = {}){
       if($("#e-looks").dataset.now !== drawn){ $("#e-looks").dataset.now = drawn; $("#e-looks").innerHTML = F.lookTiles(cur.tpl, now); }
       $("#e-lookhint").textContent = S.looks?.[cur.tpl] ? "Бот чергує дизайни сам, поки ви не виберете свій." : "Бот радить дизайн за змістом, поки ви не виберете свій.";
     }
+    drawCasts();
     const own_ = f.kind === "own";
     $("[data-chip=title]", sheet).hidden = own_ && !source && !origin;
     if($("#e-own")) $("#e-own").textContent = own_ ? "Інший варіант" : "Унікальна картка";
@@ -258,6 +283,10 @@ function edit(d, seed = {}){
     $("#e-off").hidden = !cur.media && !(cur.hero && f.kind !== "lines");
     $("#e-when").textContent = planned ? "Вийде " + full(planned) : "Запланувати";
     $("#e-skip").hidden = !d || editor; $("#e-when").hidden = editor;
+  }
+  function drawCasts(){
+    const on = castsIn(cur.body, casts);
+    if($("#e-casts")) $("#e-casts").innerHTML = casts.map(c=>`<button type="button" data-cast="${esc(c.url)}" aria-pressed="${on.includes(c)}">${esc(c.name)}</button>`).join("");
   }
   function setType(k){
     if(k === cur.tpl) return;
@@ -299,12 +328,12 @@ function edit(d, seed = {}){
   function finish(){
     if(!writing()) return;
     read(); text.hidden = true; view.hidden = $("#e-pen").hidden = false; $("#e-link").hidden = true; $("#e-tools").hidden = false;
-    mode("post"); caption(""); changed();
+    mode("post"); caption(""); drawCasts(); changed();
     // У новому дописі смайли біля назв один раз ставить бот, далі їх видно в тексті й можна міняти
     if(!unplaced || !cur.body) return;
     unplaced = false;
     const was = cur.body;
-    if(!/\{[^\s{}:]+:\d{10,}\}/.test(was)) api.act("draft-emoji", { id, body:was, showSource:cur.showSource }).then(r=>{ if(root.isConnected && !writing() && cur.body === was && r.body !== was){ cur.body = r.body; caption(""); changed(); } }).catch(()=>{});
+    if(!/\{[^\s{}:]+:\d{10,}\}/.test(putCasts(was, casts, []))) api.act("draft-emoji", { id, body:was, showSource:cur.showSource }).then(r=>{ if(root.isConnected && !writing() && cur.body === was && r.body !== was){ cur.body = r.body; caption(""); changed(); } }).catch(()=>{});
   }
   let unplaced = !d;
   view.onclick = (e)=>{ e.preventDefault(); write(); };
@@ -374,6 +403,13 @@ function edit(d, seed = {}){
       text.querySelectorAll("a[data-source]").forEach(a=>{ if(!/^#/.test(a.getAttribute("href"))) delete a.dataset.source; });
     }
     text.oninput();
+  };
+
+  if($("#e-casts")) $("#e-casts").onclick = (e)=>{
+    const url = e.target.closest("[data-cast]")?.dataset.cast, on = castsIn(cur.body, casts).map(c=>c.url);
+    if(!url) return;
+    cur.body = putCasts(cur.body, casts, on.includes(url) ? on.filter(u=>u !== url) : [...on, url]);
+    caption(""); drawCasts(); changed();
   };
 
   /* решта полів */
@@ -503,7 +539,7 @@ function edit(d, seed = {}){
   const unique = (b, wish)=>work(b, "Складаю…", async ()=>{
     status("Claude складає картку, це до хвилини…"); finish();
     try{
-      const r = await api.act("draft-card", { id, tpl:cur.tpl, lines:cur.lines, title:cur.title || autoTitle(), body:cur.body, wish });
+      const r = await api.act("draft-card", { id, tpl:cur.tpl, lines:cur.lines, title:cur.title || autoTitle(), body:putCasts(cur.body, casts, []), wish });
       if(!root.isConnected) return;
       if(cur.tpl !== "own"){ if(data || cur.m) kept[cur.tpl] = [cur.lines, cur.m]; cur.title ||= autoTitle(); }
       cur.tpl = "own"; cur.lines = r.lines; own = look = 0; g = form().group;
@@ -519,13 +555,16 @@ function edit(d, seed = {}){
   const ask = async (wish, read)=>{
     status(read ? "Claude читає статтю й пише, це до двох хвилин…" : "Claude пише, це до хвилини…");
     root.querySelectorAll("[data-wish],#e-ask,#e-again,#e-read").forEach(b=>{ b.disabled = true; });
+    // Рядки трансляцій Claude не бачить, тож не переписує їх і не губить
+    const on = castsIn(cur.body, casts), kept = on.length ? cur.body.split("\n").filter(r=>on.some(c=>isCast(r.trim(), c))).join("\n") : "";
     try{
-      if(wish){ const r = await api.act("draft-revise", { id, title:cur.title, body:cur.body, showSource:cur.showSource, wish }); cur.title = r.title; cur.body = r.body; }
+      if(wish){ const r = await api.act("draft-revise", { id, title:cur.title, body:putCasts(cur.body, casts, []), showSource:cur.showSource, wish }); cur.title = r.title; cur.body = r.body; }
       else{
         const r = await api.act("draft-rewrite", { id, read });
         for(const k of ["tag", "title", "body", "author", "hero", "emoji", "written"]) cur[k] = r[k];
         cur.media = r.media || ""; cur.credit = r.credit || ""; advice = r.tpl; from.stats = r.stats || from.stats;
       }
+      if(kept) cur.body = [cur.body, kept].filter(Boolean).join("\n\n");
       if(!root.isConnected) return;
       if($("#e-wish")) $("#e-wish").value = "";
       fill(); caption(""); draw(); changed(); mode("post"); status(saving ? "Зберігаю…" : "Claude нічого не змінив");
@@ -580,5 +619,5 @@ function edit(d, seed = {}){
   if(d){ img.src = api.image(d); caption(d.caption); status(planned ? "Вийде " + full(planned) : "Зміни зберігаються самі"); }
   else{ example(); if(complete()) save(); else{ status("Збережеться, щойно заповните картку"); if(!wide.matches) mode(form().kind === "frame" ? "photo" : "title"); } }
 }
-return { create, edit, sync:()=>live?.(), _test:{ toHtml, toMarkup } };
+return { create, edit, sync:()=>live?.(), _test:{ toHtml, toMarkup, castsIn, putCasts } };
 };
