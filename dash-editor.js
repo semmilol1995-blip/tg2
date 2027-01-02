@@ -56,9 +56,9 @@ function toMarkup(root){
 }
 
 /* ---------- ТРАНСЛЯЦІЇ ---------- */
-// Блок-цитата, у ній кожен канал своїм рядком: смайл показує платформу, посилання завжди одне слово «Трансляція»
+// Кожен канал звичайним рядком, без цитати (просив власник): смайл показує платформу, посилання завжди одне слово «Трансляція»
 const CAST = { twitch:"{🎬:5251644632386796149}", youtube:"{📹:5249094950821332648}" };
-const castLine = (c)=>`> ${CAST[/twitch\.tv/i.test(c.url) ? "twitch" : "youtube"]} [*Трансляція*](${c.url})`;
+const castLine = (c)=>`${CAST[/twitch\.tv/i.test(c.url) ? "twitch" : "youtube"]} [*Трансляція*](${c.url})`;
 // Рядок, у якому, крім смайла й розділових знаків, є лише посилання на цей канал. Підпис у ньому власник міг змінити
 const isCast = (row, c)=>row.includes(`](${c.url})`) && /^(?:> ?)?(\{[^\s{}:]+:\d{10,25}\}\s*)*\[[^[\]]*\]\([^\s()]+\)[^\p{L}\p{N}]*$/u.test(row);
 const castsIn = (body, casts)=>casts.filter(c=>String(body).split("\n").some(r=>isCast(r.trim(), c)));
@@ -70,7 +70,7 @@ function putCasts(body, casts, urls){
     const c = casts.find(c=>isCast(r.trim(), c));
     if(!c){ rest.push(r); continue; }
     if(at < 0) at = rest.length;
-    had.set(c.url, r.trim().replace(/^(?!>)/, "> "));
+    had.set(c.url, r.trim().replace(/^> ?/, ""));
   }
   const block = casts.filter(c=>urls.includes(c.url)).map(c=>had.get(c.url) || castLine(c));
   if(at < 0 && block.length){ while(rest.length && !rest.at(-1).trim()) rest.pop(); if(rest.length) rest.push(""); at = rest.length; }

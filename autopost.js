@@ -790,6 +790,15 @@ async function quiet(id, v){
   return id;
 }
 const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || ""), text:whole(d) }; };
+// Разове, прибрати з наступним PR: рядки трансляцій у неопублікованих чернетках стояли цитатою. Звичайні цитати не чіпаємо
+function bare(){
+  for(const [id, d] of Object.entries(state.drafts)) for(const k of ["lead", "text"]){
+    const now = String(d[k] || "").replace(/^> ?(?=\{(?:🎬:5251644632386796149|📹:5249094950821332648)\} \[\*Трансляція)/gmu, "");
+    if(now === (d[k] || "")) continue;
+    console.log("BARE", id, d.status, d.publishedAt || 0);
+    if(d.status === "new"){ d[k] = now; save(); if(d.messages?.length) soon(id); }
+  }
+}
 const { MUTED } = require("./news-ua");
 // Анонс розкладу. day описано в news-ai.js. live: писати через Claude, інакше або коли Claude не відповів, простий текст
 async function hello(day, live){
@@ -1098,4 +1107,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { spell, design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, hello, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { spell, design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, bare, hello, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
