@@ -149,17 +149,13 @@ async function greet(ev){
     save();
   }
 }
-// Разове, прибрати з наступним PR: чернетка, яку PR 103 оформив за попереднім зразком. Якщо власник її відтоді змінив, не чіпаємо
+// Разове, прибрати з наступним PR: у чернетці розкладу 550 посилання на трансляції стають одним словом, решту тексту не чіпаємо
 async function redo(){
-  if(db.redo0102b) return;
-  db.redo0102b = true; save();
-  const d = autopost.list().find(d=>d.id === "550"), was = "{🏆:5398033026393347567} *RES Showdown 5 Europe: BLAST Premier Rising Event - Чвертьфінали*\n\nРозклад ігрового дня.Трансляці\n\n{🎬:5251644632386796149} [*Трансляція на Twitch*](https://www.twitch.tv/cs2_maincast)\n{📹:5249094950821332648} [*Трансляція на YouTube*](https://www.youtube.com/@CS2_Maincast)";
-  const same = d?.status === "new" && d.body === was;
-  if(same){
-    const text = `${await hello(d.lines)}\n\n${was.split("\n").slice(-2).map(r=>"> " + r).join("\n")}`;
-    if(autopost.peek("550").text === was) await autopost.quiet("550", { text, lead:"", placed:true });
-  }
-  console.log("REDO", d?.status, same, JSON.stringify(autopost.peek("550")?.text));
+  if(db.redo0102c) return;
+  db.redo0102c = true; delete db.redo0102b; save();
+  const d = autopost.peek("550"), text = d?.text.replace(/\[\*Трансляція на [^\]]*\]\(/g, "[*Трансляція*](");
+  if(d?.status === "new" && text !== d.text) await autopost.quiet("550", { text, lead:"", placed:true });
+  console.log("REDO", d?.status, JSON.stringify(autopost.peek("550")?.text));
 }
 async function dropAll(ev){
   for(const r of Object.values(ev.days)) if(autopost.peek(r.id)?.lines.trim() === r.lines) await drop(r.id);
