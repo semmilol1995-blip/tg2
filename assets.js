@@ -8,6 +8,7 @@ const { enhance, shrink } = require("./photo");
 const { TEAMS } = require("./news-format");
 const Q = require("./squads");
 const valve = require("./valve");
+const items = require("./items");
 const { norm, short } = Q;
 
 const RAW = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/main/";
@@ -269,4 +270,4 @@ const icon = (kind, name)=>{
   return file && (small[file] ||= sharp(file).resize(kind === "map" ? { width:300, height:200, fit:"cover" } : { width:96, height:96, fit:"inside" }).webp({ quality:80 }).toBuffer());
 };
 
-module.exports = { refreshRosters, squads, addTeams, people, face, stamp:Q.stamp, clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, lost:()=>lost };
+module.exports = { refreshRosters, squads, addTeams, people, face, stamp:Q.stamp, clubs, icon, norm, short, tag, hasLogo, getLogo, getMap, hasMap, mapNames, ownMap, ownMaps, addMap, removeMap, findPlayer, playerPhoto, teamPlayers, mentioned, names, visual, pic, items, lost:()=>lost + items.lost() };
