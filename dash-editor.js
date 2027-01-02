@@ -56,9 +56,9 @@ function toMarkup(root){
 }
 
 /* ---------- ТРАНСЛЯЦІЇ ---------- */
-// Блок-цитата, у ній кожен канал своїм рядком: смайл і жирне посилання, як у дописі власника t.me/zbr4_cast/3680
+// Блок-цитата, у ній кожен канал своїм рядком: смайл показує платформу, посилання завжди одне слово «Трансляція»
 const CAST = { twitch:"{🎬:5251644632386796149}", youtube:"{📹:5249094950821332648}" };
-const castLine = (c)=>`> ${CAST[/twitch\.tv/i.test(c.url) ? "twitch" : "youtube"]} [*Трансляція на ${c.name}*](${c.url})`;
+const castLine = (c)=>`> ${CAST[/twitch\.tv/i.test(c.url) ? "twitch" : "youtube"]} [*Трансляція*](${c.url})`;
 // Рядок, у якому, крім смайла й розділових знаків, є лише посилання на цей канал. Підпис у ньому власник міг змінити
 const isCast = (row, c)=>row.includes(`](${c.url})`) && /^(?:> ?)?(\{[^\s{}:]+:\d{10,25}\}\s*)*\[[^[\]]*\]\([^\s()]+\)[^\p{L}\p{N}]*$/u.test(row);
 const castsIn = (body, casts)=>casts.filter(c=>String(body).split("\n").some(r=>isCast(r.trim(), c)));

@@ -372,7 +372,7 @@ const VIEW = {
   },
 
   // Канали, з яких у редакторі складаються кнопки «Трансляція»
-  casts:()=>({ body:`<section class="panel"><p class="soft">Ці канали стоять кнопками в частині «Трансляція», коли ви редагуєте пост. Назва йде в текст: «Трансляція на Twitch». Уже готові дописи не зміняться.</p>
+  casts:()=>({ body:`<section class="panel"><p class="soft">Ці канали стоять кнопками в частині «Трансляція», коли ви редагуєте пост. Назва видна лише на кнопці, а в тексті стоїть слово «Трансляція» зі смайлом Twitch чи YouTube. Уже готові дописи не зміняться.</p>
     <form id="casts-form"><div id="casts">${(S.casts || []).map(castRow).join("")}</div><div class="btns"><button class="btn" type="button" data-do="cast-add">Додати канал</button><button class="btn main">Зберегти</button></div></form></section>` }),
 
   cups:()=>({ body:`<div id="cups"></div>`, side:`<div id="cups-acts"></div>` }),
