@@ -149,14 +149,14 @@ async function greet(ev){
     save();
   }
 }
-// Разове, прибрати з наступним PR: анонс у чернетці 550 помилково казав, що Inner Circle і fnatic грають першими. Якщо власник змінив текст, не чіпаємо
+// Разове, прибрати з наступним PR: анонс у чернетці 550 помилково казав, що Inner Circle і fnatic грають першими. Якщо власник змінив текст, не чіпаємо.
+// Без позначки в базі: редактор, відкритий до оновлення, може зберегти старий текст ще раз
 async function redo(){
-  if(db.redo0102d) return;
-  db.redo0102d = true; delete db.redo0102c; save();
   const was = "Сьогодні стартують чвертьфінали, і день обіцяє бути гарячим. {🔥:5463154755054349837}\n\nПершими на сцену виходять українська *{🇪🇺:5460917339086155560}Inner Circle* і *{🇪🇺:5406812545136746166}fnatic* з українськими гравцями. Також на *RES Showdown 5 Europe* зіграють *{🇩🇪:5380065855344237040}BIG* та інші команди, а ми стежитимемо за кожним матчем.\n\n> {🎬:5251644632386796149} [*Трансляція*](https://www.twitch.tv/cs2_maincast)\n> {📹:5249094950821332648} [*Трансляція*](https://www.youtube.com/@CS2_Maincast)";
-  const d = autopost.peek("550"), same = d?.status === "new" && d.text === was;
-  if(same) await autopost.quiet("550", { text:was.replace("Першими на сцену виходять", "На сервер виходять"), lead:"", placed:true });
-  console.log("REDO", d?.status, same, JSON.stringify({ lines:d?.lines, text:autopost.peek("550")?.text }));
+  const d = autopost.peek("550"), same = d?.status === "new" && d.text.replace(/\[\*Трансляція на [^\]]*\]\(/g, "[*Трансляція*](").trim() === was;
+  if(!same) return;
+  await autopost.quiet("550", { text:was.replace("Першими на сцену виходять", "На сервер виходять"), lead:"", placed:true });
+  console.log("REDO", JSON.stringify(autopost.peek("550").text));
 }
 async function dropAll(ev){
   for(const r of Object.values(ev.days)) if(autopost.peek(r.id)?.lines.trim() === r.lines) await drop(r.id);
