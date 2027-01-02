@@ -701,3 +701,10 @@ td .film{width:auto;margin:0}
 @media(min-width:700px){.cats .pick{width:max-content}.wrap form .btn.main{justify-self:start}}
 @media(min-width:1200px){#setup-form,#news-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px;align-items:start}#setup-form>.btn,#news-form>.btn{grid-column:1/-1}}
 .own{display:grid;gap:10px;margin-bottom:18px}
+
+/* Канали трансляцій */
+#casts{display:grid;gap:12px;margin:16px 0}
+.cast{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.cast input{margin:0}
+.cast [name=url]{grid-column:1/-1;grid-row:2}
+@media(min-width:700px){.cast{grid-template-columns:200px minmax(0,1fr) auto}.cast [name=url]{grid-column:2;grid-row:1}}

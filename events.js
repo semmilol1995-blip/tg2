@@ -105,7 +105,7 @@ async function plan(ev){
   const all = cards(Object.fromEntries(Object.entries(core.byDay(ev.matches)).filter(([day])=>day >= today)), ev.name), keys = new Set(all.map(c=>c.key));
   for(const { key, day, ...card } of all){
     const old = ev.days[key], d = old && autopost.peek(old.id);
-    if(!old){ const text = key === day ? core.hello(ev, day) : ""; ev.days[key] = { day, id:await autopost.quiet("", { ...card, ...(text && { text }), event:ev.id }), lines:card.lines, hello:true }; }
+    if(!old){ const text = key === day ? greeting(ev, day) : ""; ev.days[key] = { day, id:await autopost.quiet("", { ...card, ...(text && { text, placed:true }), event:ev.id }), lines:card.lines, hello:HELLO }; }
     else if(old.lines !== card.lines){
       if(d?.status === "new" && d.lines.trim() === old.lines) await autopost.quiet(old.id, card);
       else if(d?.status === "new") notes.push(`${human(day)}: чернетку ви правили самі, тож я її не змінив.`);
@@ -122,12 +122,15 @@ async function plan(ev){
   await announce(ev);
   return notes;
 }
-// Розклад першого дня, створений до появи анонсу: дописуємо його один раз, якщо тексту ще немає
+// Анонс до розкладу дня; HELLO змінюємо разом із виглядом анонсу
+const HELLO = 2, OLD = "*Починаємо!* Стежимо за всіма матчами турніру: розклад, результати й усе найважливіше шукайте тут.\n\nЗа кого вболіваєте?";
+const greeting = (ev, day)=>core.hello(ev, day, stageOf(core.byDay(ev.matches)[day] || []), autopost.eventSmile(ev.name));
+// Розклад, створений до появи анонсу або зі старим: ставимо анонс один раз, якщо власник свого тексту не писав
 async function greet(ev){
-  for(const [key, r] of Object.entries(ev.days)) if(!r.hello){
-    r.hello = true;
-    const text = key === r.day && core.hello(ev, r.day), d = autopost.peek(r.id);
-    if(text && d?.status === "new" && !d.text) await autopost.quiet(r.id, { text });
+  for(const [key, r] of Object.entries(ev.days)) if(r.hello !== HELLO){
+    r.hello = HELLO;
+    const text = key === r.day && greeting(ev, r.day), d = autopost.peek(r.id);
+    if(text && d?.status === "new" && (!d.text || d.text === OLD)) await autopost.quiet(r.id, { text, lead:"", placed:true });
     save();
   }
 }
@@ -531,7 +534,7 @@ const stop = (id)=>line(async ()=>{ const ev = need(id); ev.auto = false; await 
 
 const open = ({ id, name, url, start, end, teams, maps = [], blocks, matches, auto, format = "", tier = 0, place = "", count = 0, rev = 0, src })=>{ const l = maps.filter(A.hasMap); return { id, name, url, start, end, teams, maps:l.length ? l : pool(), blocks, matches:matches.map(({ src, seen, ...m })=>seen && Object.keys(seen).some(k=>seen[k] !== m[k]) ? { ...m, mine:true } : m), auto, format, tier, place, count, rev, feed:src ? !src.off : null }; };
 const newest = ()=>Object.values(db.events).sort((a, b)=>(b.start || "9") < (a.start || "9") ? -1 : 1);
-const cups = ()=>newest().map(open);
+const cups = ()=>newest().map(ev=>({ ...open(ev), smile:autopost.eventSmile(ev.name) }));
 const view = (ev)=>({ id:ev.id, name:ev.name, url:ev.url, done:!!ev.end && ev.end < nowKyiv().today,
   days:Object.values(ev.days).sort((a, b)=>a.day < b.day ? -1 : 1).map(r=>({ day:r.day, id:r.id, count:r.lines.split("\n").length - 1, status:autopost.peek(r.id)?.status || "" })) });
 const list = ()=>newest().filter(e=>e.auto).map(view);

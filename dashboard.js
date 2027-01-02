@@ -37,7 +37,7 @@ let db = {
 };
 const UA = require("./news-ua");
 // Джерела новин і кінцівка дописів. Поки власник не задав свій список, Telegram-канали ті самі, що в конкурентах
-const news = ()=>({ digest:true, button:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, ua:UA, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
+const news = ()=>({ digest:true, button:true, steam:true, hltv:true, dust2:true, links:autopost.LINKS, casts:autopost.CASTS, ua:UA, ...db.settings.news, telegram:db.settings.news?.telegram || db.settings.telegram });
 function load(){
   try{ db = { ...db, ...JSON.parse(fs.readFileSync(FILE, "utf8")) }; }
   catch(e){ if(e.code !== "ENOENT"){ fs.copyFileSync(FILE, FILE + ".bad"); console.log("DASH LOAD:", e.message); } }
@@ -353,7 +353,7 @@ function view(){
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
     drafts:[...drafts.filter(d=>d.status !== "filtered").filter((d, i)=>i < 60 || d.video || d.status === "new"), ...noise.slice(0, 20)]
       .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
-    me:mine(), account:Account.status(), settings:{ ...db.settings, news:news() }, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), style:autopost.style(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
+    me:mine(), account:Account.status(), settings:{ ...db.settings, news:news() }, casts:news().casts, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), style:autopost.style(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))
   };
@@ -368,8 +368,8 @@ function editorDraft(id){
   if(!autopost.list().some(d=>d.id === id && forEditor(d))) throw new Bad("Ця новина вже недоступна для редагування", 403);
 }
 function editorView(){
-  const { now, drafts, forms, looks, groups, look, emoji, known, can } = view();
-  return { role:"editor", now, drafts:drafts.filter(forEditor), forms, looks, groups:{ news:groups.news }, look, emoji, known, can:{ claude:can.claude, webPhotos:can.webPhotos }, platforms:{}, videos:[], busy:[] };
+  const { now, drafts, casts, forms, looks, groups, look, emoji, known, can } = view();
+  return { role:"editor", now, drafts:drafts.filter(forEditor), casts, forms, looks, groups:{ news:groups.news }, look, emoji, known, can:{ claude:can.claude, webPhotos:can.webPhotos }, platforms:{}, videos:[], busy:[] };
 }
 
 const found = new Map();         // результати пошуку фото: сайт присилає лише номер, а не адресу
@@ -389,8 +389,15 @@ const POST = {
   "news-settings":async (b)=>{
     const links = (Array.isArray(b.links) ? b.links : []).slice(0, 4).map(l=>({ text:text(l?.text, 40), url:text(l?.url, 200) })).filter(l=>l.text || l.url);
     for(const l of links) if(!l.text || !/^https:\/\/\S+$/.test(l.url)) throw new Bad("Кожне посилання має назву й адресу, що починається з https://");
-    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, digest:b.digest !== false, telegram:channels(b.telegram), links,
+    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, digest:b.digest !== false, telegram:channels(b.telegram), links, casts:news().casts,
       ua:Array.isArray(b.ua) ? list(b.ua, 150, s=>s.replace(/\s+/g, " ").slice(0, 40)) : news().ua };
+    save();
+  },
+  "casts":(b)=>{
+    const casts = (Array.isArray(b.casts) ? b.casts : []).slice(0, 8).map(c=>({ name:text(c?.name, 30), url:text(c?.url, 200) })).filter(c=>c.name || c.url);
+    for(const c of casts) if(!c.name || /[[\]*_{}]/.test(c.name) || !/^https:\/\/(www\.)?(twitch\.tv|youtube\.com|youtu\.be)\/[^\s()]+$/.test(c.url)) throw new Bad("Кожен канал має назву й посилання на twitch.tv або youtube.com, що починається з https://");
+    if(new Set(casts.map(c=>c.url)).size < casts.length) throw new Bad("Два канали мають однакове посилання");
+    db.settings.news = { ...db.settings.news, casts };
     save();
   },
   "style":(b)=>{

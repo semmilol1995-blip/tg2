@@ -7,7 +7,9 @@ const flag = (char)=>/^(\p{RI}{2}|🏴)/u.test(char);
 const TOKEN = /\{([^\s{}:]{1,16}):(\d{10,25})\}/gu;
 
 // Підпис каналу в кінці допису до тексту новини не належить
-const unsigned = (body)=>String(body || "").replace(/\n{2,}[^\n]*СМУГАСТИЙ[^\n]*\s*$/u, "");
+const unsigned = (body)=>uncast(String(body || "").replace(/\n{2,}[^\n]*СМУГАСТИЙ[^\n]*\s*$/u, ""));
+// Рядки з трансляціями власник вмикає кнопкою: це не правка тексту, і вчитися на них бот не має
+const uncast = (body)=>body.replace(/^(?:\{[^\s{}:]+:\d{10,25}\}\s*)*\[[^[\]\n]*\]\(https:\/\/(?:www\.)?(?:twitch\.tv|youtube\.com|youtu\.be)\/[^\s()]*\)[^\p{L}\p{N}\n]*$/gmu, "").replace(/\n{3,}/g, "\n\n").trim();
 // Назва одразу після смайла: виділена жирним, відома боту або одне слово латиницею. Порожньо, якщо смайл стоїть сам по собі
 function nameAfter(rest, known){
   const s = rest.replace(/^[\s*[]+/, ""), bold = rest.match(/^\s*\[?\*+\s*([^*\n]{2,40}?)\s*\*/)?.[1].replace(/[\s:.,!?]+$/, "") || "";
@@ -72,4 +74,4 @@ function guide(marks){
 function fill(text, marks){
   return String(text || "").replace(/\{([^\s{}:\d][^\s{}:]{0,15})\} ?/gu, (all, char)=>{ const x = marks.free.findLast(x=>x.char === char); return x ? `{${x.char}:${x.id}}${all.endsWith(" ") ? " " : ""}` : ""; });
 }
-module.exports = { unsigned, blank, learn, table, guide, fill, flag };
+module.exports = { unsigned, uncast, blank, learn, table, guide, fill, flag };

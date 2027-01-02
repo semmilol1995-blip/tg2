@@ -34,6 +34,8 @@ let bot, photoBase64;
 // Налаштування новин із сайту; без сайту працюють типові
 const LINKS = [{ text:"СМУГАСТИЙ", url:"https://t.me/zbr4_cast" }, { text:"Наш чат", url:"https://t.me/+CMMfSrcOs5s4Yzky" }];
 let settings = ()=>({}), siteUrl = ()=>"";
+// Українські трансляції CS2 від Maincast: кнопки «Трансляція» в редакторі, міняються в налаштуваннях
+const CASTS = [{ name:"Twitch", url:"https://www.twitch.tv/cs2_maincast" }, { name:"Twitch 2", url:"https://www.twitch.tv/cs2_maincast2" }, { name:"YouTube", url:"https://www.youtube.com/@CS2_Maincast" }, { name:"YouTube 2", url:"https://www.youtube.com/@CS2MaincastVODs" }];
 const cfg = ()=>({ button:true, steam:true, hltv:env.HLTV !== "off", dust2:true, telegram:[], links:LINKS, ua:[], ...settings() });
 
 const warned = {};                // джерело -> уже попередили про збій
@@ -773,7 +775,8 @@ async function quiet(id, v){
   if(d.messages?.length) soon(id);
   return id;
 }
-const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || ""), text:String(d.text || "") }; };
+const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || ""), text:whole(d) }; };
+const eventSmile = (name)=>F.eventSmile(name, smiles());
 const send = async (id)=>{ editable(id); await sendDraft(id); save(); };
 const drafted = new Map();         // текст Claude, який ще не збережено чернеткою
 // Claude пише новину заново: з чернетки або з будь-якого тексту власника
@@ -830,7 +833,7 @@ async function publish(id){
     save();
     throw new Error(d.error);
   }
-  const e = Y.edit(d, { title:d.title, body:whole(d) });
+  const e = Y.edit(d, { title:d.title, body:M.uncast(whole(d)) });
   if(e) Y.remember(state.style, { ...e, post:d.postId });
   learnSmiles(d);
   // бот пам'ятає унікальні картки, які вийшли в канал: наступні будуть схожі
@@ -955,7 +958,7 @@ const filming = new Set();
 const unread = (d, key)=>C.TELLS.includes(key) && !d.item.full && R.waits(d.item);
 // asked: власник натиснув «Створити відео» й дозволив цим натисканням відкрити одну статтю HLTV чи dust2.us. «Перегенерувати» їх не відкриває
 async function tellMore(d, key, lines, asked){
-  const { item } = d, post = F.park(placed(d)).text.replace(/\{\d+\}/g, "").trim();
+  const { item } = d, post = F.park(M.uncast(placed(d))).text.replace(/\{\d+\}/g, "").trim();
   if(!C.TELLS.includes(key) || !post && !original(d)) return [];
   if(!AI.hasKey()) throw new Error("немає ANTHROPIC_API_KEY");
   if(spent() >= AI_PER_DAY) throw new Error("денний ліміт звернень до Claude вичерпано");
@@ -1064,4 +1067,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, eventSmile, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
