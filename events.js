@@ -134,6 +134,24 @@ async function greet(ev){
     save();
   }
 }
+// Разове, прибрати з наступним PR: розклад RES Showdown на 02.01 власник правив до появи зразка й попросив оформити за ним.
+// Власні слова лишаємо під назвою, попередній текст зберігаємо в чернетці (textBefore)
+async function redo(){
+  if(db.redo0102) return;
+  db.redo0102 = true; save();
+  const ev = Object.values(db.events).find(e=>/^RES Showdown 5 Europe/.test(e.name)), day = "2027-01-02";
+  let found = 0;
+  for(const d of autopost.list().filter(d=>d.status === "new" && ["news8", "news25"].includes(d.tpl) && /RES Showdown/i.test(d.lines) && !/\|\s*0?[13-9]\.0?1/.test(d.lines.split("\n")[0]))){
+    found++;
+    if(/twitch\.tv|youtube\.com/.test(d.body)) continue;
+    const [name, stage] = d.lines.split("|")[0].split(",").map(s=>s.trim()), hello = ev ? greeting(ev, day) : core.hello({ name, matches:[] }, day, stage), head = hello.split("\n")[0];
+    const own = d.body.trim() && d.body !== OLD && !/showdown/i.test(d.body) ? d.body.trim() : d.body === OLD ? hello.split("\n").slice(2).join("\n") : "";
+    const text = [head, own, "{🎬:5251644632386796149} [*Трансляція на Twitch*](https://www.twitch.tv/cs2_maincast)\n{📹:5249094950821332648} [*Трансляція на YouTube*](https://www.youtube.com/@CS2_Maincast)"].filter(Boolean).join("\n\n");
+    await autopost.quiet(d.id, { text, lead:"", placed:true, textBefore:d.body });
+    console.log("REDO", d.id, JSON.stringify({ before:d.body, after:text }));
+  }
+  if(!found) console.log("REDO none", JSON.stringify(autopost.list().filter(d=>["news8", "news25"].includes(d.tpl)).slice(0, 5).map(d=>[d.id, d.status, d.lines.slice(0, 80)])));
+}
 async function dropAll(ev){
   for(const r of Object.values(ev.days)) if(autopost.peek(r.id)?.lines.trim() === r.lines) await drop(r.id);
   ev.days = {};
@@ -540,6 +558,7 @@ const view = (ev)=>({ id:ev.id, name:ev.name, url:ev.url, done:!!ev.end && ev.en
 const list = ()=>newest().filter(e=>e.auto).map(view);
 
 async function tick(){
+  await line(redo).catch(e=>console.log("REDO:", e.message));
   for(const ev of Object.values(db.events)) if(ev.auto) await line(async ()=>{ await expire(ev); await greet(ev); await announce(ev); }).catch(e=>console.log("EVENTS:", ev.name, e.message));
 }
 function start(){
