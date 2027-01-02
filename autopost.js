@@ -16,6 +16,7 @@ const F = require("./news-format");
 const E = require("./emoji-packs");
 const Account = require("./account");
 const Y = require("./news-style");
+const Spell = require("./news-spell");
 const M = require("./news-emoji");
 
 const env = process.env;
@@ -741,6 +742,18 @@ async function revise(id, now, wish){
   const body = (numbers || /пункт|блок|цифр/i.test(wish) ? F.points(out.body) : out.body).replace(/^❤\ufe0f? — /gmu, F.HEART + " — ");
   return { ...out, body:place(id, back(body), now.showSource) };
 }
+// Правопис: слова лишаються власникові, міняються тільки помилки. fixes: список виправлень для редактора
+async function spell(title, body){
+  if(!AI.hasKey()) throw new Error("Додайте ANTHROPIC_API_KEY у Railway");
+  if(!title.trim() && !body.trim()) throw new Error("Спершу напишіть текст новини");
+  const { text, back } = F.park(body), bare = (s)=>s.replace(/\]\([^)]*\)|\{\d+\}|[*_[\]]/g, "");
+  for(let n = 0; n < 2; n++){
+    if(spent() >= AI_PER_DAY) throw new Error(`Денний ліміт звернень до Claude (${AI_PER_DAY}) вичерпано`);
+    const out = await AI.spell({ title, body:text }), t = Spell.merge(title, out.title), b = Spell.merge(text, out.body);
+    if(t && b) return { title:t.text, body:back(b.text), fixes:[...t.fixes, ...b.fixes].map(x=>({ was:bare(x.was), now:bare(x.now) })) };
+  }
+  throw new Error("Claude змінив рядки тексту, тож я нічого не чіпав. Натисніть ще раз");
+}
 /* Унікальна картка: складається лише за кнопкою. now: що в редакторі зараз. Повертає поля чернетки */
 async function design(id, now, wish = ""){
   const card = await invent(id ? editable(id) : null, now, wish);
@@ -1084,4 +1097,4 @@ function start(b, helpers){
 }
 
 const tell = (text)=>{ for(const a of ADMINS) bot?.sendMessage(a, text).catch(()=>{}); };
-module.exports = { design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, hello, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
+module.exports = { spell, design, tell, inTalk, digestNow, style, saveStyle, forgetSmile, wantVideo, film, place, emoji:()=>({ known:F.named(smiles()), sets:E.sets() }), picture:E.picture, start, check, latest, LATEST, list, image, thumb, sweepCards, put, quiet, peek, hello, send, divide, revise, rewrite, restore, publish, skip, clear, schedule, fail, photos, cost, LINKS, CASTS, EMOJI:Object.keys(F.ACCENTS), configure:(fn, url)=>{ settings = fn; siteUrl = url; }, hasChannel:()=>!!CHANNEL, ADMINS, CHANNEL, DIR, canPublish, editorUrl, publishButton, takeLook, nextLooks, _test:{ morning, digest, linkOne, learned:()=>learning, check, onButton, redrawn:()=>redrawing, caption, state:()=>state } };
