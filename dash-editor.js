@@ -143,7 +143,8 @@ function edit(d, seed = {}){
       <p class="err" id="e-err" role="alert"></p>
       <div class="ed-view tg" id="e-view" role="button" tabindex="0" aria-label="Редагувати текст"></div>
       <div class="ed-text" id="e-text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Текст допису" hidden></div>
-      <button class="btn ed-pen" type="button" id="e-pen">${ICON.pen}Змінити текст</button></div></div>
+      <div class="ed-pen"><button class="btn" type="button" id="e-pen">${ICON.pen}Змінити текст</button>${S.can.claude ? `<button class="btn" type="button" id="e-spell">${ICON.spell}<span>Перевірити правопис</span></button>` : ""}</div>
+      <p class="ed-fixes" id="e-fixes" role="status" hidden></p></div></div>
     <div class="ed-side">
     ${part("title", `<div data-lines><div class="fields" id="e-fields"></div></div>
       <div data-kinds="news fact quote frame"><label for="e-title" id="l-title">Заголовок на картці</label><textarea id="e-title" class="one" rows="2" maxlength="140"></textarea><small data-kinds="news fact quote">*Слова в зірочках* стануть фіолетовими.</small></div>
@@ -209,10 +210,11 @@ function edit(d, seed = {}){
     return saving = (async ()=>{ do{ again = false; await store(); }while(again); })().finally(()=>{ saving = null; });
   }
   // Викликати після будь-якої зміни cur
-  let timer = 0;
+  let timer = 0, fixed = "";
   function changed(){
     clearTimeout(timer);
     const s = snap();
+    if(fixed && s !== fixed){ fixed = ""; $("#e-fixes").hidden = true; }
     if(s === last) return;
     past.push(last); last = s; $("#e-undo").disabled = false;
     save();
@@ -223,8 +225,8 @@ function edit(d, seed = {}){
     if(!past.length) return;
     const { look:was, ...v } = JSON.parse(past.pop());
     Object.assign(cur, v); own = form().looks ? was : 0; setData(); g = form().group;
-    last = snap(); $("#e-undo").disabled = !past.length;
-    fill(); draw(); save();
+    last = snap(); $("#e-undo").disabled = !past.length; $("#e-fixes").hidden = true;
+    fill(); draw(); caption(""); save();
   };
   function example(){
     if(!root.isConnected) return;
@@ -334,9 +336,9 @@ function edit(d, seed = {}){
     if(!unplaced || !cur.body) return;
     unplaced = false;
     const was = cur.body;
-    if(!/\{[^\s{}:]+:\d{10,}\}/.test(putCasts(was, casts, []))) api.act("draft-emoji", { id, body:was, showSource:cur.showSource }).then(r=>{ if(root.isConnected && !writing() && cur.body === was && r.body !== was){ cur.body = r.body; caption(""); changed(); } }).catch(()=>{});
+    if(!/\{[^\s{}:]+:\d{10,}\}/.test(putCasts(was, casts, []))) placing = api.act("draft-emoji", { id, body:was, showSource:cur.showSource }).then(r=>{ if(root.isConnected && !writing() && cur.body === was && r.body !== was){ cur.body = r.body; caption(""); changed(); } }).catch(()=>{});
   }
-  let unplaced = !d;
+  let unplaced = !d, placing = null;
   view.onclick = (e)=>{ e.preventDefault(); write(); };
   view.onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); write(); } };
   $("#e-pen").onclick = write;
@@ -363,7 +365,7 @@ function edit(d, seed = {}){
   text.onclick = (e)=>{ if(e.target.closest("a")) e.preventDefault(); };
   // Кнопки не мають забирати курсор із тексту
   $(".ed-tools", sheet).onmousedown = (e)=>{ if(e.target.closest("button")) e.preventDefault(); };
-  root.addEventListener("click", (e)=>{ if(writing() && !e.target.closest(".ed-text,.ed-tools,.ed-view,.ed-pen,.picker")) finish(); }, true);
+  root.addEventListener("click", (e)=>{ if(writing() && !e.target.closest(".ed-text,.ed-tools,.ed-view,#e-pen,.picker")) finish(); }, true);
   const inside = (tag)=>getSelection().anchorNode?.parentElement?.closest(tag);
   let range = null;
   $("#e-tools").onclick = (e)=>{
@@ -565,6 +567,23 @@ function edit(d, seed = {}){
     $("#e-owngo").onclick = (e)=>{ const w = $("#e-ownwish").value.trim(); if(w) unique(e.target, w); };
     $("#e-ownwish").onkeydown = (e)=>{ if(e.key === "Enter"){ e.preventDefault(); $("#e-owngo").click(); } };
   }
+  // Правопис: слова лишаються, міняються тільки помилки. Попередній текст повертає «Скасувати»
+  if($("#e-spell")) $("#e-spell").onclick = ()=>work($("#e-spell span"), "Перевіряю…", async ()=>{
+    const b = $("#e-spell"), note = $("#e-fixes");
+    finish(); b.disabled = true; note.hidden = true; status("Claude перевіряє правопис…");
+    try{
+      await placing;
+      const was = cur.body, head = ["news", "fact", "quote", "frame"].includes(form().kind) ? cur.title : "";
+      const r = await api.act("draft-spell", { title:head, body:was });
+      if(!root.isConnected) return;
+      if(writing() || cur.body !== was || head && cur.title !== head) return toast("Текст змінився, поки тривала перевірка. Натисніть ще раз");
+      cur.body = r.body; if(head) cur.title = r.title;
+      fill(); caption(""); changed();
+      fixed = snap();
+      note.innerHTML = r.fixes.length ? `<b>Виправлено: ${r.fixes.length}</b>${r.fixes.map(x=>`<span><s>${esc(x.was)}</s> ${esc(x.now)}</span>`).join("")}` : "<b>Помилок не знайдено</b>";
+      note.hidden = false; note.scrollIntoView({ block:"nearest" });
+    }finally{ b.disabled = false; status(saving ? "Зберігаю…" : ""); }
+  });
   const ask = async (wish, read)=>{
     status(read ? "Claude читає статтю й пише, це до двох хвилин…" : "Claude пише, це до хвилини…");
     root.querySelectorAll("[data-wish],#e-ask,#e-again,#e-read").forEach(b=>{ b.disabled = true; });

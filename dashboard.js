@@ -361,7 +361,7 @@ function view(){
 
 /* ---------- РЕДАКТОР НОВИН ---------- */
 // Редактор пише й править чернетки, а публікує, планує та прибирає їх лише власник. Нова дія закрита для нього, доки її не додано сюди
-const EDITOR = ["draft", "draft-emoji", "draft-revise", "draft-rewrite", "draft-card", "photo-search", "photo-take", "photo-link"];
+const EDITOR = ["draft", "draft-emoji", "draft-revise", "draft-spell", "draft-rewrite", "draft-card", "photo-search", "photo-take", "photo-link"];
 // Заплановане сховане: інакше правка вийшла б у канал без перегляду власника. Новина бота могла отримати картку з іншої категорії, вона теж тут
 const forEditor = (d)=>d.status === "new" && !d.publishAt && !d.event && (!d.own || FORMS[d.tpl]?.group === "news");
 function editorDraft(id){
@@ -416,6 +416,7 @@ const POST = {
     if(!wish) throw new Bad("Напишіть, що змінити");
     return autopost.revise(b.id ? String(b.id) : "", { title:text(b.title, 140), body:text(b.body, 6000), showSource:b.showSource !== false }, wish);
   },
+  "draft-spell":(b)=>autopost.spell(text(b.title, 140), text(b.body, 6000)),
   // Унікальна картка під цю новину, лише за кнопкою
   "draft-card":(b)=>autopost.design(b.id ? String(b.id) : "", { tpl:text(b.tpl, 10), lines:text(b.lines, OWN_MAX), title:text(b.title, 140), body:text(b.body, 6000) }, text(b.wish, 300)),
   "draft-rewrite":async (b)=>{
