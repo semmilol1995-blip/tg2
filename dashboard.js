@@ -351,8 +351,8 @@ function view(){
   return {
     now:Date.now(), platforms:Object.fromEntries(PLATFORMS.map(k=>[k, { ...db.platforms[k], need:missing[k](), history:db.history[k] || {} }])),
     streams:db.streams.map(s=>({ ...s, avg:Math.round(s.total / s.n) })), niche:db.niche, topics:topics(db.niche?.youtube || []), advice:currentAdvice(), plan:db.plan,
-    drafts:[...drafts.filter(d=>d.status !== "filtered").filter((d, i)=>i < 60 || d.video || d.status === "new"), ...noise.slice(0, 20)]
-      .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
+    drafts:[...drafts.filter(d=>d.status !== "filtered").filter((d, i)=>i < 60 || d.video || ["new", "published", "unsure"].includes(d.status)), ...noise.slice(0, 20)]
+      .map(d=>d.status === "new" ? d : { ...d, original:"", caption:"", body:"", stats:"" }), videos:Object.values(db.videos).sort((a, b)=>b.created - a.created).slice(0, 40).map(({ file, ...v })=>({ ...v, file:!!file })),
     me:mine(), account:Account.status(), settings:{ ...db.settings, news:news() }, casts:news().casts, forms:FORMS, looks:autopost.nextLooks(), groups:GROUPS, look:LOOK, emoji:autopost.EMOJI, known, claude:autopost.cost(), style:autopost.style(), busy:Object.keys(running), latest:latestResult, maxMb:MAX_MB,
     can:{ telegram:autopost.hasChannel(), youtube:!!db.tokens.google, tiktok:!!db.tokens.tiktok, claude:!!env.ANTHROPIC_API_KEY, webPhotos:photo.web(), youtubeNiche:!!env.YOUTUBE_API_KEY, twitchNiche:!!(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) },
     connect:Object.fromEntries(Object.keys(APPS).map(a=>[a, { ready:ready(a), on:!!db.tokens[a], redirect:publicUrl() ? redirect(a) : "" }]))

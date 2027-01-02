@@ -293,7 +293,7 @@
 
 .news8 .chip{left:520px;top:134px;font-size:36px}
 .news8 .title{--fw:880;top:214px;font-size:130px}
-.news8 .sub{top:376px;font-size:36px}
+.news8 .sub{--fw:880;top:376px;font-size:36px}
 .news8 .rows{left:80px;top:446px;width:880px;height:1004px;gap:14px;--row:150px;--logo:80px;--name:38px;--time:56px;--bo:30px;--mid:180px;--pad:24px}
 .news8 .x12{gap:10px;--logo:54px;--name:32px;--time:42px;--bo:24px;--mid:150px;--pad:20px}
 .news8 .big{gap:24px;--row:260px;--logo:120px;--name:48px;--time:88px;--bo:36px;--mid:210px}

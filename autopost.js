@@ -55,8 +55,9 @@ function load(){
 function save(){
   state.seen = state.seen.slice(-2000);
   const ids = Object.keys(state.drafts).map(Number).sort((a,b)=>a-b);
-  const noise = ids.filter(id=>state.drafts[id].status === "filtered"), real = ids.filter(id=>!noise.includes(id));
-  for(const id of [...noise.slice(0, -60), ...real.slice(0, -200)]) if(!state.drafts[id].video && !(state.drafts[id].publishAt && state.drafts[id].status === "new")) delete state.drafts[id];
+  // Те, що вийшло в канал, рахуємо окремо: потік нових чернеток не має витісняти його зі списку «Опубліковані»
+  const kind = (id)=>({ filtered:"noise", published:"out", unsure:"out" })[state.drafts[id].status] || "real", of = (k)=>ids.filter(id=>kind(id) === k);
+  for(const id of [...of("noise").slice(0, -60), ...of("real").slice(0, -200), ...of("out").slice(0, -300)]) if(!state.drafts[id].video && !(state.drafts[id].publishAt && state.drafts[id].status === "new")) delete state.drafts[id];
   fs.mkdirSync(DIR, { recursive:true });
   fs.writeFileSync(FILE + ".tmp", JSON.stringify(state));
   fs.renameSync(FILE + ".tmp", FILE);
