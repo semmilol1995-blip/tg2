@@ -22,11 +22,12 @@ async function finish(buf){
   return sharp(data, { raw:{ width:info.width, height:info.height, channels:4 } }).webp({ quality:90 }).toBuffer();
 }
 
-async function enhance(buf){
+// fade: низ розчиняється, як у портретів; предметам це не треба
+async function enhance(buf, fade = true){
   if(!sharp) return buf;
   const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject:true });
   const w = info.width, h = info.height;
-  if(w >= 900) return finish(buf); // уже велике
+  if(w >= 900) return fade ? finish(buf) : buf; // уже велике
 
   const H = Math.round(h * W / w), n = w * h;
   // колір під краєм продовжуємо назовні, щоб на контурі не було темних і світлих крапок
@@ -68,7 +69,7 @@ async function enhance(buf){
     for(let c=0;c<3;c++) out[i*4+c] = soft[i*3+c] * (1-m) + crisp[i*3+c] * m;
     out[i*4+3] = Math.min(255, Math.max(0, (alpha[i] - 70) * 1.6));
   }
-  fadeBottom(out, W, H);
+  if(fade) fadeBottom(out, W, H);
   return sharp(out, { raw:{ width:W, height:H, channels:4 } }).webp({ quality:92 }).toBuffer();
 }
 

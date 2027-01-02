@@ -334,7 +334,7 @@
 .own .scene{background:radial-gradient(ellipse 84% 44% at 50% 30%,#8a3be6,#4c1da6 50%,transparent 100%),linear-gradient(#1c0a3a,#0b0514 88%)}
 .own .floor{height:1100px;background:linear-gradient(transparent,#0b05148c 34%,#0b0514cc)}
 .own .title{top:140px;font-size:120px;display:flex;align-items:center;justify-content:center;text-wrap:balance}
-.own .title>div{line-height:1.1}
+.own .title>div{line-height:1.1;width:100%}
 .own .sub{font-size:38px}
 .own .label{height:42px}.own .tile .label{bottom:-21px}
 

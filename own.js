@@ -3,7 +3,7 @@ const { esc, strip, twoTone } = require("./render");
 const A = require("./assets");
 
 class SpecError extends Error {}
-const KINDS = { tiles:[2, 6], bars:[2, 6], rank:[2, 8], list:[1, 5], versus:[1, 5], big:[1, 1] };
+const KINDS = { items:[1, 6], tiles:[2, 6], bars:[2, 6], rank:[2, 8], list:[1, 5], versus:[1, 5], big:[1, 1] };
 const HEROES = ["none", "team", "players", "logos", "map"], PLACES = ["top", "left", "right"];
 const LIMIT = 4000;                                      // стільки знаків займає найбільший опис
 const cut = (s, n)=>String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -21,15 +21,26 @@ async function clean(spec){
   // Один логотип у великій рамці порожній: якщо в базі є портрети складу, стають гравці
   const crew = kind === "logos" && names.length === 1 && await A.teamPlayers(names[0]);
   const blocks = (Array.isArray(s.blocks) ? s.blocks : []).slice(0, 3).filter(b=>b && Object.hasOwn(KINDS, b.kind)).map(b=>{
-    const [min, most] = KINDS[b.kind], need = b.kind === "versus" ? ["value", "note"] : b.kind === "big" ? ["value"] : b.kind === "list" ? ["name"] : ["name", "value"];
-    const items = (Array.isArray(b.items) ? b.items : []).map(x=>({ name:cut(x?.name || b.kind === "list" && (x?.value || x?.note), { list:90, tiles:30 }[b.kind] || 44), value:cut(x?.value, 14), note:cut(x?.note, b.kind === "versus" ? 14 : 30), main:!!x?.main })).filter(x=>need.every(k=>x[k])).slice(0, most);
+    const [min, most] = KINDS[b.kind], need = b.kind === "versus" ? ["value", "note"] : b.kind === "big" ? ["value"] : ["list", "items"].includes(b.kind) ? ["name"] : ["name", "value"];
+    const items = (Array.isArray(b.items) ? b.items : []).map(x=>({ name:cut(x?.name || b.kind === "list" && (x?.value || x?.note), { list:90, tiles:30, items:60 }[b.kind] || 44), value:cut(x?.value, 14), note:cut(x?.note, b.kind === "versus" ? 14 : 30), main:!!x?.main })).filter(x=>need.every(k=>x[k])).slice(0, most);
     return items.length < min || b.kind === "versus" && !(cut(b.left, 24) && cut(b.right, 24)) ? null : { kind:b.kind, half:!!b.half && !(b.kind === "tiles" && items.length > 4), head:cut(b.head, 40), left:cut(b.left, 24), right:cut(b.right, 24), items };
   }).filter(Boolean);
+  // Предмети самі герої картки: людей поруч немає. Без зображення хоч одного з них це звичайний рейтинг або список
+  const shelf = blocks.find(b=>b.kind === "items");
+  if(shelf){
+    if((await missing(shelf)).length){ shelf.kind = shelf.items.length > 1 && shelf.items.every(x=>x.value) ? "rank" : "list"; shelf.items = shelf.items.slice(0, 5).map(x=>({ ...x, name:A.items.label(x.name).name })); }
+    else{ shelf.half = false; names.length = 0; blocks.sort((a, b)=>(b === shelf) - (a === shelf)); blocks.splice(2); }
+  }
   const title = cut(s.title, 60);
   if(!strip(title)) throw new SpecError("немає заголовка картки");
   if(!blocks.length) throw new SpecError("немає жодного повного блоку з даними");
   return { title, sub:cut(s.sub, 54), scene:s.scene === "dark" ? "dark" : "bright", hero:names.length ? { kind:crew ? "team" : kind, names, place:PLACES.includes(hero.place) ? hero.place : "top" } : { kind:"none", names:[], place:"top" }, blocks };
 }
+const missing = async (b)=>(await Promise.all(b.items.map(async x=>await A.items.find(x.name) ? "" : x.name))).filter(Boolean);
+// Предмети, які Claude назвав не так, як у грі
+const unknown = async (spec)=>(await Promise.all((Array.isArray(spec.blocks) ? spec.blocks : []).filter(b=>b?.kind === "items" && Array.isArray(b.items)).map(b=>missing({ items:b.items.filter(x=>x?.name) })))).flat();
+// Які з названих речей є кейсами чи скінами. Просто зброя в руках гравця не рахується
+const known = async (list)=>(await Promise.all((Array.isArray(list) ? list : []).slice(0, 12).map(async n=>(await A.items.find(n))?.name))).filter(n=>/ \| |Case$/.test(n || ""));
 function parse(line){ try{ return JSON.parse(line); }catch(e){ throw new SpecError("опис картки пошкоджено"); } }
 // Числа на картці мають бути в самій новині. Повертає ті, яких там немає
 const digits = (s)=>(String(s).replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, "$1").match(/\d+(?:[.,:]\d+)?/g) || []).map(n=>n.replace(",", "."));
@@ -56,8 +67,26 @@ async function mark(name, size){
 }
 const number = (v)=>{ const n = parseFloat(String(v).replace(/[^\d.,-]/g, "").replace(/,(?=\d{3}\b)/g, "").replace(",", ".")); return Number.isFinite(n) ? Math.abs(n) : 0; };
 
+// Предмет на підсвіченій плиті: зображення праворуч, більше за плиту, ліворуч назва, число й підпис. lead: головний, у світлій рамці
+async function shelf(x, i, w, h, lead, ranked){
+  const src = await A.items.photo(x.name), { top, name } = A.items.label(x.name), pad = lead ? 44 : 28, over = !x.value || w < 330 || lead && h > w * .55;
+  const pw = over ? w - 2 * pad : w * (lead ? .5 : .46), tw = over ? w - 2 * pad : w - pw - pad - 44, room = over ? h * (x.value ? .46 : .24) : h - 2 * (lead ? 34 : 18), ph = over ? h - room - 30 : h * (lead ? .98 : .88);
+  // рядки тексту ділять свою висоту: назва, число, підпис
+  const big = Math.min(lead ? 190 : 104, room * (top ? .4 : x.note ? .5 : .58)), nm = Math.min(lead ? x.value ? 62 : 90 : 38, room * (x.value ? top ? .2 : .24 : .6));
+  const text = `<div class="txt" style="width:${px(tw)};left:${px(pad)};${over ? `height:${px(room)};top:auto;bottom:10px` : ""}">${top ? fit("gun", tw, nm * .55, up(top)) : ""}${fit("oswald", tw, nm, (ranked ? `<em>${i + 1}</em>` : "") + up(name))}${x.value ? fit("num3", tw, big, up(x.value)) : ""}${x.note && room > 120 ? label(tw - 44, up(x.note), lead ? 1.25 : .9) : ""}</div>`;
+  return `<div class="thing ${lead ? "lead" : ""} ${over ? "over" : ""}" style="width:${px(w)};height:${px(h)}">${text}${src ? `<img style="width:${px(pw)};height:${px(ph)}" src="${src}">` : ""}</div>`;
+}
 // z: у скільки разів більші підписи й межі чисел (кадр TikTok просторіший за квадрат)
 const BLOCK = {
+  items:{ size:(b)=>b.items.length > 3 ? 760 : b.items.length > 1 ? 700 : 560,
+    async draw(b, w, h, z){
+      // великим угорі стоїть перший із рейтингу (числа йдуть від більшого) або позначений main, решта під ним
+      const ranked = b.items.length > 1 && b.items.every((x, i)=>x.value && (!i || number(x.value) <= number(b.items[i - 1].value))), first = Math.max(0, b.items.findIndex(x=>x.main)), list = ranked ? b.items : [b.items[first], ...b.items.filter((x, i)=>i !== first)], rest = list.slice(1), n = rest.length, gap = 22;
+      if(!n) return shelf(list[0], 0, w, h, true, false);
+      const c = z > 1 ? (n > 3 ? 2 : 1) : n === 3 ? 3 : Math.min(n, 2), rows = Math.ceil(n / c), lh = Math.round(h * (rows > 2 ? .37 : rows > 1 ? .42 : n === 1 ? .56 : .58)), rh = (h - lh - rows * gap) / rows;
+      const cells = await Promise.all(rest.map((x, i)=>{ const inRow = i >= (rows - 1) * c ? n - (rows - 1) * c : c; return shelf(x, i + 1, (w - (inRow - 1) * gap) / inRow, rh, false, ranked); }));
+      return `<div class="shelf" style="gap:${px(gap)}">${await shelf(list[0], 0, w, lh, true, ranked)}${cells.join("")}</div>`;
+    } },
   tiles:{ size:(b, w, z)=>Math.ceil(b.items.length / colsOf(b.items.length, w, z)) * 178,
     draw(b, w, h, z){
       const n = b.items.length, c = colsOf(n, w, z), rows = Math.ceil(n / c), gx = c === 4 || w < 460 ? 22 : 36, cw = Math.floor(Math.min(330 * z, (w - (c - 1) * gx) / c)) - 1, ch = Math.min(230 * z, (h - (rows - 1) * 34) / rows);
@@ -134,7 +163,7 @@ async function build(line, tall = false, facts = []){
   if(tall) s.hero.place = "top";
   const head = strip(s.title).length > 18 ? 264 : 136, bottom = tall ? 1446 : BOTTOM, gap = tall ? 44 : GAP;
   const top = tall ? 140 + head + (s.sub ? 62 : 0) + (hero ? 56 : 24) : (s.sub ? 186 : 152) + (hero && !side ? 6 : 0), avail = bottom - top;
-  const hw = side ? 380 : 0, bw = side ? 540 : tall ? 880 : 860, bx = side ? s.hero.place === "left" ? 480 : 60 : tall ? 80 : 110;
+  const hw = side ? 380 : 0, wide = s.blocks[0].kind === "items", bw = side ? 540 : tall ? 880 : wide ? 960 : 860, bx = side ? s.hero.place === "left" ? 480 : 60 : tall ? 80 : wide ? 60 : 110;
   let rows = rowsOf(s.blocks, bw, z), above = hero && !side;
   const need = ()=>rows.reduce((n, r)=>n + r.nat, 0) + (rows.length - 1) * gap;
   // не вміщується: спершу прибираємо останній блок, бо без людей картка порожня, і лише потім героя
@@ -167,4 +196,4 @@ function remember(list, { about, spec, wishes = [] }){
 const FIRST = { about:"Підсумки команди за рік: зіграні мапи, перемоги, поразки, вінрейт, K/D, рейтинг", spec:{ title:"Статистика *FURIA*", sub:"за 2026 рік", scene:"bright", hero:{ kind:"team", names:["FURIA"], place:"top" }, blocks:[{ kind:"tiles", half:false, head:"", left:"", right:"", items:[["мап зіграно", "246"], ["перемог", "145"], ["поразка", "101"], ["вінрейт", "59%"], ["загальне K/D", "1.06"], ["рейтинг 3.0", "1.07"]].map(([name, value])=>({ name, value, note:"", main:false })) }] } };
 const examples = (list)=>[FIRST, ...list.slice(-SHOW)].map(({ about, spec, wishes })=>({ about, card:spec, ...(wishes && { wishes }) }));
 
-module.exports = { clean, invented, digits, build, remember, examples, SpecError, KINDS, HEROES, PLACES, LIMIT };
+module.exports = { clean, unknown, known, invented, digits, build, remember, examples, SpecError, KINDS, HEROES, PLACES, LIMIT };

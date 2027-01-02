@@ -766,7 +766,7 @@ async function invent(d, now, wish){
   const body = F.park(now.body || "").text.replace(/\{\d+\}/g, "");
   if(!strip(now.title) && !body.trim()) throw new Error("Спершу напишіть заголовок або текст новини");
   const image = d?.item.image ? await P.load(d.item.image).then(b=>P.small(b)).catch(()=>null) : null;
-  const card = await AI.design({ ...await A.names(), examples:O.examples(state.cards), news:{ title:strip(now.title), body }, stats:d?.stats || "", original:d && original(d) || "", ...(now.tpl === "own" && { now:JSON.parse(now.lines) }), wish }, image);
+  const card = await AI.design({ ...await A.names(), cases:await A.items.cases(), examples:O.examples(state.cards), news:{ title:strip(now.title), body }, stats:d?.stats || "", original:d && original(d) || "", ...(now.tpl === "own" && { now:JSON.parse(now.lines) }), wish }, image);
   if(d && wish) d.cardWishes = [...(d.cardWishes || []), wish.slice(0, 200)].slice(-3);
   save();
   return card;
