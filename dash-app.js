@@ -19,9 +19,10 @@ const median = (a)=>{ if(!a.length) return 0; const s = [...a].sort((x, y)=>x - 
 const NETS = { telegram:"Telegram", youtube:"YouTube", tiktok:"TikTok", twitch:"Twitch" };
 const TABS = { home:"Огляд", channels:"Канали", niche:"Ніша", advice:"Поради", posts:"Пости" };
 // Турнірна частина стоїть у меню окремо. На телефоні вона одна кнопка, а розділи всередині
+const CASTS = "Трансляція", castRow = (c = { name:"", url:"" })=>`<div class="cast"><input name="name" value="${esc(c.name)}" maxlength="30" placeholder="Назва" aria-label="Назва каналу" autocomplete="off"><input name="url" type="url" inputmode="url" value="${esc(c.url)}" maxlength="200" placeholder="https://www.twitch.tv/…" aria-label="Посилання на канал" autocomplete="off" autocapitalize="off"><button class="icon" type="button" data-do="cast-cut" aria-label="Прибрати канал">${ICON.bin}</button></div>`;
 const ARENA = { cups:"Турніри", teams:"Команди", players:"Гравці" };
 const I = (d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const ICON = { film:I('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 11 6-3.500v9L15 13"/>'), smile:I('<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500a4.500 4.500 0 0 0 7 0M9 9.500h.01M15 9.500h.01"/>'), teams:I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), players:I('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/>'), cups:I('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 4 5M17 6h3c0 3-1 5-4 5M12 14v4M8 20h8"/>'), home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), niche:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+const ICON = { casts:I('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="m10.500 8.500 4 2.500-4 2.500zM8 20.500h8"/>'), film:I('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 11 6-3.500v9L15 13"/>'), smile:I('<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500a4.500 4.500 0 0 0 7 0M9 9.500h.01M15 9.500h.01"/>'), teams:I('<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'), players:I('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/>'), cups:I('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 4 5M17 6h3c0 3-1 5-4 5M12 14v4M8 20h8"/>'), home:I('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'), channels:I('<path d="M5 20v-7M12 20V4M19 20v-11"/>'), niche:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
   undo:I('<path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/>'), pen:I('<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'), clock:I('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>'), bin:I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   link:I('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>'), quote:I('<path d="M9 7H5v5h4zM9 12c0 3-1 4-3 5M19 7h-4v5h4zM19 12c0 3-1 4-3 5"/>'), list:I('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'), advice:I('<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/>'), posts:I('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
   setup:I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), close:I('<path d="M6 6l12 12M18 6 6 18"/>'), refresh:I('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>'), eye:I('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'), clock:I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), go:I('<path d="m9 5 7 7-7 7"/>'),
@@ -102,7 +103,7 @@ async function refresh(force){
     S = await api.state(); window.baseRev = S.known?.rev || 0; editor.sync();
     if(stale){ stale = false; force = true; }
     if(fresh && !S.busy.includes("latest")){ fresh = false; toast(S.latest); }
-    const typing = tab() === "setup" && $("form[data-dirty]", $("#app"));
+    const typing = ["setup", "casts"].includes(tab()) && $("form[data-dirty]", $("#app"));
     if(force || !typing) render(force);
     if(S.busy.length || S.videos.some(v=>Object.values(v.targets).some(t=>t.status === "working"))) next = 4000;
   }catch(e){
@@ -370,6 +371,10 @@ const VIEW = {
         : `<div class="posts">${l.map(x=>isNews(x) ? news(x) : video(x)).join("")}</div>`}</section>` };
   },
 
+  // Канали, з яких у редакторі складаються кнопки «Трансляція»
+  casts:()=>({ body:`<section class="panel"><p class="soft">Ці канали стоять кнопками в частині «Трансляція», коли ви редагуєте пост. Назва йде в текст: «Трансляція на Twitch». Уже готові дописи не зміняться.</p>
+    <form id="casts-form"><div id="casts">${(S.casts || []).map(castRow).join("")}</div><div class="btns"><button class="btn" type="button" data-do="cast-add">Додати канал</button><button class="btn main">Зберегти</button></div></form></section>` }),
+
   cups:()=>({ body:`<div id="cups"></div>`, side:`<div id="cups-acts"></div>` }),
   teams:()=>({ body:`<div id="squads" data-kind="teams"></div>` }),
   players:()=>({ body:`<div id="squads" data-kind="players"></div>` }),
@@ -395,7 +400,6 @@ const VIEW = {
         ${t("w-telegram", "Telegram-канали", S.settings.news.telegram, "Лише публічні, по одному в рядку, до 15. Claude прибере рекламу й повтори та перепише новину своїми словами.")}
         ${t("w-ua", "Українці в новинах", [S.settings.news.ua.join(", ")], "Гравці, тренери й команди, через кому. Бот не пропускає їх у тексті новини, рідше відсіює такі новини й позначає їх у «Постах».")}
         ${t("w-links", "Підпис і кнопка під новинами", S.settings.news.links.map(l=>`${l.text} | ${l.url}`), "Назва, риска |, адреса. Перший рядок це підпис у кінці тексту, смайл перед ним бот ставить сам. Другий це кнопка під дописом.")}
-        ${t("w-casts", "Трансляції", S.settings.news.casts.map(c=>`${c.name} | ${c.url}`), "Назва, риска |, адреса на Twitch або YouTube, до 8. З них у редакторі складаються кнопки «Трансляція».")}
         <label class="check"><input type="checkbox" name="button" ${S.settings.news.button ? "checked" : ""}><span>Кнопка під дописом<small>Кольорова, веде за другим посиланням зі списку</small></span></label>
         <label class="check"><input type="checkbox" name="digest" ${S.settings.news.digest !== false ? "checked" : ""}><span>Ранковий дайджест о 8:00<small>Чернетка з 5 найпопулярнішими новинами, що вийшли в каналі напередодні. У канал сама не виходить.${S.style?.digest ? " " + esc(S.style.digest) : ""}</small></span></label>
         <button class="btn main">Зберегти</button></form></section>
@@ -421,17 +425,17 @@ function menu(t, n){
   const count = (k)=>waiting().filter(d=>S.forms[d.tpl]?.group === k).length;
   return `<span class="brand"><img src="/dash-icon.png" alt="" width="34" height="34"><b>Смугастий</b></span>
     <h2>Статистика</h2>${item("home", TABS.home)}${item("channels", TABS.channels)}${t === "home" || t === "channels" ? Object.entries(shown()).map(([k, v])=>kid("channels", `data-net="${k}"`, v, t === "channels" && k === net)).join("") : ""}${item("niche", TABS.niche, "deep")}${item("advice", TABS.advice, "deep")}
-    <h2>Контент</h2>${item("posts", TABS.posts)}${Object.entries({ ...S.groups, video:"Відео" }).map(([k, v])=>kid("posts", `data-cat="${k}"`, v, t === "posts" && k === cat, count(k))).join("")}
+    <h2>Контент</h2>${item("posts", TABS.posts)}${Object.entries({ ...S.groups, video:"Відео" }).map(([k, v])=>kid("posts", `data-cat="${k}"`, v, t === "posts" && k === cat, count(k))).join("")}${item("casts", CASTS, "deep")}
     <h2>Турніри</h2>${Object.entries(ARENA).map(([k, v], i)=>item(k, v, i ? "deep" : t in ARENA ? "on" : "")).join("")}
     <h2>Керування</h2>${item("setup", "Налаштування", "deep long")}
-    <button type="button" class="tab-more ${["niche", "advice", "setup"].includes(t) ? "on" : ""}" data-do="more">${ICON.more}<span>Ще</span></button>`;
+    <button type="button" class="tab-more ${["niche", "advice", "casts", "setup"].includes(t) ? "on" : ""}" data-do="more">${ICON.more}<span>Ще</span></button>`;
 }
 function render(force){
   if(!S) return;
   const t = tab();
   charts.clear();
   const { body, side = "" } = VIEW[t](), n = waiting().length, busy = S.busy.includes("stats");
-  const last = Math.max(0, ...Object.values(S.platforms).map(p=>p.at || 0)), title = isEditor() ? "Новини" : t === "setup" ? "Налаштування" : TABS[t] || ARENA[t];
+  const last = Math.max(0, ...Object.values(S.platforms).map(p=>p.at || 0)), title = isEditor() ? "Новини" : t === "setup" ? "Налаштування" : t === "casts" ? CASTS : TABS[t] || ARENA[t];
   if(!$("#main")){
     drawn = {};
     $("#app").innerHTML = `${window.DEMO_API ? `<p class="demo">Приклад: усі числа й дописи тут вигадані.</p>` : ""}<nav id="nav" aria-label="Розділи"></nav><div class="page"><header id="bar"></header><main id="main"></main></div>`;
@@ -604,7 +608,7 @@ function plain(title, html){
 }
 const goRow = (k, name, note = "", more = "")=>`<a class="r" href="#${k}" ${more}>${ICON[k] ? `<span class="spot">${ICON[k]}</span>` : ""}<span class="t"><b>${name}</b>${note ? `<small>${note}</small>` : ""}</span>${ICON.go}</a>`;
 function moreSheet(){
-  plain("Ще", `<div class="rlist">${goRow("niche", "Ніша", "Що дивляться в конкурентів")}${goRow("advice", "Поради", "Висновки з ваших чисел")}${goRow("teams", "Команди", "Логотипи, теги, склади")}${goRow("players", "Гравці", "Ніки, імена, фото")}${goRow("setup", "Налаштування", "Підключення, джерела новин, ваш стиль")}</div>`);
+  plain("Ще", `<div class="rlist">${goRow("niche", "Ніша", "Що дивляться в конкурентів")}${goRow("advice", "Поради", "Висновки з ваших чисел")}${goRow("teams", "Команди", "Логотипи, теги, склади")}${goRow("players", "Гравці", "Ніки, імена, фото")}${goRow("casts", CASTS, "Канали й посилання для постів")}${goRow("setup", "Налаштування", "Підключення, джерела новин, ваш стиль")}</div>`);
 }
 /* Пошук по всьому, що вже завантажено: розділи, чернетки, публікації, турніри, команди, гравці */
 function searchSheet(){
@@ -612,7 +616,7 @@ function searchSheet(){
   const box = $("#found-all"), input = $("#find-all");
   const fill = ()=>{
     const q = input.value.trim().toLowerCase(), has = (t)=>String(t || "").toLowerCase().includes(q), cut = (l, n = 5)=>l.slice(0, n).join("");
-    const pages = Object.entries({ ...TABS, ...ARENA, setup:"Налаштування" }).filter(([, n])=>has(n)).map(([k, n])=>goRow(k, n));
+    const pages = Object.entries({ ...TABS, ...ARENA, casts:CASTS, setup:"Налаштування" }).filter(([, n])=>has(n)).map(([k, n])=>goRow(k, n));
     if(!q){ box.innerHTML = pages.join(""); return; }
     const part = (name, html)=>html ? `<h3>${name}</h3>${html}` : "";
     const mine = Object.keys(shown()).flatMap(k=>(S.platforms[k].posts || []).map(p=>({ ...p, k }))).filter(p=>has(p.title) && link(p.url)).sort((a, b)=>b.date - a.date);
@@ -665,6 +669,8 @@ const DO = {
   watch:(v)=>go("settings", { ...S.settings, youtube:[...S.settings.youtube, v] }, "Канал додано"),
   disconnect:(v)=>ask("Від'єднати акаунт?", "Статистика перестане оновлюватися. Зібрані дані залишаться.", "Від'єднати", ()=>api.act("disconnect", { app:v })),
   logout:async ()=>{ await api.act("logout"); refresh(true); },
+  "cast-add":()=>{ const box = $("#casts"); if(box.children.length >= 8) return toast("Щонайбільше 8 каналів"); box.insertAdjacentHTML("beforeend", castRow()); box.closest("form").dataset.dirty = 1; $("input", box.lastElementChild).focus(); },
+  "cast-cut":(_, b)=>{ b.closest("form").dataset.dirty = 1; b.closest(".cast").remove(); },
   arena:(v)=>{ location.hash = v; }, menu:()=>{ const on = root.classList.toggle("rail"); try{ localStorage.setItem("dash-rail", on ? "1" : ""); }catch(e){} }, more:moreSheet, search:searchSheet, create:()=>editor.create(),
   inbox:()=>{ const w = waiting(), l = w.filter(d=>!d.publishAt), g = (l[0] ? l : w)[0]; if(g) cat = S.forms[g.tpl]?.group || "news"; queue = l[0] || !g ? "wait" : "plan"; if(tab() === "posts") render(true); else location.hash = "posts"; },
   "cup-post":(v)=>editor.edit(null, cups.draft(v)),
@@ -704,11 +710,16 @@ document.addEventListener("click", async (e)=>{
   try{ await DO[b.dataset.do](b.dataset.v, b); }catch(x){ toast(x.message); if(x.status === 401) login(); }
   b.disabled = false;
 });
-document.addEventListener("input", (e)=>{ const f = e.target.closest("#setup-form,#news-form,#style-form"); if(f) f.dataset.dirty = 1; });
+document.addEventListener("input", (e)=>{ const f = e.target.closest("#setup-form,#news-form,#style-form,#casts-form"); if(f) f.dataset.dirty = 1; });
 document.addEventListener("submit", async (e)=>{
-  if(!["setup-form", "news-form", "style-form"].includes(e.target.id)) return;
+  if(!["setup-form", "news-form", "style-form", "casts-form"].includes(e.target.id)) return;
   e.preventDefault();
   const l = (id)=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
+  if(e.target.id === "casts-form"){
+    const casts = [...e.target.querySelectorAll(".cast")].map(r=>Object.fromEntries(["name", "url"].map(k=>[k, $(`[name=${k}]`, r).value.trim()])));
+    try{ await api.act("casts", { casts }); delete e.target.dataset.dirty; toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
+    return;
+  }
   if(e.target.id === "style-form"){
     const now = l("#y-rules");
     try{ await api.act("style", { was:JSON.parse(e.target.dataset.was), now }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
@@ -716,8 +727,8 @@ document.addEventListener("submit", async (e)=>{
   }
   if(e.target.id === "news-form"){
     const on = (k)=>$(`[name=${k}]`, e.target).checked;
-    const pairs = (id, key)=>l(id).map(x=>{ const [name, ...url] = x.split("|"); return { [key]:name.trim(), url:url.join("|").trim() }; });
-    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), button:on("button"), digest:on("digest"), telegram:l("#w-telegram"), links:pairs("#w-links", "text"), casts:pairs("#w-casts", "name"), ua:$("#w-ua").value.split(/[,\n]/).map(s=>s.trim()).filter(Boolean) }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
+    const links = l("#w-links").map(x=>{ const [text, ...url] = x.split("|"); return { text:text.trim(), url:url.join("|").trim() }; });
+    try{ await api.act("news-settings", { hltv:on("hltv"), dust2:on("dust2"), steam:on("steam"), button:on("button"), digest:on("digest"), telegram:l("#w-telegram"), links, ua:$("#w-ua").value.split(/[,\n]/).map(s=>s.trim()).filter(Boolean) }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }
     return;
   }
   try{ await api.act("settings", { youtube:l("#s-youtube"), telegram:l("#s-telegram"), queries:l("#s-queries"), days:+$("#s-days").value }); toast("Збережено"); refresh(true); }catch(x){ toast(x.message); }

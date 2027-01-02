@@ -389,12 +389,15 @@ const POST = {
   "news-settings":async (b)=>{
     const links = (Array.isArray(b.links) ? b.links : []).slice(0, 4).map(l=>({ text:text(l?.text, 40), url:text(l?.url, 200) })).filter(l=>l.text || l.url);
     for(const l of links) if(!l.text || !/^https:\/\/\S+$/.test(l.url)) throw new Bad("Кожне посилання має назву й адресу, що починається з https://");
-    // сторінка, відкрита до оновлення, каналів не шле
-    const casts = Array.isArray(b.casts) ? b.casts.slice(0, 8).map(c=>({ name:text(c?.name, 30), url:text(c?.url, 200) })).filter(c=>c.name || c.url) : news().casts;
-    for(const c of casts) if(!c.name || /[[\]*_{}]/.test(c.name) || !/^https:\/\/(www\.)?(twitch\.tv|youtube\.com|youtu\.be)\/[^\s()]+$/.test(c.url)) throw new Bad("Кожна трансляція має назву й адресу на twitch.tv або youtube.com, що починається з https://");
-    if(new Set(casts.map(c=>c.url)).size < casts.length) throw new Bad("Дві трансляції мають однакову адресу");
-    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, digest:b.digest !== false, telegram:channels(b.telegram), links, casts,
+    db.settings.news = { steam:!!b.steam, hltv:!!b.hltv, dust2:!!b.dust2, button:!!b.button, digest:b.digest !== false, telegram:channels(b.telegram), links, casts:news().casts,
       ua:Array.isArray(b.ua) ? list(b.ua, 150, s=>s.replace(/\s+/g, " ").slice(0, 40)) : news().ua };
+    save();
+  },
+  "casts":(b)=>{
+    const casts = (Array.isArray(b.casts) ? b.casts : []).slice(0, 8).map(c=>({ name:text(c?.name, 30), url:text(c?.url, 200) })).filter(c=>c.name || c.url);
+    for(const c of casts) if(!c.name || /[[\]*_{}]/.test(c.name) || !/^https:\/\/(www\.)?(twitch\.tv|youtube\.com|youtu\.be)\/[^\s()]+$/.test(c.url)) throw new Bad("Кожен канал має назву й посилання на twitch.tv або youtube.com, що починається з https://");
+    if(new Set(casts.map(c=>c.url)).size < casts.length) throw new Bad("Два канали мають однакове посилання");
+    db.settings.news = { ...db.settings.news, casts };
     save();
   },
   "style":(b)=>{
