@@ -52,14 +52,17 @@ function alike(a, b){
 
 /* ---------- ОГОЛОШЕНИЙ КАЛЕНДАР ----------
    Великі події організатори оголошують за рік, а безкоштовні сервіси дізнаються про них пізно. Тому їхні дати лежать у cup-calendar.json.
-   aka: інші назви того самого турніру */
+   aka: інші назви того самого турніру. matches: оголошені матчі з часом (at, UTC). stages[].pairs: перші пари етапу в порядку сітки */
 let plans = require("./cup-calendar.json"), plansAt = 0;
 const calendar = (today)=>plans.filter(c=>c.end >= today);
 /* Свіжий календар лежить в окремій гілці cup-calendar: його оновлення не перезапускає бота. Немає гілки або файл зламаний: працює той, що в коді */
 const FRESH = "https://raw.githubusercontent.com/semmilol1995-blip/tg2/cup-calendar/cup-calendar.json";
+const pair = (p)=>Array.isArray(p) && p.length === 2 && p.every(t=>typeof t === "string" && t && t.length <= 40 && t === text(t));
 const good = (c)=>/^cal-[\w-]{1,40}$/.test(c?.id) && typeof c.name === "string" && c.name === text(c.name) && c.name && [1, 2].includes(c.tier) && date(c.start) === c.start && date(c.end) === c.end && c.start && c.start <= c.end
   && (c.count === undefined || c.count >= 0 && c.count <= 64) && ["aka", "teams"].every(k=>c[k] === undefined || Array.isArray(c[k]) && c[k].length <= 64 && c[k].every(t=>typeof t === "string" && t && t.length <= 60)) && ["", undefined, "single", "double", "triple", "round", "swiss", "gsl"].includes(c.format)
+  && (c.matches === undefined || Array.isArray(c.matches) && c.matches.length <= 64 && c.matches.every(m=>/Z$/.test(m?.at) && Date.parse(m.at) && [1, 3, 5].includes(m.bo) && pair([m.a, m.b])))
   && (c.stages === undefined || Array.isArray(c.stages) && c.stages.length <= 4 && c.stages.every(s=>["swiss", "gsl", "round", "single", "double"].includes(s?.type) && (s.size === undefined || [4, 6, 8, 12, 16, 24, 32].includes(s.size)) && [undefined, 1, 2].includes(s.cut)
+    && (s.pairs === undefined || Array.isArray(s.pairs) && s.pairs.length <= 16 && s.pairs.every(pair))
     && (s.groups === undefined || Array.isArray(s.groups) && s.groups.length <= 8 && s.groups.every(g=>Array.isArray(g) && g.length <= 12 && g.every(t=>typeof t === "string" && t)))));
 async function refresh(){
   if(Date.now() - plansAt < 6 * 3600e3) return;
