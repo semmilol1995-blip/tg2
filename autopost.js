@@ -773,7 +773,7 @@ async function quiet(id, v){
   if(d.messages?.length) soon(id);
   return id;
 }
-const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || "") }; };
+const peek = (id)=>{ const d = state.drafts[id]; return d && { status:d.status, lines:String(d.lines || ""), text:String(d.text || "") }; };
 const send = async (id)=>{ editable(id); await sendDraft(id); save(); };
 const drafted = new Map();         // текст Claude, який ще не збережено чернеткою
 // Claude пише новину заново: з чернетки або з будь-якого тексту власника

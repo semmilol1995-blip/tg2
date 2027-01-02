@@ -105,7 +105,7 @@ async function plan(ev){
   const all = cards(Object.fromEntries(Object.entries(core.byDay(ev.matches)).filter(([day])=>day >= today)), ev.name), keys = new Set(all.map(c=>c.key));
   for(const { key, day, ...card } of all){
     const old = ev.days[key], d = old && autopost.peek(old.id);
-    if(!old) ev.days[key] = { day, id:await autopost.quiet("", { ...card, event:ev.id }), lines:card.lines };
+    if(!old){ const text = key === day ? core.hello(ev, day) : ""; ev.days[key] = { day, id:await autopost.quiet("", { ...card, ...(text && { text }), event:ev.id }), lines:card.lines, hello:true }; }
     else if(old.lines !== card.lines){
       if(d?.status === "new" && d.lines.trim() === old.lines) await autopost.quiet(old.id, card);
       else if(d?.status === "new") notes.push(`${human(day)}: чернетку ви правили самі, тож я її не змінив.`);
@@ -121,6 +121,15 @@ async function plan(ev){
   save();
   await announce(ev);
   return notes;
+}
+// Розклад першого дня, створений до появи анонсу: дописуємо його один раз, якщо тексту ще немає
+async function greet(ev){
+  for(const [key, r] of Object.entries(ev.days)) if(!r.hello){
+    r.hello = true;
+    const text = key === r.day && core.hello(ev, r.day), d = autopost.peek(r.id);
+    if(text && d?.status === "new" && !d.text) await autopost.quiet(r.id, { text });
+    save();
+  }
 }
 async function dropAll(ev){
   for(const r of Object.values(ev.days)) if(autopost.peek(r.id)?.lines.trim() === r.lines) await drop(r.id);
@@ -528,7 +537,7 @@ const view = (ev)=>({ id:ev.id, name:ev.name, url:ev.url, done:!!ev.end && ev.en
 const list = ()=>newest().filter(e=>e.auto).map(view);
 
 async function tick(){
-  for(const ev of Object.values(db.events)) if(ev.auto) await line(async ()=>{ await expire(ev); await announce(ev); }).catch(e=>console.log("EVENTS:", ev.name, e.message));
+  for(const ev of Object.values(db.events)) if(ev.auto) await line(async ()=>{ await expire(ev); await greet(ev); await announce(ev); }).catch(e=>console.log("EVENTS:", ev.name, e.message));
 }
 function start(){
   load();
